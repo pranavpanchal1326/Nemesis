@@ -81,6 +81,50 @@ class WorkOrderStatus(StrEnum):
 WORK_ORDER_TERMINAL_STATUSES: tuple[str, ...] = (WorkOrderStatus.CLOSED.value,)
 
 
+#: Work-order actions that §21.2's verification gates — Phase 15.
+#:
+#: **``close`` and nothing else, and the absences are the argument.**
+#: ``dispute`` is not gated, because a citizen disputing an unverified closure
+#: is exactly the case §3.1 step 4 is about and refusing it would restore the
+#: thing the product exists to remove. ``return_for_rework`` is not gated,
+#: because sending a job back is what a supervisor does when the evidence is
+#: *bad*. ``submit_for_verification`` is not gated, because it is what triggers
+#: the verification — §21.2's order is "department marks the work resolved →
+#: triggers request for before/after photo pair", and gating the trigger on its
+#: own result is a loop with no entrance.
+#:
+#: Here rather than in ``nemesis.closure`` because ``workflow.transitions``
+#: enforces it and must not import an application package that imports it back.
+CLOSURE_GATED_ACTIONS: frozenset[str] = frozenset({"close"})
+
+
+def closure_verification_passed(
+    *, ssim_passed: bool | None, perceptual_hash_matched: bool | None
+) -> bool:
+    """Whether a work order's recorded §21.2 verification admits a closure.
+
+    **One definition, two enforcement points, and that is why it is a function
+    here rather than a condition written twice.** ``workflow.transitions``
+    refuses the ``close`` action with it and
+    ``closure.verification.require_verified`` refuses a confirmation request
+    with it. Two hand-written conditions would eventually disagree, and the one
+    that disagreed in the permissive direction would be the Phase 15 gate clause
+    quietly ceasing to hold on one of the two paths to a closed job.
+
+    ``None`` for ``ssim_passed`` means no verification has been attempted, which
+    is a different refusal from one that was attempted and failed — the callers
+    say which, because "you have not submitted photographs" and "your
+    photographs did not show a repair" send a crew to different places.
+
+    Both signals, and the hash check is not redundant: a resubmitted photograph
+    is currently recorded with ``passed: false`` as well, so ``ssim_passed``
+    alone would be sufficient *today*. Reading both means a future payload that
+    recorded a passing score alongside a hash match could not reach a closed
+    job through either path.
+    """
+    return ssim_passed is True and perceptual_hash_matched is not True
+
+
 class EntityType(StrEnum):
     """What an event's ``entity_id`` refers to.
 
@@ -142,6 +186,83 @@ class MilestoneStage(StrEnum):
     START = "start"
     MID = "mid"
     COMPLETE = "complete"
+
+
+class NotificationChannel(StrEnum):
+    """§21.1's fallback chain, as a closed set.
+
+    Closed for the reason ``MilestoneStage`` is closed and a taxonomy key is
+    not: a channel is a *transport this deployment implements*, with a provider
+    in ``closure.notifications`` behind it. Accepting an arbitrary string would
+    let a tenant configure a chain whose first two hops silently do nothing,
+    which is worse than refusing the configuration.
+
+    Here rather than in ``policy.documents`` because both a policy body and an
+    ORM model name it, and ``db.models`` must not import the policy layer — the
+    dependency order is domain ← db.models ← policy.
+
+    ``SMS`` is registered and **deliberately not implemented**: §21.1 marks it
+    ROADMAP and this phase ships no gateway. It is in the set so that the chain
+    a tenant configures is the chain the blueprint describes, and so its absence
+    surfaces as a recorded ``unavailable`` attempt on the delivery record rather
+    than as a channel nobody can name.
+    """
+
+    PUSH = "push"
+    SMS = "sms"
+    IN_APP = "in_app"
+
+
+class ClosureOutcome(StrEnum):
+    """What a citizen did with a verified closure, or what silence did (§21.2).
+
+    **``AUTO_CONFIRMED`` is a member rather than a boolean on ``CONFIRMED``**,
+    because §44 requires the two to stay distinguishable in the API, the UI and
+    the contractor's computed rating — and a distinction carried by a nullable
+    flag beside a status is a distinction one ``WHERE outcome = 'confirmed'``
+    away from being lost. The event payload carries ``auto_confirmed``
+    explicitly for the same reason; this is the projection of it.
+
+    ``SUPERSEDED`` is what a window becomes when the work order is verified
+    again — a returned-for-rework job that comes back produces a second
+    confirmation request, and the first must stop being answerable without
+    being deleted, because *"the citizen was asked and the question was
+    withdrawn"* is a fact about the city's conduct.
+    """
+
+    PENDING = "pending"
+    CONFIRMED = "confirmed"
+    AUTO_CONFIRMED = "auto_confirmed"
+    DISPUTED = "disputed"
+    SUPERSEDED = "superseded"
+
+
+#: Outcomes that mean the citizen has been answered and the window is over.
+#: The *terminal* set, for the reason ``WORK_ORDER_TERMINAL_STATUSES`` is
+#: expressed that way: the auto-confirm sweep selects the complement, and a new
+#: outcome that the sweep kept re-answering would mean a citizen receiving the
+#: same question forever.
+CLOSURE_TERMINAL_OUTCOMES: tuple[str, ...] = (
+    ClosureOutcome.CONFIRMED.value,
+    ClosureOutcome.AUTO_CONFIRMED.value,
+    ClosureOutcome.DISPUTED.value,
+    ClosureOutcome.SUPERSEDED.value,
+)
+
+
+class NotificationState(StrEnum):
+    """How far down §21.1's chain a notification got.
+
+    ``EXHAUSTED`` is not an error state the pipeline reacts to. §21.1's
+    requirement is that *a notification failure never blocks a work order*, so
+    the chain ending with nothing delivered is recorded, counted, and otherwise
+    ignored by the closure path — which is exactly what the Phase 15 gate
+    checks by breaking every channel and closing a job anyway.
+    """
+
+    PENDING = "pending"
+    DELIVERED = "delivered"
+    EXHAUSTED = "exhausted"
 
 
 class WorkOrderAction(StrEnum):

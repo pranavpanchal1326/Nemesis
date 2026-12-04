@@ -142,6 +142,21 @@ ends in a finding against a firm.
 | [work-order-projection-drift.md](work-order-projection-drift.md) | A work order's status and its event log disagree | **critical** |
 | [assignment-concentration.md](assignment-concentration.md) | One contractor holds most of the work; thin market or pattern | info |
 
+### The closure loop (Phase 15)
+
+Neither page is an outage either, and the second one is the harder read: every
+number on the dashboard is green while the only part of §21.2 that makes them
+mean anything — somebody checking — has quietly stopped happening. §3.1 names
+the mechanism, and a deployment that auto-confirms almost everything has
+automated step two of it rather than fixed it. The first page's job is mostly
+*triage*: a comparison that ran and failed is the control working and is not an
+incident, and the page says so before anything else.
+
+| Page | Covers | Severity |
+|---|---|---|
+| [closure-verification-unavailable.md](closure-verification-unavailable.md) | A before/after comparison cannot be *performed* — undecodable photograph, or an artefact §22.4 has purged | high |
+| [closure-auto-confirmation.md](closure-auto-confirmation.md) | Closures are closing because nobody answered, not because anybody agreed | high |
+
 ### Public API & integrations (Phase 4)
 
 §16.3 promises civil society and journalists a durable public interface, which

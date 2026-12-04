@@ -362,8 +362,11 @@ groups:
             Most closures are being auto-confirmed-unconfirmed rather than
             actively confirmed by citizens. This is the §3.1 trust-collapse
             metric read directly; investigate the notification chain before
-            concluding it is apathy.
-          runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/kpi-drift.md
+            concluding it is apathy — in this deployment §21.1's chain reaches
+            only its in-app hop, so the likeliest answer is that nobody was ever
+            told. Its recording rule was rewritten in Phase 15: it had been
+            selecting the same series in both halves and reporting 100%.
+          runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/closure-auto-confirmation.md
 
   # ------------------------------------------------------------------------
   # Event store integrity (Phase 2, closing the §17.4 ROADMAP gap)
@@ -755,3 +758,78 @@ groups:
             per-firm shares, the concentration index and the passed-over counts,
             read from the event log so reassignments are included.
           runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/assignment-concentration.md
+
+  # ------------------------------------------------------------------------
+  # Phase 15 — the closure loop
+  #
+  # Two rules, and neither fires on an outage. §21.2's loop can be perfectly
+  # healthy by every availability measure while the only part of it that makes a
+  # resolution figure mean anything — somebody checking — has stopped happening.
+  # §3.1 names that mechanism. The rule that watches for it is NOT here: it is
+  # §41.1's `NemesisClosureConfirmationRateLow` in `nemesis-kpi-drift`, whose
+  # recording rule Phase 15 had to rewrite because it was selecting the same
+  # series in both halves of its ratio and reporting a healthy 100% for any
+  # traffic at all. A second alert on the same signal would be noise, so these
+  # two cover what that one cannot see: a transport that is refusing, and crews
+  # submitting the before photograph again.
+  # ------------------------------------------------------------------------
+  - name: nemesis-closure-loop
+    rules:
+      # `unavailable` is excluded from the numerator on purpose. A channel this
+      # deployment has not implemented is a roadmap item, not an incident, and
+      # an alert that counted it would sit permanently firing at 100% from the
+      # day Phase 15 shipped — which is the fastest way to make a real transport
+      # failure invisible. This fires only when a transport was tried and
+      # refused.
+      - alert: NemesisClosureNotificationsFailing
+        expr: >-
+          sum(increase(nemesis_closure_notification_attempts_total{result="failed"}[1h]))
+          / clamp_min(
+            sum(increase(nemesis_closure_notification_attempts_total[1h])), 1
+          )
+          > 0.5
+        for: 30m
+        labels:
+          severity: warning
+          blueprint: "21.1"
+        annotations:
+          summary: >-
+            Over half of this hour's notification hops were refused by a transport
+          description: >-
+            A transport is answering and rejecting. This is distinct from a
+            channel that does not exist in this deployment, which records
+            `unavailable` and is excluded here. No closure is blocked — §21.1's
+            chain ends at a row that exists from the moment the closure commits,
+            so the message is not lost, only unpushed — but the citizen half of
+            §21.2 is degraded for as long as this holds.
+          runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/closure-auto-confirmation.md
+
+      # A verdict is not an error, so the HTTP error rate will not show this.
+      # A crew submitting the "before" photograph again scores a *perfect*
+      # similarity, which is why the resubmission guard reports its own reason
+      # rather than a score — and why this is the one closure rule that is about
+      # people rather than about software. Info: it ends in a conversation with
+      # a department, never in a page.
+      - alert: NemesisClosurePhotographResubmissionsRising
+        expr: >-
+          sum(increase(nemesis_closure_verifications_total{result="photograph_resubmitted"}[24h]))
+          / clamp_min(sum(increase(nemesis_closure_verifications_total[24h])), 1)
+          > 0.1
+        for: 2h
+        labels:
+          severity: info
+          blueprint: "21.2"
+        annotations:
+          summary: >-
+            {{ $value | humanizePercentage }} of today's verifications were refused as a
+            resubmitted photograph
+          description: >-
+            The gate is working: these closures were refused. What is worth
+            knowing is that it keeps happening. A re-encode, a rescale or a small
+            crop of the before photograph all hash within a couple of bits of the
+            original, so this is either a client that is sending the wrong
+            artefact — check whether one department dominates — or crews learning
+            that a photograph is all the system wants. The first is a bug, the
+            second is a training and supervision question, and §6.5 means neither
+            ends in an accusation from a dashboard.
+          runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/closure-verification-unavailable.md

@@ -14,6 +14,7 @@ from fastapi import APIRouter
 
 from nemesis.api.v1.access import router as access_router
 from nemesis.api.v1.auth import router as auth_router
+from nemesis.api.v1.closures import router as closures_router
 from nemesis.api.v1.complaints import router as complaints_router
 from nemesis.api.v1.control_plane import router as control_plane_router
 from nemesis.api.v1.developers import portal_router
@@ -79,5 +80,15 @@ api_v1.include_router(access_router)
 api_v1.include_router(work_orders_router)
 api_v1.include_router(integrations_router)
 api_v1.include_router(developers_router)
+# Phase 15. The citizen's side of §21.2, and the **only unauthenticated write
+# routes in the product other than complaint submission**. Mounted after the
+# authenticated routers for the reason the public router's note above gives: a
+# path collision must resolve in favour of the authenticated route rather than
+# silently exposing it. Not folded into `public_router` because these are
+# per-device reads and writes rather than the aggregate, GPS-coarsened,
+# PII-scrubbed surface that router exists to serve — mixing them would put a
+# device-scoped write behind a module whose whole argument is that it publishes
+# nothing attributable.
+api_v1.include_router(closures_router)
 
 __all__ = ["api_v1", "portal_router", "realtime_router"]

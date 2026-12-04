@@ -45,6 +45,12 @@ from nemesis.workflow.errors import (
     WorkflowValidationError,
     WorkOrderNotFoundError,
 )
+from tests.closure_fixtures import (
+    activate_closure_policy,
+    record_passing_verification,
+    redacted_root,  # noqa: F401 - a fixture, requested by name below
+    seed_report_chains,
+)
 from tests.conftest import postgres_required
 from tests.workflow_fixtures import build_org, instant, make_work_order
 
@@ -257,6 +263,7 @@ async def test_a_transition_appends_an_event_and_the_status_follows_from_it(
             assert order.last_action_at == instant(1)
 
 
+@pytest.mark.usefixtures("redacted_root")
 async def test_every_status_a_work_order_reaches_is_backed_by_a_transition_event(
     sessions: async_sessionmaker[AsyncSession], tenant_id: uuid.UUID
 ) -> None:
@@ -271,7 +278,7 @@ async def test_every_status_a_work_order_reaches_is_backed_by_a_transition_event
     async with sessions() as session, session.begin():
         with tenant_scope(tenant_id):
             org = await build_org(session, tenant_id=tenant_id)
-            work_order_id, _ = await make_work_order(
+            work_order_id, cluster_id = await make_work_order(
                 session, tenant_id=tenant_id, department_id=org.departments["roads"]
             )
             await _walk_to(
@@ -280,6 +287,18 @@ async def test_every_status_a_work_order_reaches_is_backed_by_a_transition_event
                 work_order_id=work_order_id,
                 status=ASSIGNED,
             )
+            # **Phase 15 made this test produce evidence.** `close` is gated on a
+            # passing before/after comparison, so a walk to `closed` that only
+            # issued transitions stopped being a legal life story the day that
+            # clause landed — and the honest repair is to verify a repaired pair
+            # the way a city does, not to exempt the test. The comparison itself
+            # is `test_closure_verification.py`'s subject; here it is setup, and
+            # it has to happen from `pending_verification` like the real thing.
+            await activate_closure_policy(session, tenant_id=tenant_id)
+            # A passing verification resolves the cluster's reports, and a
+            # complaint's status is written from its *own* chain (§9.1) — so the
+            # reports need real chains before anything can resolve them.
+            await seed_report_chains(session, tenant_id=tenant_id, cluster_id=cluster_id)
 
             for index, action in enumerate(
                 (
@@ -293,6 +312,15 @@ async def test_every_status_a_work_order_reaches_is_backed_by_a_transition_event
                 ),
                 start=1,
             ):
+                if action is WorkOrderAction.CLOSE:
+                    await record_passing_verification(
+                        session,
+                        tenant_id=tenant_id,
+                        work_order_id=work_order_id,
+                        cluster_id=cluster_id,
+                        org=org,
+                        now=instant(index),
+                    )
                 await transitions.transition(
                     session,
                     tenant_id=tenant_id,

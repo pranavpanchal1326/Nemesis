@@ -773,6 +773,58 @@ impersonation_sessions_active = Gauge(
 )
 
 
+# --- Phase 15: the closure loop (§21) --------------------------------------
+#
+# Three families, and the label sets answer the three questions this loop
+# raises in its first week of operation. No tenant label on any of them, for
+# the reason the rest of this module gives: a per-tenant time series is a
+# cardinality bomb and the tenant's own surfaces answer "how are *we* doing".
+
+# `result` is passed / no_structural_change / photograph_resubmitted. The second
+# and third are separated because they are different operational problems with
+# different fixes: crews photographing unrepaired roads is a supervision
+# question, and crews submitting the "before" photograph again is a training or
+# a fraud question. §21.2's check cannot distinguish them from a score alone —
+# a resubmission scores a *perfect* similarity — which is why
+# `closure.verification.judge` names the guard that refused.
+closure_verifications_total = Counter(
+    "nemesis_closure_verifications_total",
+    "§21.2 before/after verifications, by outcome. A refusal to *perform* the "
+    "comparison (undecodable photograph, purged artefact) is not counted here: it "
+    "raises, and the HTTP error rate is where it surfaces. This counter is about "
+    "verdicts.",
+    labelnames=("result",),
+    registry=REGISTRY,
+)
+
+# `outcome` is confirmed / auto_confirmed / disputed. **The split between the
+# first two is the §44 requirement expressed as a metric**: a deployment whose
+# closures are 95% auto-confirmed has not fixed the trust-collapse mechanism
+# (§3.1), it has automated step 2 of it — and that is invisible if both land on
+# one counter.
+closure_confirmations_total = Counter(
+    "nemesis_closure_confirmations_total",
+    "§21.2 confirmation windows that reached an outcome, by outcome. "
+    "`auto_confirmed` means nobody answered.",
+    labelnames=("outcome",),
+    registry=REGISTRY,
+)
+
+# `channel` is push / sms / in_app; `result` is delivered / failed / unavailable.
+# `unavailable` is a channel this deployment has not implemented — SMS is
+# ROADMAP at §21.1 — and it is a distinct value from `failed` so that a chain
+# which never had a chance is not read as a transport that is broken.
+closure_notification_attempts_total = Counter(
+    "nemesis_closure_notification_attempts_total",
+    "Hops attempted on §21.1's notification fallback chain, by channel and result. "
+    "One increment per hop, so a message delivered in-app after a failed push "
+    "increments twice — which is the point: the ratio of first-hop failures is "
+    "what says whether the chain is carrying the product or hiding its absence.",
+    labelnames=("channel", "result"),
+    registry=REGISTRY,
+)
+
+
 def render() -> tuple[bytes, str]:
     """Serialise the registry for the /metrics endpoint."""
     from prometheus_client import CONTENT_TYPE_LATEST, generate_latest

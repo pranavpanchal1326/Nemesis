@@ -296,6 +296,16 @@ def _check(_: list[str]) -> int:
                 "work order status",
                 [sys.executable, "scripts/check_work_order_status.py"],
             ),
+            # Phase 15's gate, statically. The verdict that opens the state
+            # machine's `close` has one appender and one writer, and §21.3's
+            # streak is not wired into anything that decides what gets worked on
+            # first. All three are absences, so none of them is testable at
+            # runtime — see that script's docstring for the three ways a
+            # verified closure stops meaning anything.
+            (
+                "closure verification",
+                [sys.executable, "scripts/check_closure_verification.py"],
+            ),
             # Phase 8 gate clause 2: no code path can persist or serve an
             # unblurred image (§22.1). Host-side because `scripts/` is not
             # mounted into the api container — which is also why that script
@@ -730,6 +740,38 @@ def _gate_phase14(_: list[str]) -> int:
         print("api never became ready; run `nem up` first")
         return 1
     return run([sys.executable, "scripts/gate_phase14.py"])
+
+
+@task(
+    "gate-phase15",
+    "Phase 15 gate: a closure that needs evidence, and silence that stays visible",
+)
+def _gate_phase15(_: list[str]) -> int:
+    """Drills the three Phase 15 clauses against the running stack.
+
+    The suite proves the closure loop in one process. This proves the
+    deployment: a supervisor with nothing but an HTTP client submits a
+    before/after pair, is refused when the evidence shows no repair, is refused
+    again when it is the same photograph re-encoded, and closes the job only
+    once a comparison has passed — and silence and agreement are still
+    distinguishable afterwards.
+
+    Two things are worth knowing before reading its output. The photograph
+    generator is *inlined* in the seed rather than imported from ``tests/``, so
+    the gate does not depend on the test tree being mounted. And one thing is
+    faked, the clock: a confirmation window cannot elapse inside a gate, so the
+    pending window is moved wholesale into the past with SQL and the real Beat
+    task is then run. Nothing else is simulated.
+
+    Clause 3's third surface — a contractor's computed rating — is Phase 17's
+    and is reported as a declared gap rather than claimed.
+    """
+    if not _poll(
+        "api", f"{API_BASE}/ready", lambda body: '"status":"ok"' in body, seconds=60
+    ):
+        print("api never became ready; run `nem up` first")
+        return 1
+    return run([sys.executable, "scripts/gate_phase15.py"])
 
 
 @task("gate-phase9", "Phase 9 gate: reproduce the F1 report, then classify an invented category")

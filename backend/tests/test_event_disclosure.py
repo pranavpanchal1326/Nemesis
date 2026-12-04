@@ -143,6 +143,12 @@ STORED: dict[str, dict[str, Any]] = {
         "decided_by_label": "control-plane token",
         "evidence_hash": "d" * 64,
     },
+    "complaint_closure_recorded": {
+        "work_order_id": str(uuid.uuid4()),
+        "outcome": "confirmed",
+        "auto_confirmed": True,
+        "ssim_score": 0.41,
+    },
 }
 
 
@@ -280,6 +286,21 @@ def test_a_review_decision_is_the_outcome_and_not_the_argument() -> None:
     """
     shaped = history_payload("review_decided", STORED["review_decided"])
     assert shaped == {"decision": "approve"}
+
+
+def test_a_citizen_can_tell_their_own_confirmation_from_the_systems_silence() -> None:
+    """§44 at the surface where it matters most, and the one leak check that is a lie.
+
+    A history row that said "closed" and withheld ``auto_confirmed`` would make
+    the system's silence read as the citizen's agreement — §3.1's mechanism with
+    a progress bar on it. The score is published with it, because a verdict with
+    no number behind it is indistinguishable from an assertion.
+    """
+    shaped = history_payload("complaint_closure_recorded", STORED["complaint_closure_recorded"])
+    assert shaped == {"outcome": "confirmed", "auto_confirmed": True, "ssim_score": 0.41}
+    # The internal job handle is not published here: nothing on a complaint's own
+    # read path publishes it, and this surface should not be the first to.
+    assert "work_order_id" not in shaped
 
 
 def test_the_severity_row_carries_the_policy_version_the_broadcast_omits() -> None:

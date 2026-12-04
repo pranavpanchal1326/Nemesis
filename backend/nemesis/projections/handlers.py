@@ -22,6 +22,7 @@ from nemesis.domain.lifecycle import (
     EntityType,
     WorkOrderStatus,
 )
+from nemesis.events.catalog import COMPLAINT_CLOSURE_OUTCOMES
 from nemesis.projections.registry import ProjectedState, ProjectionEvent, projector
 
 # ---------------------------------------------------------------------------
@@ -350,6 +351,36 @@ def _complaint_clustered(state: ProjectedState, event: ProjectionEvent) -> Proje
     return state
 
 
+@projector(EntityType.COMPLAINT, "complaint_closure_recorded")
+def _complaint_closure_recorded(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """§21.2's closure, applied to the report — Phase 15.
+
+    **Unconditional, unlike ``complaint_clustered`` above.** That projector
+    guards its status write because dedup runs *after* safety and must not
+    overwrite a flag that means something. A closure is the other way round: it
+    is the last thing that happens to a report, and a complaint that was
+    safety-flagged and then had its work order verified and confirmed is
+    closed — the flag is still in its chain and on ``is_safety_flagged``, which
+    is where a reader looks for it. Refusing to close a flagged report would
+    leave the §11.2 fail-safe quietly holding reports open forever.
+
+    The outcome-to-status mapping lives in ``events.catalog`` beside the payload
+    that validates against it, so the vocabulary and its meaning cannot drift
+    into two files.
+    """
+    payload = event.payload
+    outcome = payload["outcome"]
+    state["status"] = COMPLAINT_CLOSURE_OUTCOMES[outcome]
+    state["closure_outcome"] = outcome
+    state["closure_work_order_id"] = str(payload["work_order_id"])
+    # Recorded on the report's own chain, so the citizen-facing read does not
+    # have to reach into a work order to answer §44's question.
+    state["closure_auto_confirmed"] = payload.get("auto_confirmed")
+    state["closure_ssim_score"] = payload.get("ssim_score")
+    state["closure_recorded_at"] = event.occurred_at
+    return state
+
+
 # ---------------------------------------------------------------------------
 # Cluster
 # ---------------------------------------------------------------------------
@@ -620,6 +651,12 @@ def _ssim_verification_completed(state: ProjectedState, event: ProjectionEvent) 
     state["ssim_threshold"] = payload["threshold"]
     state["ssim_passed"] = payload["passed"]
     state["perceptual_hash_matched"] = payload["perceptual_hash_matched"]
+    # Phase 15, v2 of the payload. ``.get`` rather than ``[]`` because a v1
+    # event recorded before the field existed is still in the log and still
+    # replays — the upcaster supplies ``None``, and a projector that indexed it
+    # would turn every historic verification into a replay failure.
+    state["perceptual_distance"] = payload.get("perceptual_hash_distance")
+    state["verified_at"] = event.occurred_at
     # A perceptual-hash match means the "after" photo *is* the "before" photo.
     # It cannot advance to pending_verification however high the SSIM score is —
     # in fact a resubmitted photo scores near 1.0, which is why the two signals

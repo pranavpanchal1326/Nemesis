@@ -1,7 +1,7 @@
 # NEMESIS — Engineering Handover
 
 **Audience:** the engineer picking up backend work on this repository.
-**Status date:** 2026-12-03 · **Commit:** `b720ce8`+ (Phase 12 uncommitted) · **Branch:** `main`
+**Status date:** 2026-12-04 · **Commit:** `c8f183e`+ (Phase 15 uncommitted) · **Branch:** `main`
 
 This document is the entry point. Read it once, end to end, before writing any
 code. It will take twenty minutes and will save you a week — this codebase has
@@ -23,6 +23,15 @@ example and is now done on the backend side: the work orders, the state machine
 and the assignment rules exist and are gated; the kanban that renders them does
 not, and **nothing subscribes to the five events it would render**, so the board
 moves on a reload rather than on an envelope (§6).
+
+Phase 15 cuts both ways on that split. Four of its five events light up
+surfaces Track E had already built against the contract — `<EvidenceTrail>` and
+the clay scene have carried §E27 rows for them since M5 — so this is the first
+phase whose events arrive somewhere. **But the citizen's own side has no screen
+at all**: nothing in the frontend calls `/closures/*`, so the confirmation
+prompt, the in-app inbox and the streak are HTTP and nothing else, and the only
+way a citizen can confirm a repair today is a request with a device header. And
+one surface that *does* react renders the distinction wrongly — see §6.
 
 ---
 
@@ -57,7 +66,8 @@ rather than asserted.
 | **12** | **Severity, routing & SLA** | ✅ **gated 4/4** (`nem gate-phase12`) + the B-12.4 ship line — read §6 before changing a scale |
 | **13** | **Identity, authorization & org modelling** | ✅ **gated 4/4** (`nem gate-phase13`), two carries — see §6 |
 | **14** | **Department workflow & work orders** | ✅ **gated 3/3** (`nem gate-phase14`), two carries — see §6 |
-| 15–17 | Closure loop, agent, contractor transparency | ❌ not started |
+| **15** | **Closure loop & evidence verification** | ✅ **gated** (`nem gate-phase15`) — two clauses outright, the third for every surface that exists; three carries — see §6 |
+| 16–17 | Investigation Agent, contractor transparency | ❌ not started |
 | 18–22 | Experience | ✅ shipped via `docs/FRONTEND-PHASE-PLAN.md`; **A15/A16 carried** — **project owner's** |
 | 23–29 | Analytics, experimentation, trust, commercial, release | ❌ not started |
 
@@ -68,12 +78,21 @@ per-consumer API key and one shared control-plane secret that identified nobody.
 Start by reading `backend/nemesis/identity/__init__.py`, which is a reading order
 rather than a module, then ADR-0063 to ADR-0067.
 
-With 12, 13 and 14 closed, the next phase by dependency is **15** — the
-closure loop, and the one the product exists for (§3.1). Phase 14 deliberately
-stops at `pending_verification`: a work order can be submitted for verification
-and returned for rework, and the step that *verifies* a before/after pair is
-Phase 15's. Several Phase 14 refusals name it by name, so the seams are already
-written down rather than needing to be found.
+**Phase 15 is now closed, and it is the one the product exists for (§3.1).** A
+repair is admitted by a structural comparison of two photographs that the server
+performs and the citizen can re-run; a resubmitted photograph is refused by its
+own guard with its own reason; and a closure nobody answered stays
+distinguishable from one a citizen agreed to, everywhere either is read. Start
+at `backend/nemesis/closure/__init__.py`, which is a reading order rather than a
+module, then ADR-0076 to ADR-0078.
+
+The next phases by dependency are **16** (the Investigation Agent) and **17**
+(contractor transparency). 17 is the one with a debt waiting for it: Phase 15's
+third gate clause names a contractor's computed rating as a surface where the
+auto-confirmed case must stay distinguishable, and nothing computes a rating
+yet. The input is on the work order and the gate asserts no closure writes
+`contractors.computed_rating` — so the clause is Phase 17's to close, with the
+appeal path §17 requires in the same phase.
 
 ### Health at this commit
 
@@ -81,13 +100,13 @@ written down rather than needing to be found.
 |---|---|
 | Tests | **1870 passed**, 3 skipped |
 | Coverage | **86.70%** against an 85% floor |
-| `ruff` / `ruff format` / `mypy --strict` | clean, 232 source modules |
-| CI checkers (13) | all clean — **on Python 3.12**; see the note below |
-| Migrations | 13, up/down reversible, `alembic check` clean |
-| ADRs | 75 |
-| Runbooks | 32 |
-| Registered event schemas | 42, every one accounted for by `check_surface_traceability.py` |
-| Declared permissions | 32, every one of 114 routes declaring its posture |
+| `ruff` / `ruff format` / `mypy --strict` | clean, 243 source modules |
+| CI checkers (14) | all clean — **on Python 3.12**; see the note below |
+| Migrations | 14, up/down reversible, `alembic check` clean |
+| ADRs | 78 |
+| Runbooks | 34 |
+| Registered event schemas | 47 across 43 types, every one accounted for by `check_surface_traceability.py` |
+| Declared permissions | 33, every one of 121 routes declaring its posture |
 | Backend source | ~68k LOC across 28 packages |
 
 **The host-side checkers need Python 3.12 and now say so.** They are
@@ -97,7 +116,7 @@ stdlib-only and parse the backend with `ast`, which can only read syntax the
 did something different with a file it could not parse, and the worst was
 `check_env_parity.py` reporting that four modules carry a hard-coded
 `NEMESIS_JWT_SECRET` default. They do not: failing closed is the right rule for
-a secret scanner and it produced a completely wrong conclusion. All eight
+a secret scanner and it produced a completely wrong conclusion. All nine
 AST checks now call `scripts/_interpreter.require()` first, so a wrong
 interpreter is one diagnosis instead of four plausible findings. The api
 container is not a workaround — it mounts `./backend`, so the root `scripts/`
@@ -133,10 +152,10 @@ Working end to end today:
 - **Public API** — versioned, k-anonymous, with webhooks, API keys, rate limiting, and a locked OpenAPI contract.
 - **Identity & authorization** — sessions with refresh rotation and reuse detection, local passwords (stdlib scrypt) *or* per-tenant OIDC, roles composed from a code-declared permission vocabulary and granted on a department, zone, taxonomy node, contractor or the holder themself, time-boxed delegation, and audited support impersonation that the impersonated tenant can see and end. Default-deny through one decision point, with a decision log.
 - **Department workflow** — a role-scoped triage queue whose scope reaches the `COUNT(*)` and not just the page, a state machine in which every move is an event and no status is directly editable, assignment to staff or a ranked contractor with the rank recorded as the server computed it, rate-card budgeting in exact decimal with the card's stamp attached, milestone evidence that refuses an unredacted hash, a labelled **simulated** fund release, bulk operations with per-row partial success, saved views, and a contractor-distribution report read from the event log so reassignments are included.
+- **Closure & evidence verification** — a before/after comparison the server performs and the citizen can re-run, using a first-party regional SSIM that reads the *lowest-scoring region* of the frame rather than its mean (a filled pothole is ~5% of a photograph and the mean drowns it), with the perceptual hash kept as a near-duplicate veto so the before photograph cannot be resubmitted as the after. `close` is gated on a passing comparison in the state machine, each report in a cluster records its resolution on *its own* chain, and a §21.2 confirmation window asks the reporting device — the only citizen identity this product holds — to confirm or dispute, with a dispute reopening the job and silence closing it as **unconfirmed** and never as agreement. The notification chain runs on a worker that cannot block a closure and ends at a row that was always there.
 - **Observability** — OpenTelemetry traces, Prometheus metrics for the §41 KPI set, Grafana dashboards, Alertmanager rules, and a runbook per failure scenario.
 
-**Not built yet:** closure verification (Phase 15 — Phase 14 stops at
-`pending_verification` on purpose), the Investigation Agent,
+**Not built yet:** the Investigation Agent,
 contractor transparency, the ML platform, analytics, DPDP compliance, and
 billing. The frontend exists (Track E, phases 18–22) and
 is the project owner's; its console still authenticates with ADR-0062's shared
@@ -490,6 +509,98 @@ because three of them say something about where this codebase's blind spots are:
    constraints out of `pg_constraint` and compares them with the enum, which is
    the test that was missing.
 
+### Phase 15's three carries — read before touching the closure loop
+
+Two gate clauses pass outright (`nem gate-phase15` drills all three against a
+running stack). The third is carried, and so are two things the loop ships
+without.
+
+**1. The citizen half of the loop is not reachable in this deployment.** §21.1's
+chain is *push → SMS → in-app*, and only the last hop exists: push needs a
+service-worker subscription (Track E) and SMS is ROADMAP in the blueprint with
+nowhere to send it, because §22.1 collects no contact details at all. So every
+confirmation request lands in an in-app inbox a citizen reads on their *next
+visit*, and a citizen who reported a pothole three weeks ago has no reason to
+visit. Nothing failed — the channel does not exist. The consequence is that a
+healthy deployment will auto-confirm most closures, which is why the alert fires
+on a six-hour **ratio** and why `closure-auto-confirmation.md` opens by saying
+the common cause is not apathy. A channel that records `unavailable` is
+deliberately not a channel that records `failed`.
+
+**2. Clause 3 is carried, and one surface renders the distinction wrongly
+today.** The clause is "auto-confirmed closures are distinguishable from
+citizen-confirmed in the API, the UI, and the contractor's computed rating".
+
+- *The API* carries it in three places — `confirmation_kind` on the operator
+  record, the citizen's streak (which counts confirmations and reports
+  auto-confirmations separately), and `auto_confirmed_resolutions` on the public
+  ward summary — and nothing collapses it.
+- *The UI* partly exists and is wrong where it does. `realtime/envelope.py`
+  publishes `auto_confirmed` on `citizen_confirmed` precisely so a browser can
+  tell the two apart, and `frontend/src/clay/live.ts` ignores it: the handler
+  restates the entity to `resolved` either way. Before Phase 15 nothing appended
+  the event, so the bug was unreachable; it is reachable now. **If you touch
+  that file, read ADR-0078 first** — rendering silence as agreement is §3.1's
+  mechanism with an animation on it. B-15.9.
+- *The contractor's computed rating* does not exist. Nothing computes one; it is
+  Phase 17's (**G17**). The gate asserts the input is not collapsed and that no
+  closure writes `contractors.computed_rating`, then **prints the gap** rather
+  than passing quietly. Do not close the clause by computing a rating here: a
+  number with no stated formula and no appeal path is the thing §17 exists to
+  prevent.
+
+**3. The §21.3 streak is half-shipped on purpose.** The visible streak ships;
+the priority boost §21.3 also mentions does not. A queue-position lever driven by
+a resettable, self-asserted device string is a fraud mechanism rather than a
+loyalty mechanism — ADR-0078 has the argument, and
+`scripts/check_closure_verification.py` fails the build if any module under
+`severity/`, `sla/`, `routing/` or the workflow's queueing paths so much as
+imports `closure.streaks`. If a later phase wants the boost, the citizen
+identity has to change first.
+
+**Seven production defects were found by writing the tests and the gate, not by
+review.** Four were the same defect in four places; the other three are worth
+reading for what they say about this codebase:
+
+1. `closure.confirmation.respond`, `confirmation.sweep`,
+   `notifications.deliver` and `notifications.mark_read` each mutated a mapped
+   instance and flushed. The ORM emits `UPDATE … WHERE id = :id` with no tenant
+   predicate, which `tenancy.guard` refuses at execution — and on this surface
+   that matters more than most, because the id arrives from an unauthenticated
+   caller. All four are now explicit tenant-scoped `update()` statements with an
+   `expunge`, the shape `trust/review.py` already used. **If you touch a
+   citizen-facing write, do not assign to a mapped attribute.**
+2. `ClosurePolicy.min_perceptual_distance` shipped as 6 and would have rejected
+   **every realistic municipal repair** as a resubmitted photograph. Measured, a
+   re-encode or a rescale moves the hash 0 bits, a 4px crop 2, and a real repair
+   4 — so the floor is 3, in the one-bit band between them. Review would never
+   have caught it: a higher floor *looks* conservative and its failure mode is a
+   silent rejection of honest work. The table is now a test, so it cannot be
+   raised back.
+3. **§41.1's closure-confirmation KPI was a tautology.**
+   `nemesis:kpi_closure_confirmation_ratio` divided
+   `nemesis_pipeline_events_total{event_type="citizen_confirmed"}` by
+   `{event_type=~"citizen_confirmed|closure_auto_confirmed"}` — and there is no
+   `closure_auto_confirmed` event type; it is a log key and a projected column.
+   Both halves selected the same series, so the ratio read 1.0 for any traffic,
+   which is the exact flattery its own comment claimed to have avoided. Nothing
+   had fired because nothing appended the event; Phase 15 would have made it
+   report a perfect score while every closure auto-confirmed. It now reads
+   `nemesis_closure_confirmations_total{outcome}`. **`promtool check rules`
+   passes a tautology happily**, so the fix came with a fourth drift check in
+   `scripts/check_observability.py`: every `event_type` selector in the
+   observability stack must name a registered event. It found a second instance
+   on its first run — Phase 16's `agent_investigation_started` — which is
+   harmless because it is a numerator read alone, and is now declared in
+   `DEFERRED_EVENT_TYPES` with that reasoning. **A selector matching nothing is
+   safe alone and a perfect score in a denominator.**
+4. Two measurements written into shipped docstrings no longer reproduced once
+   the fixture generator was made JPEG-stable (an identical render was scoring
+   0.786 instead of 1.000 because the asphalt was per-pixel noise). The fix was
+   to re-measure and rewrite the claims, not to tune the fixture until the prose
+   was true again. **A recorded measurement in this repository is a test or it
+   is decoration.**
+
 ---
 
 ## 7. Carried-forward gaps
@@ -504,7 +615,7 @@ whoever touches the relevant area next.
 | **G3** | **Transcription quality unmeasured.** The gate proves faster-whisper decodes real audio and runs its front end, but the clip is a synthesised tone and the VAD correctly discards it, so the acoustic model never runs. | Phase 9 | §8.4's multilingual promise is unproven. Needs licensed spoken audio. |
 | **G4** | **Marathi scores materially worse** than English and Hindi (macro F1 0.385 vs 0.638 / 0.630) and the corpus cannot say why — encoder coverage, prompt wording and corpus size are not separable at four examples per category. | Phase 9 | A language the product promises is measurably worse and nobody knows the cause. |
 | **G5** | **Whisper breaches the §27.1 stage budget past ~8 seconds of audio** (≈1.15× real time on this CPU) while `MAX_AUDIO_SECONDS` permits 300. Degrades correctly; the practical ceiling is recording length. | Phase 9 | Not a break — a measurement nobody had taken. |
-| **G6** | **No cluster-to-cluster merge.** `ComplaintCluster.superseded_by_id` is filtered on but never written. Reversal removes one member; retiring a whole cluster in favour of another has no path. | Phase 10 | A reviewer resolving an ambiguous dedup has no action to take. **Phase 14 shipped without it** (B-14.6) and is not blocked by it: what a merge has to reconcile is two clusters with two open work orders, and that reconciliation is Phase 15's closure loop. |
+| **G6** | **No cluster-to-cluster merge.** `ComplaintCluster.superseded_by_id` is filtered on but never written. Reversal removes one member; retiring a whole cluster in favour of another has no path. | Phase 10 | A reviewer resolving an ambiguous dedup has no action to take. **Phase 14 shipped without it** (B-14.6), and so did Phase 15 — which was supposed to be where the reconciliation landed. It is not: §21.2 closes a work order against the reports in *its own* cluster, so two clusters with two open jobs close independently and a citizen whose duplicate was never merged is asked twice. The merge is still unowned and the honest owner is now Phase 17 or Phase 23. |
 | **G7** | **Engineering standards declared but not enforced:** no `mutmut` (mutation testing), no `k6` (load/SLO thresholds), no `toxiproxy` (fault injection), no consumer-driven contract tests. | Phase 0 | §27.1 latency budgets are unproven end to end after ten phases. |
 | **G8** | **§44 REAL/SIMULATED/ROADMAP table** in the blueprint has not been reconciled since Phase 3 and drifts further each phase. | ongoing | Deferred to Phase 29 by plan, but the drift compounds. |
 | **G9** | **`CHANGELOG.md` `[Unreleased]` is stale** — it lists only README/logo commits. Phases 3–10 are absent from generated output. | Phase 3 | The document itself says a wrong changelog is worse than none, because it is read as a record during an incident. |
@@ -512,6 +623,10 @@ whoever touches the relevant area next.
 | **G11** | **The shared control-plane token still works** on 32 routes, alongside real sessions. | Phase 5 → 13 | A deployment that never migrates keeps a credential that identifies nobody. Logged at warning on every use, counted by CI, removal scheduled in ADR-0066. |
 | ~~**G12**~~ | ~~**Department-scoped grants authorise nothing.**~~ **Closed by Phase 12**, which writes `complaints.department_id`, and exercised by Phase 14 — the triage queue's department scoping is the surface that proves it, route by route, with the counts included. No change was needed in the identity package. | Phase 13 → closed Phase 12/14 | — |
 | **G13** | **A drifted work-order status on an intact chain is found by a human noticing.** The detection paths are a 409 on the detail route (a row with *no* chain) and the nightly chain sweep (a chain that no longer recomputes). Neither sees a projection that simply disagrees with its log. | Phase 14 | The board and the log can differ without anything alerting. Procedure in `docs/runbooks/work-order-projection-drift.md`; the sweep that closes it is B-14.12, owned by Phase 23. |
+| **G15** | **A citizen's identity is a bearer string with no revocation.** `X-Nemesis-Device` is the whole of the authorisation on four closure routes: §22.1 collects no accounts and no contact details, so there is nothing else to check. A cleared browser loses a reporter their own confirmation window permanently; a shared kiosk leaks it to the next user. | Phase 15 | Disclosed rather than mitigated — ADR-0078 states it in those words and bounds the blast radius to one work order's status, which is a limit on the damage and not a defence. It becomes expensive the moment Phase 17 attaches money to a confirmation outcome. |
+| **G16** | **No notification a citizen will see, and no screen to answer on.** §21.1's chain reaches only its in-app hop, and nothing in the frontend calls `/closures/*` — so a confirmation request waits for a visit that may never happen, to a page that does not exist. | Phase 15 (Track E owes both) | The §21.2 loop is *present* and barely *exercised*; most closures auto-confirm. The ratio is alerted on and the runbook says so. |
+| **G18** | **The clay scene renders both endings of the loop identically.** `clay/live.ts` restates an entity to `resolved` on `citizen_confirmed` without reading the `auto_confirmed` the envelope carries for that purpose. | Track E (M8) → reachable at Phase 15 | §44's distinction holds in the API and breaks on the signature screen: a closure nobody answered animates as one a citizen agreed to. B-15.9. |
+| **G17** | **Nothing computes a contractor rating**, so the third surface of Phase 15's §44 clause does not exist to carry the distinction. | Phase 15 → 17 | Phase 15's gate prints it as a declared gap and asserts no closure writes `contractors.computed_rating`. Phase 17 closes it, with the appeal path §17 requires in the same phase. |
 | **G14** | **The tenant guard is untested against CTEs, `UNION` arms and `exists()` subqueries.** Phase 14 added the join arm after the guard was found rejecting correct statements (ADR-0074); the other shapes are unexamined. | Phase 2 → 14 | The expensive failure is the *false positive*: an exemption gets written on a statement that never needed one, and stays after the guard is fixed. B-14.13. |
 
 ---
@@ -523,8 +638,8 @@ whoever touches the relevant area next.
 | What is the plan, and what is a phase's exit gate? | [`PHASES.md`](PHASES.md) — **the plan of record** |
 | What remains, task by task? | [`BACKLOG.md`](BACKLOG.md) |
 | What should we improve or upgrade? | [`UPGRADES.md`](UPGRADES.md) |
-| Why was this designed this way? | [`adr/`](adr/) — 75 decision records |
-| It is 2am and something is broken | [`runbooks/`](runbooks/) — 27 pages, one per failure scenario |
+| Why was this designed this way? | [`adr/`](adr/) — 78 decision records |
+| It is 2am and something is broken | [`runbooks/`](runbooks/) — 34 pages, one per failure scenario |
 | What did we actually measure? | [`reports/`](reports/) — F1, dedup precision/recall, HNSW recall |
 | What is the product supposed to be? | `NEMESIS-Blueprint-v2.md` — §-numbers throughout the code point here |
 | How do I get the stack running? | [`GETTING-STARTED.md`](GETTING-STARTED.md) |

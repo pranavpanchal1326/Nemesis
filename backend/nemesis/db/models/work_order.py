@@ -24,6 +24,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -187,6 +188,70 @@ class WorkOrder(
     #: machine — not the UI — refuses to reach `resolved` without it.
     ssim_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     milestone_stage: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+    # ---------------------------------------------------------------- Phase 15
+    #
+    # **Every column below was already being projected and had nowhere to
+    # land.** The Phase 2 catalog registered the four closure events and
+    # ``projections.handlers`` has set ``ssim_passed``,
+    # ``perceptual_hash_matched``, ``auto_confirmed`` and the rest into the
+    # replayed state since then — but ``projections.writer._work_order_values``
+    # mapped only ``ssim_score``, so the others were computed on every replay
+    # and dropped on every write. The consequence was not cosmetic: §44 requires
+    # an auto-confirmed closure to stay distinguishable from a real one *in the
+    # API*, and the field that distinguishes them could not be read without
+    # replaying the chain. Phase 15 is where the loop that writes them ships, so
+    # it is where the columns arrive.
+
+    #: The threshold the comparison was judged against, recorded with the score
+    #: rather than looked up on read. A closure policy is effective-dated and
+    #: editable; a score with no threshold beside it cannot be re-judged, and
+    #: "this passed" would silently change meaning the next time somebody
+    #: tightened the document.
+    ssim_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
+    #: Whether the comparison passed. ``NULL`` means no verification has been
+    #: attempted, which is distinguishable from one that was attempted and
+    #: failed — the difference between a crew that has not finished and a crew
+    #: whose evidence was rejected.
+    ssim_passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    #: §15's resubmission guard: the "after" photograph *is* the "before" one.
+    #: A separate column from ``ssim_passed`` because a resubmitted photograph
+    #: scores a near-perfect similarity — the two signals point in opposite
+    #: directions and collapsing them loses the fraud case entirely.
+    perceptual_hash_matched: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    #: dHash Hamming distance between the pair, 0-64. Carried alongside the
+    #: boolean so a borderline refusal is arguable rather than only assertable.
+    perceptual_distance: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    confirmation_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    confirmation_window_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: Which hop of §21.1's chain carried the question, or the last one tried.
+    confirmation_channel: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
+    #: §44's distinction, as a column a response can be built from.
+    #:
+    #: **Three states, and the nullability is the point.** ``NULL`` is "not
+    #: confirmed"; ``false`` is "a citizen confirmed it"; ``true`` is
+    #: "nobody answered and the window closed". A ``NOT NULL DEFAULT false``
+    #: would make every unclosed job read as citizen-confirmed, which is the
+    #: flattering direction — the same argument ``spend_within_tolerance``
+    #: makes one screen up.
+    auto_confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    #: The confirming citizen, when there is a user to name. In practice always
+    #: ``NULL`` in this phase: §22.1's posture collects no citizen accounts, so
+    #: a confirmation is authorised by the reporting device (ADR-0078) and
+    #: ``auto_confirmed`` is what carries the distinction. The column exists
+    #: because the event payload has carried the field since Phase 2 and a
+    #: projected field with nowhere to land is the defect this block fixes.
+    confirmed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    dispute_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    disputed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    disputed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class BudgetAllocation(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Base):

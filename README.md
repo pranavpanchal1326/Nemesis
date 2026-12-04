@@ -16,7 +16,7 @@
 ![Stack](https://img.shields.io/badge/FastAPI_·_Postgres_·_Celery-16130F?style=flat-square&labelColor=16130F&color=925F52)
 ![Frontend](https://img.shields.io/badge/Next_16_·_React_19_·_Three.js-16130F?style=flat-square&labelColor=16130F&color=3D5588)
 ![Events](https://img.shields.io/badge/event--sourced-34_types-16130F?style=flat-square&labelColor=16130F&color=0FA9A0)
-![ADRs](https://img.shields.io/badge/ADRs-61-16130F?style=flat-square&labelColor=16130F&color=8A7462)
+![ADRs](https://img.shields.io/badge/ADRs-78-16130F?style=flat-square&labelColor=16130F&color=8A7462)
 ![Honesty](https://img.shields.io/badge/every_claim-status--labelled-16130F?style=flat-square&labelColor=16130F&color=C97A1E)
 
 </div>
@@ -368,7 +368,7 @@ flowchart TB
 
 <tr><td><b>Observability</b></td>
 <td>OpenTelemetry · Prometheus · Tempo · Grafana · Alertmanager</td>
-<td>Opt-in compose profile. 32 runbooks — one per failure scenario, not one per service.</td></tr>
+<td>Opt-in compose profile. 34 runbooks — one per failure scenario, not one per service.</td></tr>
 
 <tr><td><b>Gates</b></td>
 <td>pytest · Vitest · Playwright · axe-core · Lighthouse CI · ruff · mypy --strict</td>
@@ -489,8 +489,8 @@ nem seed-demo --reports 140
 │       └── portal/         the two front doors
 │
 ├── docs/
-│   ├── adr/            75 architecture decision records
-│   ├── runbooks/       32 — one per failure scenario
+│   ├── adr/            78 architecture decision records
+│   ├── runbooks/       34 — one per failure scenario
 │   └── reports/        measured results, including the ones that failed
 │
 ├── infra/              compose profiles, Grafana dashboards, alert rules
@@ -513,7 +513,7 @@ Not style preferences. Every one fails a build.
 | **6** | **Every external call degrades on the record**, with `DEGRADED` kept distinct from `FAILED`. |
 | **7** | **Prove, don't log.** Every phase has a machine-checkable exit gate. A skipped gate is technical debt with a false receipt. |
 | **8** | **The honest number ships either way.** One phase published four categories below its own F1 floor. Another published a failing gate. |
-| **9** | **Every non-obvious decision gets an ADR.** All 61 of them. |
+| **9** | **Every non-obvious decision gets an ADR.** All 78 of them. |
 | **10** | **No colour, duration, curve or type size is written by hand.** Ten design guards enforce it across the frontend. |
 
 <div align="center"><sub>─────────────────  ○  ─────────────────</sub></div>
@@ -546,8 +546,8 @@ Thirty phases across nine tracks. Just over half are built; twelve are gated out
 | [**CONNECTING-A-BACKEND.md**](docs/CONNECTING-A-BACKEND.md) | The four env variables, the one network seam, and the open blocker above. |
 | [**PHASES.md**](docs/PHASES.md) | All thirty phases, their tracks, owners and dependencies. |
 | [**BACKLOG.md**](docs/BACKLOG.md) | What remains, broken into startable items. |
-| [**adr/**](docs/adr/) | 75 decision records. Read `0061` for how a run gets its exposure. |
-| [**runbooks/**](docs/runbooks/) | 28 failure scenarios, each with a diagnosis path. |
+| [**adr/**](docs/adr/) | 78 decision records. Read `0061` for how a run gets its exposure. |
+| [**runbooks/**](docs/runbooks/) | 34 failure scenarios, each with a diagnosis path. |
 | [**NEMESIS-Blueprint-v2.md**](NEMESIS-Blueprint-v2.md) | The product specification the phases implement. |
 | [**NEMESIS-Frontend-Blueprint.md**](NEMESIS-Frontend-Blueprint.md) | §E — the design direction, materials and press. |
 

@@ -69,6 +69,7 @@
         "work_orders:assign",
         "work_orders:budget",
         "work_orders:evidence",
+        "work_orders:verify_closure",
         "work_orders:release_funds"
       ]
     },
@@ -85,7 +86,8 @@
         "users:read",
         "work_orders:read",
         "work_orders:transition",
-        "work_orders:evidence"
+        "work_orders:evidence",
+        "work_orders:verify_closure"
       ]
     },
     {

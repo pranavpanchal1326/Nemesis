@@ -248,7 +248,7 @@ The kanban itself is the project owner's; everything it reads from exists.
 
 | Item | Effort | Notes |
 |---|---|---|
-| **B-14.6** Cluster-to-cluster merge (closes **G6**) | M | **Not built.** Still the action a reviewer resolving an ambiguous dedup needs; `ComplaintCluster.superseded_by_id` is filtered on in `dedup/candidates.py` and written by nothing, which `dedup/merge.py` says in its own docstring. It was listed under Phase 14 because work orders are what a merge has to reconcile — two clusters with two open work orders is the case — and that reconciliation is Phase 15's closure loop. It does not block the kanban. |
+| **B-14.6** Cluster-to-cluster merge (closes **G6**) | M | **Not built.** Still the action a reviewer resolving an ambiguous dedup needs; `ComplaintCluster.superseded_by_id` is filtered on in `dedup/candidates.py` and written by nothing, which `dedup/merge.py` says in its own docstring. It was listed under Phase 14 because work orders are what a merge has to reconcile — two clusters with two open work orders is the case — and that reconciliation was expected to be Phase 15's. **It was not**: §21.2 closes a work order against the reports in its *own* cluster, so two clusters with two open jobs close independently, and a citizen whose duplicate was never merged is asked to confirm twice. Still unowned; the honest candidates are Phase 17's repeat-defect work or Phase 23. It does not block the kanban. |
 | **B-14.8** Bind the five new events to console surfaces | M | **[serves FE]** `work_order_transitioned`, `work_order_assigned` v2, `budget_allocated`, `milestone_evidence_uploaded` and `fund_release_simulated` are registered, projected and shaped for the wire; no screen binds any of them, so the board moves on an API read rather than on an envelope. All five are in `check_surface_traceability.py`'s `UNSURFACED` with that reason. |
 | **B-14.9** A configurable milestone stage set | S | `MilestoneStage` is a code enum. A department whose work has four stages rather than three cannot say so, and the honest home for it is a Phase 6 policy document rather than a column. Nothing is blocked; the stages ship as the common case. |
 | **B-14.10** A department head cannot delete a shared view they do not own | S | Deletion is owner-only, which is right for a private bookmark and wrong for a departmental one: a shared view whose author has left cannot be removed by the department that depends on it. Asserted as a known limit in `tests/test_workflow_views.py` rather than left to be discovered. |
@@ -264,22 +264,42 @@ transition an event, enforced at runtime by the state machine and statically by
 
 ---
 
-### Phase 15 · Closure loop & evidence verification · **L**
+### Phase 15 · Closure loop & evidence verification · ✅ **done** · gate 2/3 + 1 carried
 
-The fix for the trust-collapse mechanism (§3.1) — the reason the product exists.
+Shipped. `nem gate-phase15` drills all three clauses against a running stack: two
+close outright, and the third closes for every surface that exists. The citizen
+app and the console that would render any of this are the project owner's;
+everything they read from exists.
 
-| Item | Effort | Notes |
+| Item | Effort | Outcome |
 |---|---|---|
-| **B-15.1** Before/after SSIM structural verification | M | Gates `pending_verification`. `scikit-image` is already a dependency. |
-| **B-15.2** Perceptual-hash guard on resubmission | S | A "before" photo must not be resubmittable as the "after". `trust/phash.py` already exists — reuse it. |
-| **B-15.3** Citizen confirm / dispute / auto-confirm-**unconfirmed** | M | Auto-confirmed must be visibly distinct from citizen-confirmed in the API, the UI contract, **and the contractor's computed rating**. |
-| **B-15.4** Notification fallback chain on a decoupled worker | M | A notification failure must never block a work order. |
-| **B-15.5** Dispute reopening and escalation | M | |
-| **B-15.6** Resolution-streak retention mechanic (§21.3) | M | Promoted from ROADMAP because it targets the exact decay the product exists to prevent. |
+| **B-15.1** Before/after SSIM structural verification | M | ✅ `closure/imaging.py` + `closure/verification.py`, gating `pending_verification`. **The note on this row was wrong and the work proved it**: `scikit-image` is a dependency of the `ml` extra, which the api image does not install, and the statistic it provides is the frame mean — which scores a real repair 0.924 against 1.000 and separates nothing. First-party, pure-Python over Pillow, reading the minimum over a 4×4 grid: 0.418 against 1.000. ADR-0076. |
+| **B-15.2** Perceptual-hash guard on resubmission | S | ✅ `trust/phash.py` reused, as planned — but as a **near-duplicate veto rather than a change detector**, because 64 bits cannot see a 5%-of-frame repair. Measured: re-encode 0 bits, rescale 0, 4px crop 2, real repair 4. The floor ships at 3 and the table is a test. |
+| **B-15.3** Citizen confirm / dispute / auto-confirm-**unconfirmed** | M | ✅ `closure/confirmation.py`. `confirmation_kind` is three-valued and never a boolean; the citizen's streak counts confirmations and reports auto-confirmations separately; the public ward summary carries `auto_confirmed_resolutions` on its own line — and that figure stopped being a proxy, see below. The contractor's rating is **B-17.1** and declared as a gap by the gate rather than claimed. |
+| **B-15.4** Notification fallback chain on a decoupled worker | M | ✅ `closure/notifications.py` + `closure/tasks.py`. `enqueue` writes a row in the caller's transaction and opens no socket, so a closure that commits has its notification recorded and nothing in the request awaits a transport. The chain's last hop *is* that row. Not event-sourced — ADR-0077. |
+| **B-15.5** Dispute reopening and escalation | M | ✅ A dispute reopens the work order even after somebody else confirmed it, and needs a reason. `dispute_reopens_work_order` is policy, so a tenant can turn it off — and then it is a recorded dispute on a closed job rather than a silent one. |
+| **B-15.6** Resolution-streak retention mechanic (§21.3) | M | ✅ as a **display**, computed on read with nothing stored. The priority boost §21.3 also mentions is deliberately not built: a queue lever driven by a resettable device string is a fraud mechanism. `check_closure_verification.py` fails the build if any prioritising module imports it. ADR-0078. |
+| **B-15.7** `auto_confirmed_resolutions` from the flag, not a proxy | S | ✅ Not an original ship line. Phase 4 published this figure by counting closures with *no recorded SSIM verification*, honestly labelled as an approximation — and once verification existed the approximation went the **flattering** way round, because a job verified and then auto-confirmed stopped being counted. The predicate is now `work_orders.auto_confirmed IS TRUE`. |
 
-**Gate:** closure cannot reach `resolved` without a passing SSIM delta — enforced
-in the state machine, not the UI; a near-identical after-photo is rejected;
-auto-confirmed is distinguishable everywhere.
+**Gate** — `nem gate-phase15`:
+- ✅ A closure cannot reach `resolved` without a passing SSIM delta, enforced in
+  the state machine. The gate attempts `close` three times on one job — nothing
+  recorded, after a *failed* verification, after a passing one — and the static
+  check is **seeded with all three violations** it claims to catch.
+- ✅ An identical or near-identical after-photo is rejected, by different code
+  for different reasons: the same content address is a 422 before any
+  comparison, and a re-encode is a 201 whose verdict names the hash.
+- ⚠️ Auto-confirmed is distinguishable in the API, the UI, **and the
+  contractor's computed rating**. Carried: the first is proven in three places,
+  the second is Track E, and the third does not exist — see **B-17.1** and
+  **G17**.
+
+| Carried | Effort | Notes |
+|---|---|---|
+| **B-15.8** A notification a citizen will actually see (closes **G16**) | M | **[serves FE]** §21.1's chain reaches only its in-app hop: push needs a service-worker subscription from the console and SMS is ROADMAP with nowhere to send it (§22.1 collects no contact details). Until then most closures auto-confirm, which is alerted on as a ratio and explained in `docs/runbooks/closure-auto-confirmation.md`. `register_provider` is the seam; the closure path needs no change. |
+| **B-15.9** The citizen's side of the loop, and one scene that reads it wrongly (closes **G18**) | M | **[serves FE]** Two different jobs. (a) **A bug that Phase 15 made reachable**: `clay/live.ts` restates an entity to `resolved` on `citizen_confirmed` and never reads the `auto_confirmed` the envelope carries for exactly that purpose, so the signature scene plays silence as agreement — §44's distinction holds in the API and breaks on the screen. (b) **Screens that do not exist**: nothing in `frontend/src` calls `/closures/*`, so the confirmation prompt, the in-app inbox and the streak are HTTP only. Not a gap: `<EvidenceTrail>` has had §E27 rows for the four work-order closure events marked `driven: stream` since M5, and Phase 15 is what makes them arrive. `complaint_closure_recorded` is in `check_surface_traceability.py`'s `UNSURFACED`, because a report's status is already rendered from the read path. Also unblocks §E17.5's closure dissolve — which must not dissolve a closure nobody answered. |
+| **B-15.10** The §21.3 priority boost | M | Not built, and not a missing feature: ADR-0078 argues a queue-position lever on a resettable device string is a fraud mechanism, and a check script enforces the absence. If a later phase wants it, the citizen identity has to change first. |
+| **B-15.11** A grid finer than 4×4, as policy | S | The regional minimum separates a ~5%-of-frame repair comfortably. A single cracked kerbstone may not, and the honest answer is a per-category grid set by a `closure_policy` field rather than a constant. Nothing is blocked; ADR-0076 records the revisit condition. |
 
 ---
 
@@ -310,7 +330,7 @@ improvement; end to end within §27.1.
 
 | Item | Effort | Notes |
 |---|---|---|
-| **B-17.1** Public contractor profiles | M | Computed reputation metrics — **never a collapsed star rating** (§16.1). |
+| **B-17.1** Public contractor profiles | M | Computed reputation metrics — **never a collapsed star rating** (§16.1). **Inherits Phase 15's third gate clause** (**G17**): an auto-confirmed closure must stay distinguishable from a citizen-confirmed one in whatever rating this computes, and `work_orders.auto_confirmed` is the input waiting for it. Phase 15 asserts that nothing writes `contractors.computed_rating` today, so the first formula written here is the first one that exists — and §6.5 puts the appeal path (**B-17.6**) in the same phase for that reason. |
 | **B-17.2** Rate-card deviation anomaly detection | M | REAL. Quantity-vs-photo is SIMULATED and must be labelled. |
 | **B-17.3** Entity resolution over shared address/phone/director | L | `pg_trgm` is installed. **Kept internal** per the defamation reasoning in §17.1. |
 | **B-17.4** Fund-source and scheme tagging, ward budget transparency | M | §17.6. |
@@ -417,7 +437,7 @@ passing test.
 B-10.1 (photo corpus) ──┬─→ B-10.2 (radius) ─→ Phase 10 gate closed
                         └─→ Phase 11 (evaluation sets)
 
-Phase 12 ✅ ─┬─→ Phase 14 ✅ ─→ Phase 15 ─→ Phase 17
+Phase 12 ✅ ─┬─→ Phase 14 ✅ ─→ Phase 15 ✅ ─→ Phase 17 (inherits G17)
              └─→ Phase 23
 Phase 13 ✅ ─┴─→ Phase 14 ✅, 27 (and Track E, which shipped ahead of it)
 

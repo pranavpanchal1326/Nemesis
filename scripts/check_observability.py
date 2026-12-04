@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-reference checks over the observability configuration.
 
-Three drifts this catches, all of which are invisible at runtime:
+Four drifts this catches, all of which are invisible at runtime:
 
   1. **A dashboard or alert querying a stage the code never emits.** Renders an
      empty panel that is indistinguishable from a healthy system with no
@@ -12,6 +12,15 @@ Three drifts this catches, all of which are invisible at runtime:
      the one-definition-per-KPI property that §41 and Phase 23's metrics layer
      depend on — this is how two surfaces start disagreeing about the same
      number.
+  4. **A rule or panel selecting an `event_type` nothing emits.** The same drift
+     as 1, against a different vocabulary, and added because it shipped: §41.1's
+     closure-confirmation KPI divided `event_type="citizen_confirmed"` by
+     `event_type=~"citizen_confirmed|closure_auto_confirmed"`, and
+     `closure_auto_confirmed` is a log key, not an event type. Both halves
+     selected the same series, so the ratio read a healthy 100% for any traffic
+     at all — the exact flattery its own comment claimed to avoid. `promtool
+     check rules` passes a tautology happily, which is why this check exists
+     here and not there.
 
 Deliberately regex over text rather than a YAML parse: this script must run with
 nothing installed but Python, and PyYAML is not a dependency of this project.
@@ -39,6 +48,32 @@ RUNBOOK_URL_RE = re.compile(r"runbook_url:\s*\S*?/docs/runbooks/([A-Za-z0-9._-]+
 ALERT_RE = re.compile(r"^\s*-\s*alert:\s*(\S+)", re.MULTILINE)
 STAGE_RE = re.compile(r'stage\s*=~?\s*"([^"]+)"')
 DEPENDENCY_RE = re.compile(r'dependency\s*=~?\s*"([^"]+)"')
+EVENT_TYPE_RE = re.compile(r'event_type\s*=~?\s*"([^"]+)"')
+REGISTER_EVENT_RE = re.compile(r'@register_event\(\s*"([a-z_]+)"')
+#: Where the event vocabulary is declared. Parsed as text for the same reason
+#: `metrics.py` is: importing it would pull in Pydantic.
+CATALOG_MODULE = ROOT / "backend" / "nemesis" / "events" / "catalog.py"
+#: A selector containing any of these is a pattern rather than a name, and the
+#: set of series it matches is not knowable from the catalog alone.
+REGEX_METACHARACTERS = frozenset(".*+?[](){}^$\\")
+
+#: Event types a rule may select before any code emits them, and the phase that
+#: will. Declared here rather than inferred, the same way
+#: `check_surface_traceability.py` declares an unsurfaced event: an entry is a
+#: statement that the panel reads **zero**, and that zero is honest.
+#:
+#: The distinction this check exists for: a selector matching nothing is only
+#: safe on its own. Put the same name in the *denominator* of a ratio whose
+#: numerator is its sibling and the result is not zero, it is a perfect score —
+#: which is how §41.1's closure-confirmation KPI spent three phases reporting
+#: 100%. So a name goes here only when it is read alone.
+DEFERRED_EVENT_TYPES: dict[str, str] = {
+    "agent_investigation_started": (
+        "Phase 16 registers it. `nemesis:kpi_agent_invocation_ratio` is a "
+        "baseline with no target and reads 0 until the agent ships, which is "
+        "the truth — it is the numerator and appears nowhere else"
+    ),
+}
 ENUM_MEMBER_RE = re.compile(r'^\s+[A-Z_]+\s*=\s*"([a-z_]+)"', re.MULTILINE)
 
 
@@ -90,6 +125,17 @@ def main() -> int:
     source = METRICS_MODULE.read_text(encoding="utf-8")
     known_stages = _enum_members(source, "PipelineStage")
     known_dependencies = _enum_members(source, "Dependency")
+    known_event_types = set(
+        REGISTER_EVENT_RE.findall(CATALOG_MODULE.read_text(encoding="utf-8"))
+        if CATALOG_MODULE.exists()
+        else []
+    )
+    if not known_event_types:
+        problems.append(
+            "could not parse any @register_event from events/catalog.py — drift 4 "
+            "is not running, and it fails open rather than reporting every "
+            "selector in the stack as unknown"
+        )
 
     if not known_stages:
         problems.append("could not parse PipelineStage from metrics.py — the check is not running")
@@ -107,6 +153,26 @@ def main() -> int:
                         f"PipelineStage. This panel or alert will silently never "
                         f"match. Declared: {sorted(known_stages)}"
                     )
+
+        for raw in EVENT_TYPE_RE.findall(text):
+            if REGEX_METACHARACTERS & set(raw):
+                # `event_type=~"complaint_.*"` is a pattern. Which series it
+                # matches depends on the data, so there is nothing to check.
+                continue
+            for event_type in raw.split("|"):
+                if not event_type or not known_event_types:
+                    continue
+                if event_type in known_event_types or event_type in DEFERRED_EVENT_TYPES:
+                    continue
+                problems.append(
+                    f"{rel}: queries event_type={event_type!r}, which no "
+                    f"@register_event declares. This selector matches nothing, and "
+                    f"in a ratio it silently makes one half equal to the other — "
+                    f"see drift 4 in this file's docstring. If it is deliberate, "
+                    f"add it to DEFERRED_EVENT_TYPES with the phase that will emit "
+                    f"it, and check first that it is not sitting in the "
+                    f"denominator of a ratio."
+                )
 
         for raw in DEPENDENCY_RE.findall(text):
             for dependency in raw.split("|"):
@@ -174,7 +240,8 @@ def main() -> int:
 
     print(
         f"observability check: ok — {len(known_stages)} stages, "
-        f"{len(known_dependencies)} dependencies, all runbook links resolve"
+        f"{len(known_dependencies)} dependencies, {len(known_event_types)} event "
+        f"type(s) ({len(DEFERRED_EVENT_TYPES)} deferred), all runbook links resolve"
     )
     return 0
 

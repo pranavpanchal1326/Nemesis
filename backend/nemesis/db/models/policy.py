@@ -94,6 +94,8 @@ POLICY_KINDS: tuple[str, ...] = (
     # this list holds. Paid again, and the price is now five constraints rather
     # than four, because Phase 7 and Phase 8 added tables that key on the kind.
     "assignment_policy",
+    # Phase 15 (§21.2).
+    "closure_policy",
 )
 
 

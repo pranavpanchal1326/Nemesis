@@ -166,6 +166,30 @@ UNSURFACED: dict[str, str] = {
         "Escalation reaches an on-call through NemesisSlaBreachRate and the "
         "worker-io log, which runbooks/sla-escalation.md documents"
     ),
+    # Phase 15, and a different *kind* of honest gap from the two above: the
+    # fact this event carries is already on screen, and the event is not.
+    #
+    # `complaint_closure_recorded` is what moves a report to `resolved`,
+    # `closed` or `disputed`, and the citizen's complaint page has rendered
+    # `status` from `GET /complaints/{id}` since M3. So the row does not say
+    # "nothing shows this" — it says the surface is driven by the *read*, the
+    # way `complaint_submitted` and `policy_drafted` are, and nothing in `src/`
+    # binds this event type. Claiming a §E27 row with `driven: stream` would be
+    # finding 3 in this very script: the table asserting that the browser
+    # reacts to something it has never heard of.
+    #
+    # The consequence, stated: a citizen looking at their report when the crew
+    # finishes sees "resolved" on their next load rather than on an envelope,
+    # and the confirmation prompt §21.2 asks for has no screen at all —
+    # `GET /closures/pending` serves it and nothing renders it. That is Phase
+    # 15's carry and `docs/PHASES.md` records it beside Phase 14's, which is the
+    # same gap for the five work-order closure events.
+    "complaint_closure_recorded": (
+        "the report's status is already rendered from GET /complaints/{id}, so "
+        "the surface is driven by the read rather than by this event; the "
+        "citizen's confirmation prompt (GET /closures/pending) has no screen "
+        "yet and Track E owns it"
+    ),
     "impersonation_started": (
         "visible through GET /access/impersonation and in the tenant's own event "
         "chain; no console screen or banner renders it yet — Track E owns the "

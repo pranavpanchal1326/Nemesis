@@ -408,6 +408,11 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
         "nemesis.sla.sweep_escalations",
         "nemesis.severity.sweep_density_rescores",
         "nemesis.enrichment.warm_osm_cache",
+        # Phase 15. The only thing that closes a §21.2 confirmation window
+        # nobody answered — a worker that never loaded this task leaves every
+        # unanswered closure in `pending_verification` forever, which looks
+        # exactly like a city whose citizens are all still deciding.
+        "nemesis.closure.sweep_confirmations",
     }
 
 

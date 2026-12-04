@@ -133,6 +133,9 @@ The concrete signal that should reopen this decision.
 | [0073](0073-a-saved-view-is-not-event-sourced.md) | A saved view is not event-sourced | Accepted | DESIGN · SEC |
 | [0074](0074-the-tenant-guard-reads-a-selects-pending-join-conditions.md) | The tenant guard reads a Select's pending join conditions | Accepted | SEC · PLT |
 | [0075](0075-the-distribution-report-is-tenant-wide-and-says-so.md) | The distribution report is tenant-wide, and says so | Accepted | BIZ · SEC |
+| [0076](0076-the-ssim-delta-is-a-regional-minimum-computed-in-house.md) | The SSIM delta is a regional minimum, computed in house | Accepted | PLT · PROD |
+| [0077](0077-a-citizen-notification-is-not-event-sourced.md) | A citizen notification is not event-sourced | Accepted | PLT · SEC |
+| [0078](0078-the-reporting-device-is-the-citizens-only-identity.md) | The reporting device is the citizen's only identity | Accepted | SEC · PROD |
 
 ## Reserved numbers
 

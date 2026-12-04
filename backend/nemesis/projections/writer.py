@@ -135,6 +135,29 @@ def _work_order_values(
         "sla_escalated_at": _as_datetime(state.get("sla_escalated_at"), field="sla_escalated_at"),
         "sla_policy_version": state.get("sla_policy_version"),
         "ssim_score": state.get("ssim_score"),
+        # Phase 15. **Every line down to ``disputed_at`` fixes a projected field
+        # that had nowhere to land.** The projectors for the four closure events
+        # have set these keys since Phase 2 and this builder mapped only
+        # ``ssim_score``, so they were recomputed on every replay and discarded
+        # on every write — which made §44's requirement that an auto-confirmed
+        # closure stay distinguishable *in the API* unmeetable without replaying
+        # the chain on a read.
+        "ssim_threshold": state.get("ssim_threshold"),
+        "ssim_passed": state.get("ssim_passed"),
+        "perceptual_hash_matched": state.get("perceptual_hash_matched"),
+        "perceptual_distance": state.get("perceptual_distance"),
+        "verified_at": _as_datetime(state.get("verified_at"), field="verified_at"),
+        "confirmation_requested_at": _as_datetime(
+            state.get("confirmation_requested_at"), field="confirmation_requested_at"
+        ),
+        "confirmation_window_hours": state.get("confirmation_window_hours"),
+        "confirmation_channel": state.get("confirmation_channel"),
+        "auto_confirmed": state.get("auto_confirmed"),
+        "confirmed_by": _as_uuid(state.get("confirmed_by")),
+        "closed_at": _as_datetime(state.get("closed_at"), field="closed_at"),
+        "dispute_reason": state.get("dispute_reason"),
+        "disputed_by": _as_uuid(state.get("disputed_by")),
+        "disputed_at": _as_datetime(state.get("disputed_at"), field="disputed_at"),
         "milestone_stage": state.get("milestone_stage"),
         # Phase 14. Money arrives from the log as an exact decimal *string* and
         # goes into a ``NUMERIC`` column; psycopg adapts the string without a

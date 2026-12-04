@@ -49,6 +49,13 @@ from nemesis.api.errors import (
     ProblemDetailError,
 )
 from nemesis.api.identity_deps import PrincipalDep, requires, translate
+from nemesis.closure import confirmation, verification
+from nemesis.closure.errors import (
+    ClosureConflictError,
+    ClosureError,
+    ClosureValidationError,
+)
+from nemesis.db.models.closure import ClosureConfirmation
 from nemesis.db.models.complaint import Complaint
 from nemesis.db.models.event import Event, EventChainHead
 from nemesis.db.models.organisation import Department
@@ -70,7 +77,15 @@ from nemesis.identity.resources import (
 from nemesis.identity.scopes import Principal
 from nemesis.observability.logging import get_correlation_id
 from nemesis.policy.resolver import RESOLVER
-from nemesis.workflow import assignment, budget, distribution, milestones, queue, transitions, views
+from nemesis.workflow import (
+    assignment,
+    budget,
+    distribution,
+    milestones,
+    queue,
+    transitions,
+    views,
+)
 from nemesis.workflow.errors import (
     AssignmentError,
     BudgetError,
@@ -122,6 +137,81 @@ class RequestModel(ApiModel):
 # ---------------------------------------------------------------------------
 # Representations
 # ---------------------------------------------------------------------------
+
+
+class ClosureVerificationRequest(RequestModel):
+    """Two content addresses, and nothing that could assert a verdict.
+
+    Both must resolve to **redacted** artefacts in this tenant — the same floor
+    ``MilestoneRequest`` enforces, for the same §22.1 reason. The comparison
+    therefore runs on blurred photographs, which is stated in
+    ``closure.verification._redacted_bytes`` along with what it costs.
+    """
+
+    before_media_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    after_media_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ClosureVerificationResponse(ApiModel):
+    """The verdict and every number behind it.
+
+    The measurements are returned rather than only the boolean, because the
+    first thing an officer looking at a refusal asks is *how close was it* —
+    and a verdict a department cannot interrogate is one it will route around.
+    """
+
+    work_order_id: uuid.UUID
+    passed: bool
+    #: ``no_structural_change`` or ``photograph_resubmitted``. A stable key, not
+    #: a sentence: §19's rule is that the browser owns the words.
+    failure_reason: str | None
+    #: The **lowest-scoring region** of the 4x4 comparison grid, not the frame
+    #: mean. See ``closure.imaging``: a patched pothole covers a few per cent of
+    #: a street photograph and a frame mean dilutes it to noise.
+    ssim_score: float
+    ssim_frame_mean: float | None
+    ssim_threshold: float
+    comparison_regions: int
+    perceptual_hash_matched: bool
+    perceptual_hash_distance: int | None
+    perceptual_hash_floor: int
+    policy_version: str
+    #: How many citizen reports this one closure answered. The number that makes
+    #: §3.1's argument concrete for a city.
+    resolved_complaints: int
+    confirmation_window_hours: int | None
+    confirmation_expires_at: str | None
+    confirmation_channel: str | None
+    reporters_asked: int
+
+
+class ClosureRecord(ApiModel):
+    """The §21.2 record for one job, for an officer or an auditor."""
+
+    work_order_id: uuid.UUID
+    status: str
+    verified_at: str | None
+    ssim_score: float | None
+    ssim_threshold: float | None
+    ssim_passed: bool | None
+    perceptual_hash_matched: bool | None
+    perceptual_hash_distance: int | None
+    confirmation_requested_at: str | None
+    confirmation_window_hours: int | None
+    confirmation_channel: str | None
+    #: ``citizen_confirmed`` | ``auto_unconfirmed`` | ``department_closed`` |
+    #: ``None``. A three-valued field, never a boolean, because §44 requires the
+    #: distinction to survive into the API — and each value says *who* decided,
+    #: which is the part a collapsed `confirmed: true` throws away.
+    confirmation_kind: str | None
+    closed_at: str | None
+    dispute_reason: str | None
+    disputed_at: str | None
+    reporters_asked: int
+    #: Confirmation outcome → how many reporters landed on it. The raw spread,
+    #: so a job closed by one citizen out of forty is visibly that rather than
+    #: a tick.
+    outcomes: dict[str, int]
 
 
 class QueueCard(ApiModel):
@@ -1233,6 +1323,162 @@ async def record_milestone(
 
 
 @router.post(
+    "/{work_order_id}/closure/verification",
+    response_model=ClosureVerificationResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Compare the before/after pair and open the citizen's window (§21.2)",
+    dependencies=[Depends(requires("work_orders:verify_closure"))],
+)
+async def verify_closure(
+    work_order_id: uuid.UUID,
+    body: ClosureVerificationRequest,
+    principal: PrincipalDep,
+    session: SessionDep,
+) -> ClosureVerificationResponse:
+    """§21.2's verification. **The server decides whether it passed.**
+
+    There is no field on the request that could assert a verdict and no
+    parameter on ``closure.verification.verify`` that could carry one:
+    ``RequestModel`` refuses unknown fields, so a client that invented
+    ``passed: true`` gets a 422 rather than a 201 and a false belief. That is
+    the Phase 15 gate clause at its entrance; the state machine enforces the
+    same thing at the exit, because ``close`` reads the projected verdict.
+
+    **A failing comparison is a 201, not an error.** The verification ran, the
+    answer was no, the job went back to the crew, and the response says so with
+    ``passed: false`` and a ``failure_reason``. A 4xx here would make "your
+    photographs do not show a repair" indistinguishable to a client from "your
+    request was malformed" — and the first is an ordinary outcome of a working
+    loop. A comparison that could not be *performed* — an undecodable
+    photograph, an artefact the retention sweep has purged — is a 422, because
+    that one the caller can act on.
+
+    **Passing also opens the window**, in the same transaction. §21.2's sequence
+    has no step between them, and a separate endpoint would create a state the
+    blueprint does not describe: a repair verified and nobody asked. Every
+    reporter in the cluster gets their own window and their own notification.
+    """
+    await _load_authorized(
+        session,
+        principal=principal,
+        work_order_id=work_order_id,
+        permission="work_orders:verify_closure",
+    )
+    resolved = await RESOLVER.closure_policy(session, tenant_id=principal.tenant_id)
+    try:
+        result = await verification.verify(
+            session,
+            tenant_id=principal.tenant_id,
+            work_order_id=work_order_id,
+            before_sha256=body.before_media_sha256,
+            after_sha256=body.after_media_sha256,
+            policy=resolved.body,
+            policy_version=resolved.stamp,
+            actor_id=principal.user_id,
+            actor_label=_actor_label(principal),
+            correlation_id=get_correlation_id(),
+        )
+        window: confirmation.ConfirmationRequest | None = None
+        if result.passed:
+            window = await confirmation.request(
+                session,
+                tenant_id=principal.tenant_id,
+                work_order_id=work_order_id,
+                policy=resolved.body,
+                actor_id=principal.user_id,
+                correlation_id=get_correlation_id(),
+            )
+    except (ClosureError, WorkflowError) as exc:
+        raise _problem(exc) from exc
+
+    return ClosureVerificationResponse(
+        work_order_id=result.work_order_id,
+        passed=result.passed,
+        failure_reason=result.failure_reason,
+        ssim_score=result.ssim_score,
+        ssim_frame_mean=result.ssim_frame_mean,
+        ssim_threshold=result.ssim_threshold,
+        comparison_regions=result.regions,
+        perceptual_hash_matched=result.perceptual_hash_matched,
+        perceptual_hash_distance=result.perceptual_hash_distance,
+        perceptual_hash_floor=result.perceptual_hash_floor,
+        policy_version=resolved.stamp,
+        resolved_complaints=len(result.resolved_complaint_ids),
+        confirmation_window_hours=window.window_hours if window else None,
+        confirmation_expires_at=_instant(window.expires_at) if window else None,
+        confirmation_channel=window.channel if window else None,
+        reporters_asked=len(window.confirmation_ids) if window else 0,
+    )
+
+
+@router.get(
+    "/{work_order_id}/closure",
+    response_model=ClosureRecord,
+    summary="The §21.2 closure record, with the §44 distinction",
+    dependencies=[Depends(requires("work_orders:read"))],
+)
+async def get_closure(
+    work_order_id: uuid.UUID,
+    principal: PrincipalDep,
+    session: SessionDep,
+) -> ClosureRecord:
+    """What was measured, who was asked, and what they said.
+
+    **``confirmation_kind`` is a three-valued field and never a boolean.** §44
+    requires an auto-confirmed closure to stay distinguishable from a
+    citizen-confirmed one *in the API*, and this is that requirement's surface:
+    ``citizen_confirmed`` means somebody answered yes, ``auto_unconfirmed``
+    means nobody answered and the window closed, ``department_closed`` means
+    the department closed the job itself, and ``null`` means it is not closed. A
+    boolean ``confirmed`` with ``auto_confirmed`` beside it would be one
+    careless client away from showing a city a congratulatory number.
+    """
+    order = await _load_authorized(
+        session,
+        principal=principal,
+        work_order_id=work_order_id,
+        permission="work_orders:read",
+    )
+    windows = (
+        (
+            await session.execute(
+                select(ClosureConfirmation)
+                .where(
+                    ClosureConfirmation.tenant_id == principal.tenant_id,
+                    ClosureConfirmation.work_order_id == work_order_id,
+                )
+                .order_by(ClosureConfirmation.requested_at, ClosureConfirmation.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    counts: dict[str, int] = {}
+    for window in windows:
+        counts[window.outcome] = counts.get(window.outcome, 0) + 1
+
+    return ClosureRecord(
+        work_order_id=work_order_id,
+        status=order.status,
+        verified_at=_instant(order.verified_at),
+        ssim_score=order.ssim_score,
+        ssim_threshold=order.ssim_threshold,
+        ssim_passed=order.ssim_passed,
+        perceptual_hash_matched=order.perceptual_hash_matched,
+        perceptual_hash_distance=order.perceptual_distance,
+        confirmation_requested_at=_instant(order.confirmation_requested_at),
+        confirmation_window_hours=order.confirmation_window_hours,
+        confirmation_channel=order.confirmation_channel,
+        confirmation_kind=_confirmation_kind(order),
+        closed_at=_instant(order.closed_at),
+        dispute_reason=order.dispute_reason,
+        disputed_at=_instant(order.disputed_at),
+        reporters_asked=len(windows),
+        outcomes=counts,
+    )
+
+
+@router.post(
     "/{work_order_id}/fund-release",
     response_model=FundReleaseResponse,
     status_code=status.HTTP_201_CREATED,
@@ -1432,6 +1678,24 @@ def _money(value: Decimal | None) -> str | None:
     return None if value is None else str(value)
 
 
+def _confirmation_kind(order: WorkOrder) -> str | None:
+    """§44's three-valued answer, computed in one place.
+
+    ``auto_confirmed`` is the three-state column the Phase 15 migration
+    explains: ``None`` not confirmed, ``False`` a citizen confirmed,
+    ``True`` nobody answered. A job that is ``closed`` with ``auto_confirmed``
+    still null was closed by a department — which is a third fact and not a
+    missing one.
+    """
+    if order.auto_confirmed is True:
+        return "auto_unconfirmed"
+    if order.auto_confirmed is False:
+        return "citizen_confirmed"
+    if order.status == WorkOrderStatus.CLOSED.value:
+        return "department_closed"
+    return None
+
+
 def _actor_label(principal: Principal) -> str:
     """Who acted, honestly, including when support is driving the session."""
     if principal.impersonator_subject is not None:
@@ -1465,17 +1729,30 @@ def _no_rate_card() -> ProblemDetailError:
 #: gives: a handler that string-matches a message breaks when somebody improves
 #: the wording, and a new error type that falls through to 500 is a request the
 #: caller could have fixed.
-_STATUS: Final[dict[type[WorkflowError], int]] = {
+_STATUS: Final[dict[type[Exception], int]] = {
     WorkOrderNotFoundError: HTTP_404_NOT_FOUND,
     WorkflowConflictError: HTTP_409_CONFLICT,
     WorkflowValidationError: HTTP_422_UNPROCESSABLE,
     AssignmentError: HTTP_422_UNPROCESSABLE,
     BudgetError: HTTP_422_UNPROCESSABLE,
     SavedViewError: HTTP_422_UNPROCESSABLE,
+    # Phase 15. `ClosureConflictError` is the gate's refusal — "this job has no
+    # passing verification" — and it is a 409 rather than a 422 for the reason
+    # `IllegalTransitionError` is: the caller's request is well formed and the
+    # job is not in a state where it makes sense, so the fix is to look at the
+    # job rather than at the request body.
+    #
+    # `ClosureError` itself is listed last as the catch-all, which is what makes
+    # `VerificationFailedError` — a comparison that could not be *performed* — a
+    # 422: an undecodable photograph or a purged artefact is something the
+    # caller can act on.
+    ClosureConflictError: HTTP_409_CONFLICT,
+    ClosureValidationError: HTTP_422_UNPROCESSABLE,
+    ClosureError: HTTP_422_UNPROCESSABLE,
 }
 
 
-def _problem(exc: WorkflowError) -> ProblemDetailError:
+def _problem(exc: WorkflowError | ClosureError) -> ProblemDetailError:
     """Map by the first base class that is in the table.
 
     Walking the MRO rather than looking up ``type(exc)`` directly, because

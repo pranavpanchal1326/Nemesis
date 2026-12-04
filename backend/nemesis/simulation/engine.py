@@ -44,6 +44,7 @@ from typing import Any, Final
 from nemesis.control_plane.calendars import WorkingWeek, resolve_deadline
 from nemesis.policy.documents import (
     AssignmentPolicy,
+    ClosurePolicy,
     DedupThresholds,
     PerceptionCalibration,
     PolicyKind,
@@ -166,6 +167,13 @@ class PolicyBundle:
     #: pretended to re-rank would be inventing the inputs. It is in the bundle
     #: so ``stamps()`` names the configuration that was actually in force.
     assignment_policy: Resolved[AssignmentPolicy] | None = None
+    #: Phase 15's §21.2 closure thresholds. Carried for its stamp and **not
+    #: read by ``decide``**, for the reason ``assignment_policy`` gives in
+    #: longer form: a backtest reconstructs what the pipeline decided about
+    #: an incoming report, and a closure is judged from two photographs that
+    #: did not exist when the report arrived. A ``decide`` that re-ran the
+    #: SSIM comparison would be scoring images the corpus does not contain.
+    closure_policy: Resolved[ClosurePolicy] | None = None
 
     def stamps(self) -> dict[str, str]:
         """Which revision of each kind this bundle carries.
@@ -192,6 +200,8 @@ class PolicyBundle:
             stamps[PolicyKind.PERCEPTION_CALIBRATION.value] = self.perception_calibration.stamp
         if self.assignment_policy is not None:
             stamps[PolicyKind.ASSIGNMENT_POLICY.value] = self.assignment_policy.stamp
+        if self.closure_policy is not None:
+            stamps[PolicyKind.CLOSURE_POLICY.value] = self.closure_policy.stamp
         return stamps
 
     def resolved_for(self, kind: PolicyKind) -> Resolved[Any] | None:
@@ -218,6 +228,7 @@ class PolicyBundle:
             PolicyKind.TRUST_THRESHOLDS: self.trust_thresholds,
             PolicyKind.PERCEPTION_CALIBRATION: self.perception_calibration,
             PolicyKind.ASSIGNMENT_POLICY: self.assignment_policy,
+            PolicyKind.CLOSURE_POLICY: self.closure_policy,
         }[kind]
 
 

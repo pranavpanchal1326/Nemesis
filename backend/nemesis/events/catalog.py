@@ -36,9 +36,35 @@ from typing import Annotated, Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from nemesis.domain.lifecycle import EntityType
+from nemesis.domain.lifecycle import ComplaintStatus, EntityType
 from nemesis.events.canonical import MAX_SAFE_INTEGER, CanonicalisationError, canonicalise
 from nemesis.events.registry import register_event
+
+#: What a ``complaint_closure_recorded`` may say happened, and the status
+#: ``projections.handlers`` maps each one to. A dict rather than a set
+#: because the mapping *is* the vocabulary's meaning: a value here with no
+#: status would validate and project nothing, which is the one failure a
+#: closed set is supposed to prevent.
+#:
+#: ``verified`` → ``resolved`` is the pair worth reading twice. §21.2 makes
+#: "resolved" the state of a repair that has *passed verification and is
+#: awaiting its citizen*, not the state of a closed report — which is why
+#: the Phase 15 gate clause is that nothing reaches ``resolved`` without a
+#: passing SSIM delta, and why ``closed`` is a separate, later fact.
+COMPLAINT_CLOSURE_OUTCOMES: Final[dict[str, str]] = {
+    "verified": ComplaintStatus.RESOLVED.value,
+    "confirmed": ComplaintStatus.CLOSED.value,
+    #: A department closed the job itself. **A third, distinguishable thing**,
+    #: and not a variant of ``confirmed``: no citizen was behind it and no
+    #: window expired, so neither value of ``auto_confirmed`` would be honest.
+    #: §44 requires an auto-confirmed closure to stay distinguishable from a
+    #: confirmed one; folding a department's own closure into either would have
+    #: made a third kind of closure invisible, which is the same mistake one
+    #: step further out.
+    "closed_by_department": ComplaintStatus.CLOSED.value,
+    "disputed": ComplaintStatus.DISPUTED.value,
+    "reopened": ComplaintStatus.IN_PROGRESS.value,
+}
 
 #: A probability or normalised score. Bounded here rather than checked at the
 #: call site, so an out-of-range confidence is rejected before it is hashed into
@@ -718,6 +744,79 @@ class ComplaintClusteredV1(EventPayload):
     policy_version: str
 
 
+@register_event("complaint_closure_recorded", version=1, entity_type=EntityType.COMPLAINT)
+class ComplaintClosureRecordedV1(EventPayload):
+    """§21.2's closure, on the *report's* chain — Phase 15.
+
+    **Why this exists alongside the four work-order closure events**, which is
+    the same question ``complaint_clustered`` answers and the same answer:
+    §9.1's rule is that an entity's current state derives from its own event
+    log. A complaint whose status could only be learned by replaying a work
+    order would need its projector to read another entity's chain, and a cluster
+    of forty reports would make forty projections depend on one. So the work
+    order's chain records *what happened to the job* — the SSIM comparison, the
+    question, the answer — and each complaint's chain records *what happened to
+    the report*, appended in the same transaction.
+
+    **``outcome`` is a closure outcome, not a status**, and the projector maps
+    it. The distinction matters because two outcomes land on the same status: a
+    citizen confirmation and an unanswered window both close the report, and
+    §44 requires them to stay distinguishable. A payload that carried
+    ``status: "closed"`` would have thrown that away before the projector saw
+    it, and no later reader could recover it from this chain.
+
+    **``auto_confirmed`` is mandatory on the two outcomes that can carry it and
+    absent on the others**, rather than defaulting to ``false``: a default would
+    make "the department closed this by hand" indistinguishable from "a citizen
+    confirmed it", which is the §3.1 conflation the whole loop exists to break.
+    """
+
+    work_order_id: uuid.UUID
+    #: One of ``verified``, ``confirmed``, ``disputed``, ``reopened`` — see
+    #: ``ClosureOutcome`` for the three that are also confirmation outcomes.
+    #: ``verified`` is the one that is not: it is the moment the photographs
+    #: passed and the citizen was asked, which is when the report becomes
+    #: ``resolved`` and *not* yet ``closed``.
+    outcome: str
+    #: Set on ``confirmed`` only, where it is §44's whole point. ``None``
+    #: elsewhere, which the validator enforces so the field cannot be read as a
+    #: silent ``false`` on an outcome that never had a citizen in it.
+    auto_confirmed: bool | None = None
+    #: The structural-similarity score that admitted the closure, carried so the
+    #: citizen's own chain can answer *"what made you say this was fixed"*
+    #: without reading the work order. ``None`` on ``reopened``.
+    ssim_score: float | None = Field(default=None, ge=-1.0, le=1.0)
+
+    @field_validator("outcome")
+    @classmethod
+    def _outcome_is_known(cls, value: str) -> str:
+        if value not in COMPLAINT_CLOSURE_OUTCOMES:
+            raise ValueError(
+                f"closure outcome {value!r} is not one of "
+                f"{', '.join(sorted(COMPLAINT_CLOSURE_OUTCOMES))}. The projector maps "
+                f"each one to a complaint status; an unlisted value would project no "
+                f"status at all and leave the report frozen at whatever it last was."
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _auto_confirmed_only_where_it_means_something(self) -> ComplaintClosureRecordedV1:
+        if self.outcome == "confirmed" and self.auto_confirmed is None:
+            raise ValueError(
+                "a 'confirmed' closure must say whether a citizen confirmed it or the "
+                "window expired. §44 requires the two to stay distinguishable in the "
+                "API, the UI and the contractor's rating, and this chain is where a "
+                "citizen reads it."
+            )
+        if self.outcome != "confirmed" and self.auto_confirmed is not None:
+            raise ValueError(
+                f"auto_confirmed is set on a {self.outcome!r} closure, where there was "
+                f"no citizen to confirm. Carrying it would make 'false' mean two "
+                f"different things on one field."
+            )
+        return self
+
+
 # ---------------------------------------------------------------------------
 # Cluster chain
 # ---------------------------------------------------------------------------
@@ -1210,12 +1309,104 @@ class SsimVerificationCompletedV1(EventPayload):
     resubmitted identical photo scores a *perfect* similarity — the check that
     catches fraud and the check that confirms repair would otherwise be the same
     number pointing in opposite directions.
+
+    **Superseded by v2, and kept because the registry requires it.** Reads
+    upcast through ``_ssim_v1_to_v2``; nothing writes this version any more.
     """
 
     ssim_score: float = Field(ge=-1.0, le=1.0)
     threshold: float
     passed: bool
     perceptual_hash_matched: bool = False
+
+
+def _ssim_v1_to_v2(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """v1 → v2: the three measurements v1 asserted a conclusion without.
+
+    **The three new fields are deliberately left absent rather than
+    reconstructed.** The distance, the media addresses and the floor cannot be
+    derived from a v1 payload: the hash distance was computed and thrown away,
+    and the two photographs are identified only by the work order's
+    ``before_photo_url`` at the time, which has since been overwritten by any
+    later submission. Filling them with zeros or with today's policy floor would
+    produce a v2 event that *looks* measured and is invented — and the first
+    use of this field is Phase 17's fraud surface, which must never be built on
+    a reconstruction it cannot tell apart from an observation.
+
+    So a historic verification replays with ``perceptual_hash_distance = None``,
+    and every reader has to handle that. The projector does; the API renders it
+    as a null rather than a zero.
+    """
+    return dict(payload)
+
+
+@register_event(
+    "ssim_verification_completed",
+    version=2,
+    entity_type=EntityType.WORK_ORDER,
+    upcaster_from_previous=_ssim_v1_to_v2,
+)
+class SsimVerificationCompletedV2(EventPayload):
+    """§21.2's comparison, with the evidence behind the verdict — Phase 15.
+
+    **Why a version bump and not three added optional fields.** v1 was
+    registered in Phase 2 and its fingerprint is in ``schema_lock.json``; the
+    lock exists precisely so that "it is only an optional field, nothing
+    breaks" is not a decision one person makes in one commit. ADR-0072 argued
+    this for ``work_order_assigned`` and the argument is unchanged.
+
+    **What v1 could not answer.** It recorded ``perceptual_hash_matched`` as a
+    boolean, which is a *conclusion* with no measurement beside it and no
+    record of the floor it was judged against. Three questions a dispute asks
+    were therefore unanswerable from the log: how close were the two
+    photographs, which two photographs were they, and what did the policy
+    require at the time. A closure that a contractor contests under §6.5 is
+    exactly where a bare boolean fails, and Phase 17's appeal path is the reader.
+
+    ``before_media_sha256`` and ``after_media_sha256`` are the **redacted**
+    artefacts' content addresses, never the quarantine ones — the same rule
+    ``milestone_evidence_uploaded`` states, for the same §22.1 reason: a
+    quarantine address is a working handle to an unblurred photograph of a
+    street, and this record outlives the retention clock that purges it.
+
+    **``ssim_score`` means something narrower than its name suggests, in v1 as
+    well as v2.** It is the *lowest-scoring region* of a 4x4 grid, not the
+    frame's mean — because a patched pothole covers a few per cent of a street
+    photograph and a frame mean dilutes it to within noise of an unrepaired
+    road. ``closure.imaging`` has the measurement that forced that choice. v2
+    carries ``ssim_frame_mean`` beside it so the pair of numbers distinguishes
+    "one patch of road was repaired" from "this is a photograph of somewhere
+    else", which the single number cannot.
+    """
+
+    #: The lowest-scoring region's mean SSIM. See the class docstring: not the
+    #: frame mean, and the difference is the whole reason the check works.
+    ssim_score: float = Field(ge=-1.0, le=1.0)
+    threshold: float
+    passed: bool
+    perceptual_hash_matched: bool = False
+
+    #: Mean SSIM across the frame's comparable windows, for context. ``None`` on
+    #: an upcast v1 event, where it was never computed.
+    ssim_frame_mean: float | None = Field(default=None, ge=-1.0, le=1.0)
+    #: Regions that had enough non-flat windows to score, out of sixteen. A low
+    #: count means most of the frame was featureless in both photographs, which
+    #: is what a verdict on a pair of pictures of a blank wall looks like.
+    comparison_regions: int | None = Field(default=None, ge=0, le=64)
+
+    #: dHash Hamming distance between the pair, 0-64. ``None`` on an upcast v1
+    #: event and on a pair where either image would not decode — which is a
+    #: real outcome, not an error: ``closure.imaging`` returns no hash for an
+    #: undecodable file and the resubmission guard then cannot be applied, so
+    #: the verification is refused rather than passed without it.
+    perceptual_hash_distance: int | None = Field(default=None, ge=0, le=64)
+    #: The floor the distance was judged against, from the closure policy that
+    #: was live. Recorded for the reason ``threshold`` is: a policy is
+    #: effective-dated, and a verdict with no stated criterion silently changes
+    #: meaning the next time somebody edits the document.
+    perceptual_hash_floor: int | None = Field(default=None, ge=0, le=64)
+    before_media_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    after_media_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 @register_event("citizen_confirmation_requested", version=1, entity_type=EntityType.WORK_ORDER)

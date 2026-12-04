@@ -39,8 +39,15 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from nemesis.closure.reports import record_complaint_closure
 from nemesis.db.models.work_order import WorkOrder
-from nemesis.domain.lifecycle import WORK_ORDER_TRANSITIONS, EntityType, WorkOrderAction
+from nemesis.domain.lifecycle import (
+    CLOSURE_GATED_ACTIONS,
+    WORK_ORDER_TRANSITIONS,
+    EntityType,
+    WorkOrderAction,
+    closure_verification_passed,
+)
 from nemesis.events.store import EventStore
 from nemesis.observability import metrics
 from nemesis.observability.logging import get_logger
@@ -49,6 +56,7 @@ from nemesis.projections.replay import replay_entity
 from nemesis.projections.writer import write_projection
 from nemesis.workflow.errors import (
     IllegalTransitionError,
+    WorkflowConflictError,
     WorkflowValidationError,
     WorkOrderNotFoundError,
 )
@@ -73,6 +81,31 @@ ACTIONS_REQUIRING_REASON: frozenset[WorkOrderAction] = frozenset(
 )
 
 MAX_REASON_LENGTH = 2000
+
+#: Phase 15. Actions whose effect on a *report* has to be recorded, and the
+#: ``complaint_closure_recorded`` outcome each produces.
+#:
+#: **``close`` is ``closed_by_department`` and not ``confirmed``**, which is the
+#: §44 distinction appearing where it is easiest to lose: a department closing a
+#: job itself is neither a citizen confirmation nor an expired window, and
+#: mapping it onto either would make a third kind of closure invisible to every
+#: reader. ``events.catalog.COMPLAINT_CLOSURE_OUTCOMES`` holds the mapping to a
+#: status and the argument.
+#:
+#: The other four actions are absent on purpose. ``assign``, ``start`` and
+#: ``submit_for_verification`` move work inside a department and say nothing to
+#: a citizen that the work order's own status does not; ``dispute`` and the
+#: citizen's confirmation are appended by ``closure.confirmation``, which has
+#: the reporter's answer in hand and records *which* citizen said what.
+#: ``return_for_rework`` is deliberately silent too: a report that says
+#: "resolved" because the photographs passed, and then goes quiet while a crew
+#: is sent back, is honest — the closure was recorded and nothing has
+#: un-recorded it, and telling forty citizens their repair was un-fixed every
+#: time a supervisor rejects a photograph would be noise about an internal step.
+COMPLAINT_OUTCOME_FOR_ACTION: dict[WorkOrderAction, str] = {
+    WorkOrderAction.CLOSE: "closed_by_department",
+    WorkOrderAction.REOPEN: "reopened",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,7 +233,42 @@ async def transition(
 
     order = await load(session, tenant_id=tenant_id, work_order_id=work_order_id)
     from_status = order.status
+    cluster_id = order.complaint_cluster_id
     to_status = check(action, current_status=from_status)
+
+    # Phase 15's gate clause, enforced in the state machine. See
+    # `domain.lifecycle.CLOSURE_GATED_ACTIONS` on why `close` and nothing else,
+    # and `closure_verification_passed` on why the predicate is a function
+    # shared with `closure.verification` rather than a condition written twice.
+    #
+    # Read from the projected columns, which is safe for exactly one reason:
+    # they are written only by `projections.writer`, which
+    # `scripts/check_closure_verification.py` enforces the same way
+    # `check_work_order_status.py` enforces it for `status`.
+    if action.value in CLOSURE_GATED_ACTIONS and not closure_verification_passed(
+        ssim_passed=order.ssim_passed, perceptual_hash_matched=order.perceptual_hash_matched
+    ):
+        raise WorkflowConflictError(
+            f"work order {work_order_id} cannot be closed: "
+            + (
+                "no before/after verification has been recorded for it. §21.2's rule is "
+                "that a closure is admitted by a structural comparison of the two "
+                "photographs, not by a department asserting one — submit the pair for "
+                "verification first."
+                if order.ssim_passed is None
+                else (
+                    "its recorded verification did not pass"
+                    + (
+                        " — the after photograph is the before photograph"
+                        if order.perceptual_hash_matched
+                        else f" (score {order.ssim_score}, threshold {order.ssim_threshold})"
+                    )
+                    + ". Re-photograph the completed work and verify again."
+                )
+            )
+            + " This is the Phase 15 gate clause and there is no override: the status "
+            "column is written from the log by one projector."
+        )
 
     # Read out of the ORM instance before the projection write replaces the row
     # underneath it, and drop it from the identity map for the reason
@@ -233,6 +301,26 @@ async def transition(
     )
     await write_projection(session, tenant_id=tenant_id, result=projection)
     await outbox.enqueue(session, event)
+
+    # Phase 15. Two of these actions change what a *citizen* sees, so they are
+    # recorded on each report's own chain as well as on the job's — the
+    # chain-per-entity rule `events.catalog` states at
+    # `complaint_closure_recorded`. Done here rather than in the API or in the
+    # closure package because there is more than one route to a closed job and a
+    # route that forgot would leave forty reports saying "resolved" about work
+    # the department closed weeks ago.
+    outcome = COMPLAINT_OUTCOME_FOR_ACTION.get(action)
+    if outcome is not None:
+        await record_complaint_closure(
+            session,
+            tenant_id=tenant_id,
+            cluster_id=cluster_id,
+            work_order_id=work_order_id,
+            outcome=outcome,
+            actor_id=actor_id,
+            correlation_id=correlation_id,
+            now=moment,
+        )
 
     metrics.work_order_transitions_total.labels(action=action.value, to_status=to_status).inc()
     log.info(

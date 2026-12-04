@@ -264,6 +264,21 @@ PERMISSIONS: Final[dict[str, Permission]] = _declare(
         audited=True,
     ),
     Permission(
+        name="work_orders:verify_closure",
+        description=(
+            "Submit a before/after photograph pair for §21.2 structural verification, and "
+            "open the citizen's confirmation window. Separate from work_orders:evidence, "
+            "which attaches a milestone photograph, because this is the decision that "
+            "makes a repair *count* — and separate from work_orders:transition because "
+            "the point of the closure loop is that the department which did the work does "
+            "not get to assert that it worked. A contractor holds evidence and must not "
+            "hold this one; the role library grants it to department heads and zone "
+            "officers only"
+        ),
+        resource_kind=KIND_WORK_ORDER,
+        audited=True,
+    ),
+    Permission(
         name="work_orders:release_funds",
         description=(
             "Record a fund-release decision against evidenced work. **SIMULATED** (§44): "

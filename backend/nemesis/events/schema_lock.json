@@ -72,6 +72,12 @@
       "has_upcaster": false,
       "model": "ClusterMergeRevertedV1"
     },
+    "complaint_closure_recorded@1": {
+      "entity_type": "complaint",
+      "fingerprint": "ea6437499e64f9244db25bdde2304db34adcc5ed161354ea4b7e0b5d27134060",
+      "has_upcaster": false,
+      "model": "ComplaintClosureRecordedV1"
+    },
     "complaint_clustered@1": {
       "entity_type": "complaint",
       "fingerprint": "47fcc866c63beba1890830a088489d08d7276820a8af357d6891aad5c51f55e9",
@@ -224,9 +230,15 @@
     },
     "ssim_verification_completed@1": {
       "entity_type": "work_order",
-      "fingerprint": "822db8c27552cbb0be4ab594271566393934f579d2ca9e7b091de49034990660",
+      "fingerprint": "4fc89e7e1e0fb52a27d7405f7ee0c553032dc9c9a6ca663f8ba3f23e11c3a7ba",
       "has_upcaster": false,
       "model": "SsimVerificationCompletedV1"
+    },
+    "ssim_verification_completed@2": {
+      "entity_type": "work_order",
+      "fingerprint": "ab13365a62be9eae7fda382e89723702b6eed7e84c23796ff895530ce54cc64b",
+      "has_upcaster": true,
+      "model": "SsimVerificationCompletedV2"
     },
     "system_degradation@1": {
       "entity_type": "system",

@@ -1284,6 +1284,425 @@
         "title": "ChangePasswordRequest",
         "type": "object"
       },
+      "CitizenMessage": {
+        "description": "One in-app message — §21.1's guaranteed last hop.\n\n``kind`` and ``body`` rather than a sentence: §19's rule is that the backend\nsends keys and the browser owns the words, and a message persisted in\nEnglish stays English after the citizen switches locale.",
+        "properties": {
+          "body": {
+            "additionalProperties": true,
+            "title": "Body",
+            "type": "object"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivered_channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered Channel"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "notification_id": {
+            "format": "uuid",
+            "title": "Notification Id",
+            "type": "string"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          }
+        },
+        "required": [
+          "notification_id",
+          "kind",
+          "body",
+          "created_at",
+          "read_at",
+          "delivered_channel"
+        ],
+        "title": "CitizenMessage",
+        "type": "object"
+      },
+      "CitizenMessageList": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/CitizenMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "messages",
+          "unread"
+        ],
+        "title": "CitizenMessageList",
+        "type": "object"
+      },
+      "ClosureRecord": {
+        "description": "The §21.2 record for one job, for an officer or an auditor.",
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "confirmation_channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Channel"
+          },
+          "confirmation_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Kind"
+          },
+          "confirmation_requested_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Requested At"
+          },
+          "confirmation_window_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Window Hours"
+          },
+          "dispute_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispute Reason"
+          },
+          "disputed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disputed At"
+          },
+          "outcomes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Outcomes",
+            "type": "object"
+          },
+          "perceptual_hash_distance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Perceptual Hash Distance"
+          },
+          "perceptual_hash_matched": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Perceptual Hash Matched"
+          },
+          "reporters_asked": {
+            "title": "Reporters Asked",
+            "type": "integer"
+          },
+          "ssim_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssim Passed"
+          },
+          "ssim_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssim Score"
+          },
+          "ssim_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssim Threshold"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "status",
+          "verified_at",
+          "ssim_score",
+          "ssim_threshold",
+          "ssim_passed",
+          "perceptual_hash_matched",
+          "perceptual_hash_distance",
+          "confirmation_requested_at",
+          "confirmation_window_hours",
+          "confirmation_channel",
+          "confirmation_kind",
+          "closed_at",
+          "dispute_reason",
+          "disputed_at",
+          "reporters_asked",
+          "outcomes"
+        ],
+        "title": "ClosureRecord",
+        "type": "object"
+      },
+      "ClosureVerificationRequest": {
+        "additionalProperties": false,
+        "description": "Two content addresses, and nothing that could assert a verdict.\n\nBoth must resolve to **redacted** artefacts in this tenant — the same floor\n``MilestoneRequest`` enforces, for the same §22.1 reason. The comparison\ntherefore runs on blurred photographs, which is stated in\n``closure.verification._redacted_bytes`` along with what it costs.",
+        "properties": {
+          "after_media_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "After Media Sha256",
+            "type": "string"
+          },
+          "before_media_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Before Media Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "before_media_sha256",
+          "after_media_sha256"
+        ],
+        "title": "ClosureVerificationRequest",
+        "type": "object"
+      },
+      "ClosureVerificationResponse": {
+        "description": "The verdict and every number behind it.\n\nThe measurements are returned rather than only the boolean, because the\nfirst thing an officer looking at a refusal asks is *how close was it* —\nand a verdict a department cannot interrogate is one it will route around.",
+        "properties": {
+          "comparison_regions": {
+            "title": "Comparison Regions",
+            "type": "integer"
+          },
+          "confirmation_channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Channel"
+          },
+          "confirmation_expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Expires At"
+          },
+          "confirmation_window_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Window Hours"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "perceptual_hash_distance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Perceptual Hash Distance"
+          },
+          "perceptual_hash_floor": {
+            "title": "Perceptual Hash Floor",
+            "type": "integer"
+          },
+          "perceptual_hash_matched": {
+            "title": "Perceptual Hash Matched",
+            "type": "boolean"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "reporters_asked": {
+            "title": "Reporters Asked",
+            "type": "integer"
+          },
+          "resolved_complaints": {
+            "title": "Resolved Complaints",
+            "type": "integer"
+          },
+          "ssim_frame_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssim Frame Mean"
+          },
+          "ssim_score": {
+            "title": "Ssim Score",
+            "type": "number"
+          },
+          "ssim_threshold": {
+            "title": "Ssim Threshold",
+            "type": "number"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "passed",
+          "failure_reason",
+          "ssim_score",
+          "ssim_frame_mean",
+          "ssim_threshold",
+          "comparison_regions",
+          "perceptual_hash_matched",
+          "perceptual_hash_distance",
+          "perceptual_hash_floor",
+          "policy_version",
+          "resolved_complaints",
+          "confirmation_window_hours",
+          "confirmation_expires_at",
+          "confirmation_channel",
+          "reporters_asked"
+        ],
+        "title": "ClosureVerificationResponse",
+        "type": "object"
+      },
       "ComplaintHistory": {
         "description": "§E17.4's ledger and §E17.3's live chain head — ADR-0043, ADR-0044.\n\nReturned uncached, deliberately. This is the one representation whose\ncorrectness depends on being current: ``chain_head`` is what a reader checks\ntheir receipt against, and a head served from a cache is a head that may\nalready have moved.",
         "properties": {
@@ -1608,6 +2027,68 @@
           "chain_hash"
         ],
         "title": "ComplaintSubmissionResponse",
+        "type": "object"
+      },
+      "ConfirmationResponseRequest": {
+        "additionalProperties": false,
+        "description": "A citizen's answer. Extras refused, for ``RequestModel``'s reason.\n\nThe fingerprint is **not** a field here: it is the header, so there is no\nrequest in which the body and the header could disagree about who is\nanswering.",
+        "properties": {
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "confirmed"
+        ],
+        "title": "ConfirmationResponseRequest",
+        "type": "object"
+      },
+      "ConfirmationResult": {
+        "properties": {
+          "confirmation_id": {
+            "format": "uuid",
+            "title": "Confirmation Id",
+            "type": "string"
+          },
+          "decided_work_order": {
+            "title": "Decided Work Order",
+            "type": "boolean"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          },
+          "work_order_status": {
+            "title": "Work Order Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation_id",
+          "work_order_id",
+          "outcome",
+          "decided_work_order",
+          "work_order_status"
+        ],
+        "title": "ConfirmationResult",
         "type": "object"
       },
       "ContractorProfileResponse": {
@@ -3702,6 +4183,69 @@
         "title": "PasswordResetSpec",
         "type": "object"
       },
+      "PendingConfirmation": {
+        "description": "One open question, as the citizen's client renders it.",
+        "properties": {
+          "complaint_id": {
+            "format": "uuid",
+            "title": "Complaint Id",
+            "type": "string"
+          },
+          "confirmation_id": {
+            "format": "uuid",
+            "title": "Confirmation Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "requested_at": {
+            "title": "Requested At",
+            "type": "string"
+          },
+          "silence_auto_confirms": {
+            "title": "Silence Auto Confirms",
+            "type": "boolean"
+          },
+          "window_hours": {
+            "title": "Window Hours",
+            "type": "integer"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation_id",
+          "complaint_id",
+          "work_order_id",
+          "requested_at",
+          "expires_at",
+          "window_hours",
+          "silence_auto_confirms"
+        ],
+        "title": "PendingConfirmation",
+        "type": "object"
+      },
+      "PendingConfirmationList": {
+        "properties": {
+          "confirmations": {
+            "items": {
+              "$ref": "#/components/schemas/PendingConfirmation"
+            },
+            "title": "Confirmations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "confirmations"
+        ],
+        "title": "PendingConfirmationList",
+        "type": "object"
+      },
       "PermissionResponse": {
         "additionalProperties": false,
         "properties": {
@@ -3802,7 +4346,8 @@
           "rate_card",
           "trust_thresholds",
           "perception_calibration",
-          "assignment_policy"
+          "assignment_policy",
+          "closure_policy"
         ],
         "title": "PolicyKind",
         "type": "string"
@@ -6341,6 +6886,62 @@
           "rate_card_version"
         ],
         "title": "SpendResponse",
+        "type": "object"
+      },
+      "StreakResponse": {
+        "description": "§21.3's retention signal, with its own limits in the payload.\n\n**``auto_confirmed_closures`` is reported and does not count towards the\nstreak.** §21.3's mechanic is about *photo-verified* closures a citizen\nconfirmed; a report that closed because nobody answered is not evidence to\nthat citizen that anything changed, and counting it would make the signal\nstrongest exactly where the product is performing worst.\n\nThere is no priority field and there will not be one until this product has\na real citizen identity — ``closure.streaks`` is the argument.",
+        "properties": {
+          "auto_confirmed_closures": {
+            "title": "Auto Confirmed Closures",
+            "type": "integer"
+          },
+          "considered": {
+            "title": "Considered",
+            "type": "integer"
+          },
+          "display_minimum": {
+            "title": "Display Minimum",
+            "type": "integer"
+          },
+          "displayable": {
+            "title": "Displayable",
+            "type": "boolean"
+          },
+          "last_confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Confirmed At"
+          },
+          "streak": {
+            "title": "Streak",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "verified_closures": {
+            "title": "Verified Closures",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "streak",
+          "displayable",
+          "display_minimum",
+          "considered",
+          "verified_closures",
+          "auto_confirmed_closures",
+          "truncated",
+          "last_confirmed_at"
+        ],
+        "title": "StreakResponse",
         "type": "object"
       },
       "TaxonomyListResponse": {
@@ -9770,6 +10371,334 @@
         "summary": "Exchange a password for a session",
         "tags": [
           "identity"
+        ]
+      }
+    },
+    "/api/v1/closures/notifications": {
+      "get": {
+        "description": "Every message for this device, newest first.\n\nThis endpoint *is* §21.1's last hop: the rows exist from the moment a\nclosure commits, so a citizen's next visit reads them whether or not any\ntransport worked. That is why ``closure.notifications`` treats a chain that\npushed nothing as ``exhausted`` rather than as an error.",
+        "operationId": "list_notifications_api_v1_closures_notifications_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Nemesis-Device",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "X-Nemesis-Device",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tenant-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CitizenMessageList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "§21.1's in-app log — the hop that cannot fail",
+        "tags": [
+          "closures"
+        ]
+      }
+    },
+    "/api/v1/closures/notifications/{notification_id}/read": {
+      "post": {
+        "description": "204 whether or not it matched.\n\n**Deliberately not a 404 on a miss**, unlike the confirmation route. Marking\na message read has no consequence anybody could care about, so the only\nthing a 404 would add is an enumeration oracle — and the scoping is still in\nthe statement, so another device's message is never actually marked.",
+        "operationId": "mark_notification_read_api_v1_closures_notifications__notification_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Notification Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Nemesis-Device",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "X-Nemesis-Device",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tenant-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark an in-app message read",
+        "tags": [
+          "closures"
+        ]
+      }
+    },
+    "/api/v1/closures/pending": {
+      "get": {
+        "description": "Open, unexpired questions for one device.\n\nExpired windows are excluded even though the sweep may not have reached\nthem, so a citizen is never shown a question whose answer the next Beat tick\nwould overwrite. The window is the promise; the sweep is only how it is kept.",
+        "operationId": "pending_confirmations_api_v1_closures_pending_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Nemesis-Device",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "X-Nemesis-Device",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tenant-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingConfirmationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The §21.2 confirmation windows this device can answer",
+        "tags": [
+          "closures"
+        ]
+      }
+    },
+    "/api/v1/closures/streak": {
+      "get": {
+        "description": "§21.3's retention signal, shown only to the device that earned it.\n\n**Shipped as the visible streak and not as the priority boost §21.3 also\nmentions**, and ``closure.streaks`` is the argument: a queue-position lever\ndriven by a resettable, self-asserted device fingerprint would be the fraud\n§11.3 exists to detect, built in by the accountability feature. Nothing in\n``severity`` or ``sla`` reads this, and a CI check asserts that rather than\ntrusting it.",
+        "operationId": "resolution_streak_api_v1_closures_streak_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Nemesis-Device",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "X-Nemesis-Device",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tenant-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreakResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "§21.3's resolution streak for this device",
+        "tags": [
+          "closures"
+        ]
+      }
+    },
+    "/api/v1/closures/{confirmation_id}/response": {
+      "post": {
+        "description": "§3.1's fourth step, as an endpoint. The mechanism to dispute.\n\nA dispute reopens the job when the tenant's policy says so, which is the\ndefault — \"the citizen disputed it and a form was filed\" is step 4 with\nextra screens.",
+        "operationId": "respond_to_closure_api_v1_closures__confirmation_id__response_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "confirmation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Confirmation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Nemesis-Device",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "X-Nemesis-Device",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tenant-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmationResponseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmationResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm or dispute a closure (§21.2)",
+        "tags": [
+          "closures"
         ]
       }
     },
@@ -15304,6 +16233,106 @@
           }
         },
         "summary": "The §15.3 ranked contractor field for this job",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/closure": {
+      "get": {
+        "description": "What was measured, who was asked, and what they said.\n\n**``confirmation_kind`` is a three-valued field and never a boolean.** §44\nrequires an auto-confirmed closure to stay distinguishable from a\ncitizen-confirmed one *in the API*, and this is that requirement's surface:\n``citizen_confirmed`` means somebody answered yes, ``auto_unconfirmed``\nmeans nobody answered and the window closed, ``department_closed`` means\nthe department closed the job itself, and ``null`` means it is not closed. A\nboolean ``confirmed`` with ``auto_confirmed`` beside it would be one\ncareless client away from showing a city a congratulatory number.",
+        "operationId": "get_closure_api_v1_work_orders__work_order_id__closure_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The §21.2 closure record, with the §44 distinction",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/closure/verification": {
+      "post": {
+        "description": "§21.2's verification. **The server decides whether it passed.**\n\nThere is no field on the request that could assert a verdict and no\nparameter on ``closure.verification.verify`` that could carry one:\n``RequestModel`` refuses unknown fields, so a client that invented\n``passed: true`` gets a 422 rather than a 201 and a false belief. That is\nthe Phase 15 gate clause at its entrance; the state machine enforces the\nsame thing at the exit, because ``close`` reads the projected verdict.\n\n**A failing comparison is a 201, not an error.** The verification ran, the\nanswer was no, the job went back to the crew, and the response says so with\n``passed: false`` and a ``failure_reason``. A 4xx here would make \"your\nphotographs do not show a repair\" indistinguishable to a client from \"your\nrequest was malformed\" — and the first is an ordinary outcome of a working\nloop. A comparison that could not be *performed* — an undecodable\nphotograph, an artefact the retention sweep has purged — is a 422, because\nthat one the caller can act on.\n\n**Passing also opens the window**, in the same transaction. §21.2's sequence\nhas no step between them, and a separate endpoint would create a state the\nblueprint does not describe: a repair verified and nobody asked. Every\nreporter in the cluster gets their own window and their own notification.",
+        "operationId": "verify_closure_api_v1_work_orders__work_order_id__closure_verification_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosureVerificationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureVerificationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare the before/after pair and open the citizen's window (§21.2)",
         "tags": [
           "work orders",
           "workflow"

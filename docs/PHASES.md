@@ -956,11 +956,13 @@ by a regression test or a fix):
   counts. Real differential privacy is a Phase 23 conversation with the analytics
   platform, and pretending this is that would be the overclaim §17's own framing
   warns against
-- **`auto_confirmed_resolutions` counts a proxy, and says so.** The
-  auto-confirmation flag lives on the `citizen_confirmed` event, and Phase 15
-  owns the closure loop and the projector that would materialise it. Until then
-  the figure counts closures with no recorded SSIM verification — narrower than
-  the real §44 question, stated rather than presented as the real question
+- ~~**`auto_confirmed_resolutions` counts a proxy, and says so.**~~ **Closed by
+  Phase 15**, which materialises `work_orders.auto_confirmed` and makes the
+  figure the real §44 question rather than the approximation. The carry stood
+  for three phases and read: the auto-confirmation flag lives on the
+  `citizen_confirmed` event, so until the closure loop shipped the figure
+  counted closures with no recorded SSIM verification — narrower than the
+  question, stated rather than presented as the question
 - **`complaints.ward` is matched to `zones.code` by value.** Phase 5 shipped
   `zones` as the supersession of the ward label and Phase 12 is what makes
   routing write the zone reference. Doing the label match now and saying so
@@ -2679,22 +2681,185 @@ people who handle them identities; this is the twelve hours between.
 > test drafted that kind; `test_policy_lifecycle.py` now reads the constraints out
 > of `pg_constraint` and compares them with the enum.
 
-## Phase 15 — Closure loop & evidence verification · PLT
+## Phase 15 — Closure loop & evidence verification ✅ · PLT
 
 The fix for the trust-collapse mechanism (§3.1) — the reason the product exists.
+Phase 14 took a work order to `pending_verification` and stopped there on
+purpose; this is the last metre, and it is the one where a city has to prove
+something rather than assert it.
 
 **Ships**
-- Before/after photo pairing with SSIM structural verification gating `pending_verification` (§21.2)
-- **Perceptual-hash guard so a "before" photo cannot be resubmitted as the "after"**
-- Citizen confirm / dispute / auto-confirm-**unconfirmed** on a policy-configured window, visibly distinguished from real confirmation
-- Notification fallback chain on a decoupled worker, so a notification failure never blocks a work order
-- Dispute reopening and escalation
-- Resolution-streak retention mechanic (§21.3), promoted from ROADMAP because it targets the exact decay this product exists to prevent
+- Before/after photo pairing with **SSIM structural verification gating the
+  closure** (§21.2). The measure is first-party: a pure-Python SSIM over Pillow,
+  because `scikit-image` lives in the `ml` extra and §9.4 keeps that stack off
+  the request path — and because the statistic it provides is the wrong one.
+  Classic SSIM reports the frame mean, and a filled pothole is ~5% of a
+  photograph: measured, **0.924 repaired against 1.000 unrepaired**, which no
+  threshold separates. The verdict therefore reads the **minimum over a 4×4 grid
+  of regions**, where the same pair scores **0.418 against 1.000**. ADR-0076 has
+  the measurements, the `MIN_REGION_WINDOWS` sweep, and why a learned detector is
+  not this phase's
+- **A perceptual-hash guard so a "before" photo cannot be resubmitted as the
+  "after"** — and it is a *near-duplicate veto*, not a change detector, because
+  64 bits off a 9×8 greyscale cannot see a repair that small. Measured: a
+  re-encode or a rescale moves the hash 0 bits, a 4px crop 2, a real repair 4.
+  The floor ships at **3**, in the one-bit band between them, and
+  `min_perceptual_distance` arrived at 6 — which would have rejected every
+  realistic municipal repair as a resubmission. The table is a test, so it
+  cannot be raised back without a failure
+- **The verdict is the server's.** A request body carrying `passed` is a 422 and
+  not a silently dropped field, there is no `passed` parameter anywhere in
+  `closure.verification.verify`, and the event records the threshold and both
+  content addresses so a dispute can re-run the arithmetic from the stored
+  artefacts — which the suite does, as a test
+- **A report's resolution is recorded on its own chain.** A cluster's reports
+  each get their own `complaint_closure_recorded`, because a complaint's status
+  has to derive from its own log (§9.1) and not from a sibling's
+- Citizen confirm / dispute / auto-confirm-**unconfirmed** on a
+  policy-configured window, with `confirmation_kind` a **three-valued field and
+  never a boolean**. A dispute reopens the work order even after somebody else
+  confirmed it, and needs a reason; silence closes it and says so in the payload
+  the citizen was shown (`silence_auto_confirms`) before it happened
+- Notification fallback chain (§21.1) on a decoupled Celery worker, so a
+  notification failure never blocks a work order: `enqueue` writes a row in the
+  caller's transaction and opens no socket, and the chain's **last hop is that
+  row** — the in-app inbox a citizen reads on their next visit, which is why
+  `exhausted` is a recorded outcome rather than an error. A channel this
+  deployment has not implemented records `unavailable` and not `failed`, because
+  a metric that collapsed the two would show a permanent 100% push failure rate
+  and teach everyone to ignore the alert. `citizen_notifications` is the second
+  table in the system that is not event-sourced; ADR-0077 holds that argument
+- Dispute reopening and escalation, and **the citizen's identity is the reporting
+  device and nothing else** — §22.1 collects no accounts and no contact details,
+  so the fingerprint their report carried is the whole of the authorisation. It
+  travels in a header and never a query string, no citizen route declares a
+  permission (there is no session to check), and four unanswerable cases —
+  unknown id, another device's, another tenant's, expired — return one identical
+  404 so the endpoint is not an existence oracle. ADR-0078 argues it *and states
+  its weakness in those words*: a bearer identity with no revocation, whose
+  blast radius is one work order's status
+- Resolution-streak retention mechanic (§21.3), promoted from ROADMAP because it
+  targets the exact decay this product exists to prevent — **shipped as a
+  display and not as the priority boost §21.3 also mentions.** A queue-position
+  lever driven by a resettable, self-asserted string is a fraud mechanism. It is
+  computed on read, stores nothing, and `check_closure_verification.py` fails the
+  build if any module under `severity/`, `sla/`, `routing/` or the workflow's
+  queueing paths so much as imports it
+- Three metric families whose label sets are the §44 requirement expressed as
+  monitoring (`auto_confirmed` is its own value, never folded into a resolution
+  rate), two new alert rules that fire on *ratios over hours* rather than counts,
+  and two runbooks — including one whose entire subject is a system where every
+  dashboard is green. **§41.1's own closure KPI had to be rewritten rather than
+  joined**: `nemesis:kpi_closure_confirmation_ratio` selected the same series in
+  both halves of its ratio — there is no `closure_auto_confirmed` *event*, only
+  a payload field on `citizen_confirmed` — so it would have reported a healthy
+  100% from the day this phase made it fire. It now reads the new counter, whose
+  `outcome` label separates the two endings by construction
 
-**Gate**
-- A closure cannot reach `resolved` without a passing SSIM delta — enforced in the state machine, not the UI
-- An identical or near-identical after-photo is rejected
-- Auto-confirmed closures are distinguishable from citizen-confirmed in the API, the UI, and the contractor's computed rating
+**Gate** — drilled against the running stack by `nem gate-phase15`. Two clauses
+closed outright. The third holds in the API, **breaks on one screen that was
+already built, and has no third surface at all**: all three findings are
+recorded below rather than absorbed, and the gate prints the last one itself.
+
+- ✅ **A closure cannot reach `resolved` without a passing SSIM delta — enforced
+  in the state machine, not the UI** — `close` is in `CLOSURE_GATED_ACTIONS`, and
+  the gate attempts it **three times on one work order**: with nothing recorded,
+  after a verification that *failed*, and after one that passed. The first two
+  are 409s naming the verification and the third succeeds, because the attempt a
+  department actually makes is the second one. The static half is
+  `scripts/check_closure_verification.py` in `nem check` — one appender per
+  closure event, one writer per verdict column, and no prioritising module
+  reading the streak — and the gate **seeds it with all three violations** and
+  requires each to be rejected, because a check nobody has watched fail is a
+  script rather than a gate. The clause's word is *resolved*, which is the
+  **report's** status and not the job's: a passing verification resolves every
+  report in the cluster and leaves the work order at `pending_verification`
+  waiting for a citizen
+- ✅ **An identical or near-identical after-photo is rejected** — two shapes,
+  refused by different code for different reasons, and the gate requires both.
+  The same content address twice is a 422 before any comparison runs, so the
+  message names the client bug. The same photograph **re-encoded** is a 201
+  whose verdict names the perceptual hash with a distance of 0 — and that is the
+  one that matters, because the bytes differ, the picture does not, and the SSIM
+  check alone would have called it "no structural change" and sent a crew back
+  to a finished job
+- ⚠️ **Auto-confirmed closures are distinguishable from citizen-confirmed in the
+  API, the UI, and the contractor's computed rating** — the distinction is
+  carried by every surface that exists and is not collapsed anywhere. The gate
+  takes two jobs to `closed` by the two different routes (one citizen-confirmed
+  over the citizen API, one swept after its window expired) and reads both back
+  through the operator record's `confirmation_kind` and the citizen's own
+  streak, which counts the first and reports the second *separately* rather than
+  subtracting it. The public ward summary reports `auto_confirmed_resolutions`
+  on its own line. **The other two surfaces are not clean, and neither failure
+  is in the API.** `realtime/envelope.py` publishes `auto_confirmed` on
+  `citizen_confirmed` for exactly this reason and `frontend/src/clay/live.ts`
+  ignores it, so the signature scene renders a closure nobody answered
+  identically to one a citizen agreed to — a bug that was unreachable until this
+  phase appended the event, and is now B-15.9. And no code computes a contractor
+  rating at all, which is Phase 17's: the gate asserts the input is not
+  collapsed and that no closure writes `contractors.computed_rating` — a rating
+  written here would be a number with no stated formula — and then **prints the
+  gap rather than passing quietly**
+
+> **Three carries, none absorbed.**
+>
+> **The citizen half of the loop is not reachable in this deployment.** §21.1's
+> chain is push → SMS → in-app, and only the last hop exists: push needs a
+> service-worker subscription (Track E) and SMS is ROADMAP in the blueprint with
+> nowhere to send it, since §22.1 collects no contact details. So every
+> notification lands in an inbox a citizen sees on their *next visit*, and a
+> citizen who reported a pothole three weeks ago has no reason to visit. Nothing
+> failed; the channel does not exist. This is why the auto-confirmation alert
+> fires on a six-hour ratio and why its runbook opens by saying the common cause
+> is not apathy
+>
+> **Four of the five events now drive surfaces that were already built, and
+> one of those surfaces renders the distinction wrongly.** This is the opposite
+> of Phase 14's carry and worth stating precisely. `<EvidenceTrail>` has had
+> §E27 rows for `ssim_verification_completed`, `citizen_confirmation_requested`,
+> `citizen_confirmed` and `citizen_disputed` marked `driven: stream` since M5 —
+> Track E built against the contract before anything appended it — so Phase 15
+> is what makes them arrive. `complaint_closure_recorded` is the one in
+> `check_surface_traceability.py`'s `UNSURFACED`, because a report's status is
+> already rendered from the read path. **But `clay/live.ts` restates an entity
+> to `resolved` on `citizen_confirmed` without reading the `auto_confirmed` the
+> envelope carries for exactly this purpose**, so the signature scene currently
+> plays a closure nobody answered identically to one a citizen agreed to. The
+> envelope is right, the scene is not, and that is the UI half of clause 3
+> (B-15.9). What has no screen at all is the citizen's side: nothing in the
+> frontend calls `/closures/*`, so the confirmation prompt, the in-app inbox and
+> the streak exist only as HTTP
+>
+> **The streak is half-shipped on purpose.** §21.3's priority boost is not built
+> and the reason is in ADR-0078 and enforced by a check script. If a future phase
+> wants it, the identity has to change first
+
+> **Seven production defects were found by writing the tests and the gate, and
+> fixed in production code rather than worked around.** Four were the same
+> defect in four places: `closure.confirmation.respond`, `sweep`,
+> `notifications.deliver` and `mark_read` each mutated a mapped instance and
+> flushed, which emits `UPDATE … WHERE id = :id` with no tenant predicate — and
+> `tenancy.guard` refuses it at execution. On the citizen surface that matters
+> more than most, because the id arrives from an unauthenticated caller; all four
+> are now explicit tenant-scoped `update()` statements with an `expunge`, the
+> shape `trust.review` already used. The fifth was the `min_perceptual_distance`
+> default above, which review would never have caught because it looks
+> conservative and is a silent rejection of honest work. The sixth was §41.1's
+> own closure KPI, which divided a label selection by a superset that selected
+> nothing extra — `closure_auto_confirmed` is not an event type — and so would
+> have reported a perfect 100% confirmation rate from the day this phase made it
+> fire. `promtool check rules` passes a tautology happily, so the fix came with
+> a fourth drift check in `check_observability.py` — every `event_type` selector
+> in the observability stack must name a registered event — **which immediately
+> found a second instance**, Phase 16's `agent_investigation_started`. That one
+> is honest (it is a numerator, so it reads zero) and is now declared as
+> deferred with that reasoning rather than left to be rediscovered. The seventh was in
+> the *documentation* and is worth recording as a defect: two measurements
+> written into shipped docstrings no longer reproduced once the fixture
+> generator was made JPEG-stable, and the fix was to re-measure and rewrite the
+> claims rather than to tune the fixture until the prose was true again.
+
 
 ## Phase 16 — Investigation Agent & agent platform · DATA
 
@@ -2835,7 +3000,7 @@ Each scene is driven by a real pipeline event and has a fallback path.
 - **Cluster-merge (hero, §19.2)** — instance positions interpolated toward the merged centroid on a shared `uMergeProgress` uniform, height and colour tracking recomputed severity, driven by the live `cluster_match_found`. ~~custom GLSL~~ — **superseded by ADR-0037: authored in TSL**, compiled once to WGSL and GLSL. ~~*Fallback: CSS transform on Leaflet DOM markers*~~ — **superseded by §E15: Leaflet is not used**; the 2D and heavy-layer path is MapLibre GL + deck.gl, and §E16 Act 6 adds the beats §19.2 omitted — the second ink overprinting, the thumbprint, and the registration rings that say deduplication is not deletion.
 - **Severity field** — GPGPU ping-pong FBO simulation advecting a density field, so severity reads as terrain rather than scattered dots. *Fallback: precomputed heatmap texture.*
 - **Safety-flag pulse** — selective bloom via render layers on `safety_trigger_fired`, making the deterministic fail-safe visible the instant it bypasses the queue. *Fallback: CSS keyframe halo.*
-- **Closure dissolve** — a resolved incident dissolving on `citizen_confirmed`, closing the loop visually the way the system closes it operationally. *Fallback: opacity transition.* — **not built, and the reason is not the scene.** `citizen_confirmed` is registered, projected and shaped for the wire, and **nothing in this system appends it**: §E17.5's close-the-loop door is Phase 15 on both sides. F15 hit the same wall binding the character layer's `relief` input to it and published the finding rather than faking an envelope — [`reports/character-relief-gate.md`](reports/character-relief-gate.md). This line closes when Phase 15 does.
+- **Closure dissolve** — a resolved incident dissolving on `citizen_confirmed`, closing the loop visually the way the system closes it operationally. *Fallback: opacity transition.* — **not built, and the reason is not the scene.** **Phase 15 appends `citizen_confirmed`**, so the wall F15 hit is down: the event fires on a real citizen confirmation, carries `auto_confirmed`, and reaches the wire. What is still missing is the scene, which was always Track E's — and the `relief` input F15 published a finding about rather than faking an envelope for ([`reports/character-relief-gate.md`](reports/character-relief-gate.md)) now has something to bind to. **The dissolve itself remains unbuilt**, and note the loop has two endings: a closure that nobody confirmed also reaches `closed`, and dissolving it the same way would render a timer as agreement.
 - `EffectComposer` with SMAA and selective bloom, budgeted per frame
 - Shader uniforms bound to the Phase 18 design tokens — severity colour defined once
 

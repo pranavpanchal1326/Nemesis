@@ -58,6 +58,11 @@ TASK_MODULES = (
     "nemesis.severity.tasks",
     # B-12.4. Same pairing as the two above: listed here *and* scheduled below.
     "nemesis.enrichment.tasks",
+    # Phase 15. Two tasks: the §21.2 auto-confirm sweep (scheduled below) and
+    # the §21.1 notification chain, which is enqueued by the sweep rather than
+    # scheduled — a request handler cannot enqueue a task for a row that has not
+    # committed yet, so the sweep is what notices pending notifications.
+    "nemesis.closure.tasks",
 )
 
 celery_app = Celery(
@@ -172,6 +177,23 @@ celery_app.conf.beat_schedule = {
         # re-score raises a severity that was already recorded, the rule is off
         # by default, and three minutes of latency costs nothing. The interval
         # keeps the per-tenant policy resolution proportionate.
+        "schedule": 300.0,
+        "options": {"queue": QUEUE_IO},
+    },
+    # --- Phase 15 closure loop (§21.2) -------------------------------------
+    "sweep-closure-confirmations": {
+        "task": "nemesis.closure.sweep_confirmations",
+        # Every five minutes, not every minute like the SLA sweep. The window
+        # this serves is measured in days — 48 hours by default — so a five
+        # minute granularity is three orders of magnitude finer than the
+        # promise, and the tick also resolves one policy document per tenant
+        # that has an expired window. The SLA sweep is a minute because its
+        # gate clause is about the sweep interval; this one's is not.
+        #
+        # It is also what picks up notifications the request path enqueued, so
+        # the interval is the worst-case delivery latency for a confirmation
+        # request. Immaterial against a 48-hour window, and the in-app row is
+        # readable the moment the closure commits regardless.
         "schedule": 300.0,
         "options": {"queue": QUEUE_IO},
     },

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from nemesis.db.base import Base
 from nemesis.db.models.calendar import BusinessCalendar, CalendarException
+from nemesis.db.models.closure import CitizenNotification, ClosureConfirmation
 from nemesis.db.models.complaint import Complaint, ComplaintCluster
 from nemesis.db.models.event import (
     ArchivedPartition,
@@ -83,6 +84,8 @@ __all__ = [
     "BudgetAllocation",
     "BusinessCalendar",
     "CalendarException",
+    "CitizenNotification",
+    "ClosureConfirmation",
     "Complaint",
     "ComplaintCluster",
     "Contractor",

@@ -571,6 +571,131 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/closures/notifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * §21.1's in-app log — the hop that cannot fail
+     * @description Every message for this device, newest first.
+     *
+     *     This endpoint *is* §21.1's last hop: the rows exist from the moment a
+     *     closure commits, so a citizen's next visit reads them whether or not any
+     *     transport worked. That is why ``closure.notifications`` treats a chain that
+     *     pushed nothing as ``exhausted`` rather than as an error.
+     */
+    get: operations["list_notifications_api_v1_closures_notifications_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/closures/notifications/{notification_id}/read": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Mark an in-app message read
+     * @description 204 whether or not it matched.
+     *
+     *     **Deliberately not a 404 on a miss**, unlike the confirmation route. Marking
+     *     a message read has no consequence anybody could care about, so the only
+     *     thing a 404 would add is an enumeration oracle — and the scoping is still in
+     *     the statement, so another device's message is never actually marked.
+     */
+    post: operations["mark_notification_read_api_v1_closures_notifications__notification_id__read_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/closures/pending": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The §21.2 confirmation windows this device can answer
+     * @description Open, unexpired questions for one device.
+     *
+     *     Expired windows are excluded even though the sweep may not have reached
+     *     them, so a citizen is never shown a question whose answer the next Beat tick
+     *     would overwrite. The window is the promise; the sweep is only how it is kept.
+     */
+    get: operations["pending_confirmations_api_v1_closures_pending_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/closures/streak": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * §21.3's resolution streak for this device
+     * @description §21.3's retention signal, shown only to the device that earned it.
+     *
+     *     **Shipped as the visible streak and not as the priority boost §21.3 also
+     *     mentions**, and ``closure.streaks`` is the argument: a queue-position lever
+     *     driven by a resettable, self-asserted device fingerprint would be the fraud
+     *     §11.3 exists to detect, built in by the accountability feature. Nothing in
+     *     ``severity`` or ``sla`` reads this, and a CI check asserts that rather than
+     *     trusting it.
+     */
+    get: operations["resolution_streak_api_v1_closures_streak_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/closures/{confirmation_id}/response": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirm or dispute a closure (§21.2)
+     * @description §3.1's fourth step, as an endpoint. The mechanism to dispute.
+     *
+     *     A dispute reopens the job when the tenant's policy says so, which is the
+     *     default — "the citizen disputed it and a form was filed" is step 4 with
+     *     extra screens.
+     */
+    post: operations["respond_to_closure_api_v1_closures__confirmation_id__response_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/complaints": {
     parameters: {
       query?: never;
@@ -2257,6 +2382,76 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/work-orders/{work_order_id}/closure": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The §21.2 closure record, with the §44 distinction
+     * @description What was measured, who was asked, and what they said.
+     *
+     *     **``confirmation_kind`` is a three-valued field and never a boolean.** §44
+     *     requires an auto-confirmed closure to stay distinguishable from a
+     *     citizen-confirmed one *in the API*, and this is that requirement's surface:
+     *     ``citizen_confirmed`` means somebody answered yes, ``auto_unconfirmed``
+     *     means nobody answered and the window closed, ``department_closed`` means
+     *     the department closed the job itself, and ``null`` means it is not closed. A
+     *     boolean ``confirmed`` with ``auto_confirmed`` beside it would be one
+     *     careless client away from showing a city a congratulatory number.
+     */
+    get: operations["get_closure_api_v1_work_orders__work_order_id__closure_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}/closure/verification": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Compare the before/after pair and open the citizen's window (§21.2)
+     * @description §21.2's verification. **The server decides whether it passed.**
+     *
+     *     There is no field on the request that could assert a verdict and no
+     *     parameter on ``closure.verification.verify`` that could carry one:
+     *     ``RequestModel`` refuses unknown fields, so a client that invented
+     *     ``passed: true`` gets a 422 rather than a 201 and a false belief. That is
+     *     the Phase 15 gate clause at its entrance; the state machine enforces the
+     *     same thing at the exit, because ``close`` reads the projected verdict.
+     *
+     *     **A failing comparison is a 201, not an error.** The verification ran, the
+     *     answer was no, the job went back to the crew, and the response says so with
+     *     ``passed: false`` and a ``failure_reason``. A 4xx here would make "your
+     *     photographs do not show a repair" indistinguishable to a client from "your
+     *     request was malformed" — and the first is an ordinary outcome of a working
+     *     loop. A comparison that could not be *performed* — an undecodable
+     *     photograph, an artefact the retention sweep has purged — is a 422, because
+     *     that one the caller can act on.
+     *
+     *     **Passing also opens the window**, in the same transaction. §21.2's sequence
+     *     has no step between them, and a separate endpoint would create a state the
+     *     blueprint does not describe: a repair verified and nobody asked. Every
+     *     reporter in the cluster gets their own window and their own notification.
+     */
+    post: operations["verify_closure_api_v1_work_orders__work_order_id__closure_verification_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/work-orders/{work_order_id}/fund-release": {
     parameters: {
       query?: never;
@@ -2914,6 +3109,145 @@ export interface components {
       new_password: string;
     };
     /**
+     * CitizenMessage
+     * @description One in-app message — §21.1's guaranteed last hop.
+     *
+     *     ``kind`` and ``body`` rather than a sentence: §19's rule is that the backend
+     *     sends keys and the browser owns the words, and a message persisted in
+     *     English stays English after the citizen switches locale.
+     */
+    CitizenMessage: {
+      /** Body */
+      body: {
+        [key: string]: unknown;
+      };
+      /** Created At */
+      created_at: string;
+      /** Delivered Channel */
+      delivered_channel: string | null;
+      /** Kind */
+      kind: string;
+      /**
+       * Notification Id
+       * Format: uuid
+       */
+      notification_id: string;
+      /** Read At */
+      read_at: string | null;
+    };
+    /** CitizenMessageList */
+    CitizenMessageList: {
+      /** Messages */
+      messages: components["schemas"]["CitizenMessage"][];
+      /** Unread */
+      unread: number;
+    };
+    /**
+     * ClosureRecord
+     * @description The §21.2 record for one job, for an officer or an auditor.
+     */
+    ClosureRecord: {
+      /** Closed At */
+      closed_at: string | null;
+      /** Confirmation Channel */
+      confirmation_channel: string | null;
+      /** Confirmation Kind */
+      confirmation_kind: string | null;
+      /** Confirmation Requested At */
+      confirmation_requested_at: string | null;
+      /** Confirmation Window Hours */
+      confirmation_window_hours: number | null;
+      /** Dispute Reason */
+      dispute_reason: string | null;
+      /** Disputed At */
+      disputed_at: string | null;
+      /** Outcomes */
+      outcomes: {
+        [key: string]: number;
+      };
+      /** Perceptual Hash Distance */
+      perceptual_hash_distance: number | null;
+      /** Perceptual Hash Matched */
+      perceptual_hash_matched: boolean | null;
+      /** Reporters Asked */
+      reporters_asked: number;
+      /** Ssim Passed */
+      ssim_passed: boolean | null;
+      /** Ssim Score */
+      ssim_score: number | null;
+      /** Ssim Threshold */
+      ssim_threshold: number | null;
+      /** Status */
+      status: string;
+      /** Verified At */
+      verified_at: string | null;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
+    /**
+     * ClosureVerificationRequest
+     * @description Two content addresses, and nothing that could assert a verdict.
+     *
+     *     Both must resolve to **redacted** artefacts in this tenant — the same floor
+     *     ``MilestoneRequest`` enforces, for the same §22.1 reason. The comparison
+     *     therefore runs on blurred photographs, which is stated in
+     *     ``closure.verification._redacted_bytes`` along with what it costs.
+     */
+    ClosureVerificationRequest: {
+      /** After Media Sha256 */
+      after_media_sha256: string;
+      /** Before Media Sha256 */
+      before_media_sha256: string;
+    };
+    /**
+     * ClosureVerificationResponse
+     * @description The verdict and every number behind it.
+     *
+     *     The measurements are returned rather than only the boolean, because the
+     *     first thing an officer looking at a refusal asks is *how close was it* —
+     *     and a verdict a department cannot interrogate is one it will route around.
+     */
+    ClosureVerificationResponse: {
+      /** Comparison Regions */
+      comparison_regions: number;
+      /** Confirmation Channel */
+      confirmation_channel: string | null;
+      /** Confirmation Expires At */
+      confirmation_expires_at: string | null;
+      /** Confirmation Window Hours */
+      confirmation_window_hours: number | null;
+      /** Failure Reason */
+      failure_reason: string | null;
+      /** Passed */
+      passed: boolean;
+      /** Perceptual Hash Distance */
+      perceptual_hash_distance: number | null;
+      /** Perceptual Hash Floor */
+      perceptual_hash_floor: number;
+      /** Perceptual Hash Matched */
+      perceptual_hash_matched: boolean;
+      /** Policy Version */
+      policy_version: string;
+      /** Reporters Asked */
+      reporters_asked: number;
+      /** Resolved Complaints */
+      resolved_complaints: number;
+      /** Ssim Frame Mean */
+      ssim_frame_mean: number | null;
+      /** Ssim Score */
+      ssim_score: number;
+      /** Ssim Threshold */
+      ssim_threshold: number;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
+    /**
      * ComplaintHistory
      * @description §E17.4's ledger and §E17.3's live chain head — ADR-0043, ADR-0044.
      *
@@ -3054,6 +3388,39 @@ export interface components {
       estimated_processing_time_seconds: number;
       /** Status */
       status: string;
+    };
+    /**
+     * ConfirmationResponseRequest
+     * @description A citizen's answer. Extras refused, for ``RequestModel``'s reason.
+     *
+     *     The fingerprint is **not** a field here: it is the header, so there is no
+     *     request in which the body and the header could disagree about who is
+     *     answering.
+     */
+    ConfirmationResponseRequest: {
+      /** Confirmed */
+      confirmed: boolean;
+      /** Reason */
+      reason?: string | null;
+    };
+    /** ConfirmationResult */
+    ConfirmationResult: {
+      /**
+       * Confirmation Id
+       * Format: uuid
+       */
+      confirmation_id: string;
+      /** Decided Work Order */
+      decided_work_order: boolean;
+      /** Outcome */
+      outcome: string;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+      /** Work Order Status */
+      work_order_status: string;
     };
     /** ContractorProfileResponse */
     ContractorProfileResponse: {
@@ -3838,6 +4205,40 @@ export interface components {
       /** Password */
       password: string;
     };
+    /**
+     * PendingConfirmation
+     * @description One open question, as the citizen's client renders it.
+     */
+    PendingConfirmation: {
+      /**
+       * Complaint Id
+       * Format: uuid
+       */
+      complaint_id: string;
+      /**
+       * Confirmation Id
+       * Format: uuid
+       */
+      confirmation_id: string;
+      /** Expires At */
+      expires_at: string;
+      /** Requested At */
+      requested_at: string;
+      /** Silence Auto Confirms */
+      silence_auto_confirms: boolean;
+      /** Window Hours */
+      window_hours: number;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
+    /** PendingConfirmationList */
+    PendingConfirmationList: {
+      /** Confirmations */
+      confirmations: components["schemas"]["PendingConfirmation"][];
+    };
     /** PermissionResponse */
     PermissionResponse: {
       /** Audited */
@@ -3908,7 +4309,8 @@ export interface components {
       | "rate_card"
       | "trust_thresholds"
       | "perception_calibration"
-      | "assignment_policy";
+      | "assignment_policy"
+      | "closure_policy";
     /**
      * PolicyStatus
      * @description The lifecycle. Draft → review → approve → activate, plus the two ends.
@@ -4942,6 +5344,37 @@ export interface components {
        * Format: uuid
        */
       work_order_id: string;
+    };
+    /**
+     * StreakResponse
+     * @description §21.3's retention signal, with its own limits in the payload.
+     *
+     *     **``auto_confirmed_closures`` is reported and does not count towards the
+     *     streak.** §21.3's mechanic is about *photo-verified* closures a citizen
+     *     confirmed; a report that closed because nobody answered is not evidence to
+     *     that citizen that anything changed, and counting it would make the signal
+     *     strongest exactly where the product is performing worst.
+     *
+     *     There is no priority field and there will not be one until this product has
+     *     a real citizen identity — ``closure.streaks`` is the argument.
+     */
+    StreakResponse: {
+      /** Auto Confirmed Closures */
+      auto_confirmed_closures: number;
+      /** Considered */
+      considered: number;
+      /** Display Minimum */
+      display_minimum: number;
+      /** Displayable */
+      displayable: boolean;
+      /** Last Confirmed At */
+      last_confirmed_at: string | null;
+      /** Streak */
+      streak: number;
+      /** Truncated */
+      truncated: boolean;
+      /** Verified Closures */
+      verified_closures: number;
     };
     /** TaxonomyListResponse */
     TaxonomyListResponse: {
@@ -6528,6 +6961,172 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TokenResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_notifications_api_v1_closures_notifications_get: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-Nemesis-Device": string;
+        "X-Tenant-ID"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CitizenMessageList"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  mark_notification_read_api_v1_closures_notifications__notification_id__read_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-Nemesis-Device": string;
+        "X-Tenant-ID"?: string | null;
+      };
+      path: {
+        notification_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  pending_confirmations_api_v1_closures_pending_get: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-Nemesis-Device": string;
+        "X-Tenant-ID"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PendingConfirmationList"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  resolution_streak_api_v1_closures_streak_get: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-Nemesis-Device": string;
+        "X-Tenant-ID"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StreakResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  respond_to_closure_api_v1_closures__confirmation_id__response_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-Nemesis-Device": string;
+        "X-Tenant-ID"?: string | null;
+      };
+      path: {
+        confirmation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConfirmationResponseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConfirmationResult"];
         };
       };
       /** @description Validation Error */
@@ -9425,6 +10024,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CandidateList"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_closure_api_v1_work_orders__work_order_id__closure_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClosureRecord"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  verify_closure_api_v1_work_orders__work_order_id__closure_verification_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClosureVerificationRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClosureVerificationResponse"];
         };
       };
       /** @description Validation Error */

@@ -53,6 +53,7 @@ from nemesis.observability.logging import get_logger
 from nemesis.policy import baselines, service
 from nemesis.policy.documents import (
     AssignmentPolicy,
+    ClosurePolicy,
     DedupBand,
     DedupThresholds,
     PerceptionCalibration,
@@ -297,6 +298,21 @@ class PolicyResolver:
         """
         return await self.require_document(
             session, tenant_id=tenant_id, kind=PolicyKind.ASSIGNMENT_POLICY
+        )
+
+    async def closure_policy(
+        self, session: AsyncSession, *, tenant_id: uuid.UUID
+    ) -> Resolved[ClosurePolicy]:
+        """Phase 15's §21.2 thresholds and window. Baselined, so never ``None``.
+
+        Baselined for a stronger reason than the others: see
+        ``baselines._closure_policy``. A tenant with no closure policy has no
+        answer at the moment a crew finishes a job, and both available
+        non-answers — refuse the closure, or close it unverified — are failures
+        the product exists to prevent.
+        """
+        return await self.require_document(
+            session, tenant_id=tenant_id, kind=PolicyKind.CLOSURE_POLICY
         )
 
     async def perception_calibration(

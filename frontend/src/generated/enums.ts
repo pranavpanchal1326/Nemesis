@@ -81,6 +81,7 @@ export const POLICY_KINDS = [
   "trust_thresholds",
   "perception_calibration",
   "assignment_policy",
+  "closure_policy",
 ] as const satisfies readonly components["schemas"]["PolicyKind"][];
 export type PolicyKind = components["schemas"]["PolicyKind"];
 

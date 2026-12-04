@@ -38,6 +38,7 @@ from typing import Annotated, Any, Final, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from nemesis.control_plane.schemas import LocaleTag, OrgCode, TaxonomyKey
+from nemesis.domain.lifecycle import NotificationChannel
 from nemesis.policy.errors import ExpressionError, PolicyValidationError
 from nemesis.policy.expressions import ROUTING_FACTS, compile_condition
 
@@ -81,6 +82,19 @@ class PolicyKind(StrEnum):
     #: A formula compiled into ``workflow.assignment`` would make "rank by
     #: availability until we have ratings" a release.
     ASSIGNMENT_POLICY = "assignment_policy"
+    #: Phase 15. §21.2's closure loop — what counts as a verified repair,
+    #: how long a citizen has to confirm it, and what silence means.
+    #: Governed rather than constant because every number in it is a
+    #: *municipal judgement* rather than a property of the algorithm: a
+    #: campus whose maintenance team photographs a corridor from a fixed
+    #: doorway needs a different structural-change threshold from a city
+    #: whose crews photograph a road from wherever the truck stopped, and a
+    #: 48-hour confirmation window assumes a citizen who looks at a phone
+    #: daily. The threshold is also the one number in this product that
+    #: decides whether a repair *counts*, which makes it exactly the kind of
+    #: value §7's lifecycle exists to make approvable, effective-dated and
+    #: backtestable rather than deployed.
+    CLOSURE_POLICY = "closure_policy"
 
 
 class PolicyStatus(StrEnum):
@@ -829,6 +843,153 @@ class AssignmentPolicy(PolicyBody):
 
 
 # ---------------------------------------------------------------------------
+# Closure policy (§21.2, §21.3) — Phase 15
+# ---------------------------------------------------------------------------
+
+
+class ClosurePolicy(PolicyBody):
+    """§21.2's closure loop, as numbers a city owns.
+
+    **``ssim_threshold`` is the number that decides whether a repair counts**,
+    and it is a *minimum* on how much the scene changed, not a maximum on how
+    much it differs. SSIM runs from -1 to 1 and a score of 1.0 means the two
+    photographs are structurally identical — so the check passes when the score
+    is **at or below** the threshold. That inversion is the single most
+    misreadable thing in this document and it is why the field is named for the
+    similarity it measures rather than for the "delta" the phase gate calls it:
+    a field called ``min_change`` would be compared with ``>=`` by the first
+    person to touch it, and the closure loop would start accepting photographs
+    of unrepaired roads.
+
+    **The perceptual-hash floor is a separate field from the SSIM threshold
+    because the two catch opposite things.** A crew that submits the "before"
+    photograph again scores a *perfect* similarity, which an SSIM threshold
+    alone would read as "no change, refused" — correct, but for the wrong
+    reason, and one JPEG re-encode away from scoring 0.98 and passing nothing
+    while a genuinely unrepaired road scores 0.97 and fails. The dHash distance
+    answers "is this the same photograph", the SSIM score answers "did the scene
+    change", and §15's resubmission guard needs the first question asked
+    explicitly. See ``closure.imaging``, and ``min_perceptual_distance`` below
+    on how coarse the first question's answer turned out to be — it is a
+    near-duplicate veto, not a second opinion on whether the road changed.
+
+    **``auto_confirm_unconfirmed`` defaults to true and the honesty is in the
+    name.** §21.2 requires silence to resolve to "auto-confirmed
+    (unconfirmed)" with a visible note distinguishing it from a real
+    confirmation, which is what ``citizen_confirmed.auto_confirmed`` carries.
+    Switching it off is a real choice: a tenant that would rather leave a job
+    open forever than record an unconfirmed closure can, and then the work order
+    sits in ``pending_verification`` until somebody closes it by hand — which is
+    visible in the queue rather than quietly counted as success.
+    """
+
+    #: Structural similarity at or **below** which the scene is accepted as
+    #: changed. 0.90 rather than something lower because two photographs of the
+    #: same street taken minutes apart from slightly different positions already
+    #: score around 0.93-0.97: a threshold of 0.7 would accept a step backwards
+    #: and a re-aimed camera as a repair. Read the class docstring on the
+    #: direction of the comparison before changing it.
+    ssim_threshold: Annotated[float, Field(ge=-1.0, le=1.0)] = 0.90
+
+    #: dHash Hamming distance the "after" photograph must be **at least** from
+    #: the "before" one.
+    #:
+    #: **3, and the first value written here was 6, which rejected genuine
+    #: repairs.** The reasoning for 6 was that it should sit below
+    #: ``PerceptualHashPolicy``'s near-duplicate ceiling of 8 but far enough
+    #: above zero that "a re-encode of the same file" could not clear it. The
+    #: first measurement contradicted the second half of that sentence and the
+    #: conclusion with it. Distances over the synthetic pair in
+    #: ``tests/closure_fixtures.py``:
+    #:
+    #: ===================================== ========
+    #: the "after" photograph                distance
+    #: ===================================== ========
+    #: the same file re-encoded, q30 to q95         0
+    #: the same file rescaled, 0.5x to 1.5x         0
+    #: the same file cropped by a 4px border        2
+    #: a filled pothole over ~5% of the frame       4
+    #: ===================================== ========
+    #:
+    #: A 64-bit dHash is computed from a 9x8 greyscale, so a pothole at that
+    #: scale spans about two cells and flips four gradient comparisons. There is
+    #: no floor that both admits that repair and sits "far above zero": the
+    #: separating band is 2 to 4, and 6 is on the wrong side of it. A re-encode,
+    #: meanwhile, moves nothing at all — which is the property the guard is for.
+    #:
+    #: **So the hash is a near-duplicate veto and not a change detector**, and
+    #: this field should be read as "how different must two files be before we
+    #: stop calling them the same photograph". The evidence that a *scene*
+    #: changed is ``ssim_threshold``, where the same pair separates 0.418 from
+    #: 1.000 with a margin this measure does not have. A repair materially
+    #: smaller than 5% of the frame does not move the hash at all, and nothing
+    #: here pretends otherwise: that case is caught by the SSIM comparison, the
+    #: citizen's confirmation, and §6.5's dispute path.
+    #:
+    #: ``test_closure_imaging.py`` holds the table, so a floor raised back into
+    #: the band fails a test rather than quietly refusing a city's repairs.
+    min_perceptual_distance: Annotated[int, Field(ge=0, le=32)] = 3
+
+    #: §21.2's window, in hours. 48 is the blueprint's figure.
+    confirmation_window_hours: Annotated[int, Field(ge=1, le=720)] = 48
+
+    #: What silence means. See the class docstring.
+    auto_confirm_unconfirmed: bool = True
+
+    #: §21.1's fallback chain, in order, as the channels this deployment has.
+    #: A tuple rather than three booleans because the *order* is the policy: a
+    #: tenant that has no push subscriptions and does not want a dead first hop
+    #: in every delivery record removes the entry rather than setting a flag
+    #: whose effect on ordering nobody can see.
+    notification_channels: tuple[NotificationChannel, ...] = (
+        NotificationChannel.PUSH,
+        NotificationChannel.SMS,
+        NotificationChannel.IN_APP,
+    )
+
+    #: Whether a citizen's dispute reopens the work order automatically. On by
+    #: default: §3.1's fourth step is *"citizen has no mechanism to dispute"*,
+    #: and a dispute that only files a complaint about the complaint is that
+    #: step with extra screens. A tenant may still turn it off, in which case a
+    #: dispute is recorded and escalated and a human decides — which is a
+    #: defensible process and a slower one.
+    dispute_reopens_work_order: bool = True
+
+    #: Consecutive photo-verified closures a reporter's device needs before
+    #: §21.3's streak is shown at all. Two rather than one, because a streak of
+    #: one is not a streak and displaying it makes the mechanic read as a
+    #: participation badge rather than as evidence that reports get fixed.
+    streak_display_minimum: Annotated[int, Field(ge=1, le=100)] = 2
+
+    @model_validator(mode="after")
+    def _channels_are_distinct_and_present(self) -> ClosurePolicy:
+        if not self.notification_channels:
+            raise ValueError(
+                "notification_channels is empty, which would mean a verified closure "
+                "notifies nobody and then auto-confirms on a window the citizen was "
+                "never told about. §21.1 ends the chain at the in-app log precisely "
+                "because that hop always works; remove the others instead."
+            )
+        seen = [channel.value for channel in self.notification_channels]
+        duplicates = sorted({value for value in seen if seen.count(value) > 1})
+        if duplicates:
+            raise ValueError(
+                f"notification_channels lists {', '.join(duplicates)} more than once. "
+                f"The chain stops at the first channel that accepts, so a repeat is "
+                f"either dead or a retry policy written in the wrong place."
+            )
+        if self.notification_channels[-1] is not NotificationChannel.IN_APP:
+            raise ValueError(
+                f"the chain must end at {NotificationChannel.IN_APP.value!r}: it is the "
+                f"only hop that cannot fail, because it is a row the citizen's next "
+                f"visit reads rather than a message this deployment has to deliver. A "
+                f"chain ending at push or SMS has a failure mode where nobody is told "
+                f"and the window runs anyway."
+            )
+        return self
+
+
+# ---------------------------------------------------------------------------
 # Trust thresholds (§11.1, §11.3, §22.4) — Phase 8
 # ---------------------------------------------------------------------------
 
@@ -1157,6 +1318,7 @@ BODY_MODELS: Final[dict[PolicyKind, type[PolicyBody]]] = {
     PolicyKind.TRUST_THRESHOLDS: TrustThresholds,
     PolicyKind.PERCEPTION_CALIBRATION: PerceptionCalibration,
     PolicyKind.ASSIGNMENT_POLICY: AssignmentPolicy,
+    PolicyKind.CLOSURE_POLICY: ClosurePolicy,
 }
 
 
@@ -1196,6 +1358,7 @@ __all__ = [
     "DECIDING_STATUSES",
     "AssignmentPolicy",
     "CategoryCalibration",
+    "ClosurePolicy",
     "ClusterDensityRule",
     "DedupBand",
     "DedupThresholds",
@@ -1203,6 +1366,7 @@ __all__ = [
     "GeoClusterPolicy",
     "MediaRetentionPolicy",
     "NodeSeverityOverride",
+    "NotificationChannel",
     "PerceptionCalibration",
     "PerceptualHashPolicy",
     "PolicyBody",
