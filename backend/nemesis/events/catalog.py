@@ -31,9 +31,10 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Final
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from nemesis.domain.lifecycle import EntityType
 from nemesis.events.canonical import MAX_SAFE_INTEGER, CanonicalisationError, canonicalise
@@ -350,6 +351,11 @@ class PipelineStageDegradedV1(EventPayload):
     correlation_id: str | None = None
 
 
+# **Superseded by v2, which is what Phase 12 emits.** The note is a comment and
+# not an addition to the docstring below, because the schema fingerprint covers
+# `model_json_schema()` and a docstring is its `description`: editing the prose
+# of a released model is a shape change, and `schema_lock.json` fails CI for it.
+# It caught exactly that here. `SeverityScoredV2` explains what v1 got wrong.
 @register_event("severity_scored", version=1, entity_type=EntityType.COMPLAINT)
 class SeverityScoredV1(EventPayload):
     """§13.5 rubric evaluation — see the module docstring on the type name.
@@ -364,6 +370,142 @@ class SeverityScoredV1(EventPayload):
     weights: dict[str, float]
     #: Which rubric produced this. Phase 6 makes it a policy document id.
     policy_version: str
+
+
+#: What produced a score. A label on an event and a metric, so an enum rather
+#: than a free string: §12.5 is emphatic that the cluster-density re-score must
+#: be described as the rule it is and never blurred into the Investigation Agent
+#: claim, and that distinction is only durable if the log carries it.
+SEVERITY_SCORING_REASONS: Final = ("initial", "cluster_density", "rescore_requested")
+
+#: §27.2 escalation kinds. An enum rather than a free string because this is
+#: a metric label and an alert-routing key: the warning and the breach go to
+#: different places, and a typo in one would silently empty a panel.
+ESCALATION_KINDS: Final = ("approaching", "breached")
+
+
+def _severity_scored_v1_to_v2(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Fill the reproduction fields for an event written before Phase 12.
+
+    Every default states that the adjustment *did not happen*, which is the one
+    safe reading: v1 was registered in Phase 2 from §9.4 and nothing ever emitted
+    it, so there is no historical event whose floor or multiplier is being
+    guessed at. ``1.0`` and ``0.0`` are the identity values — a v1 payload
+    upcast this way reproduces its own score exactly, which is the property the
+    gate checks and would otherwise fail on the oldest events in the log.
+
+    ``missing_components`` becomes empty rather than inferred. A v1 writer did
+    not record which measurements were absent, and deriving it from components
+    equal to ``missing_component_score`` would be a guess that reads as a fact —
+    a genuine measurement of exactly 5.0 is indistinguishable from a default.
+    """
+    upcast = dict(payload)
+    upcast.setdefault("floor_applied", 0.0)
+    upcast.setdefault("multiplier_applied", 1.0)
+    upcast.setdefault("density_multiplier", 1.0)
+    upcast.setdefault("missing_components", [])
+    upcast.setdefault("reason", "initial")
+    return upcast
+
+
+@register_event(
+    "severity_scored",
+    version=2,
+    entity_type=EntityType.COMPLAINT,
+    upcaster_from_previous=_severity_scored_v1_to_v2,
+)
+class SeverityScoredV2(EventPayload):
+    """§13.5 rubric evaluation, in a shape the score can be reproduced from.
+
+    **Why a version rather than an edit.** v1 was registered in Phase 2 from
+    §9.4's description, before anything could produce one, and nothing has ever
+    emitted it. Editing it would still be wrong, for the reason
+    ``ClassificationScoredV2`` gives: ``schema_lock.json`` exists so that
+    "nothing has been written yet" is never the argument, because the next schema
+    change will be made by somebody for whom it is not true.
+
+    **What v1 got wrong, and it is not an omission of detail.** Its docstring
+    promises that a scored complaint reproduces its score from its own logged
+    breakdown — Phase 12's first gate clause. It cannot. ``score_severity``
+    computes *weighted sum, then multiplier, then floor, then clamp*, and the
+    multiplier and floor come from a per-category override. A v1 payload records
+    the sum's inputs and the total, so any complaint in a category with an
+    override logs a breakdown whose components do not add up to its score, and
+    the only way to check it would be to re-read today's rubric — which is the
+    one thing a historical audit cannot rely on. The fields below are not extra
+    telemetry; they are the difference between a reproducible score and a number
+    with a plausible-looking table beside it.
+
+    The reproduction, stated so a reader can check it by hand and a test can
+    assert it::
+
+        total = sum(components[k] * weights[k] for k in weights)
+        score = min(max(total * multiplier_applied, floor_applied)
+                    * density_multiplier, 10.0)
+    """
+
+    score: float = Field(ge=0.0, le=10.0)
+    components: dict[str, float]
+    weights: dict[str, float]
+    #: Which rubric produced this. Phase 6 makes it a policy document id.
+    policy_version: str
+
+    #: The per-category override from the rubric, applied to the weighted sum
+    #: before the floor. ``1.0`` when no override matched the category lineage.
+    multiplier_applied: float = Field(default=1.0, ge=0.0)
+    #: The per-category floor, applied *after* the multiplier so it means "never
+    #: below this, whatever else happened". ``0.0`` when no override matched.
+    floor_applied: float = Field(default=0.0, ge=0.0, le=10.0)
+    #: §12.5's cluster-density multiplier, applied last. ``1.0`` on an initial
+    #: score and on any complaint whose cluster never crossed the threshold.
+    #: **This is a rule, not a judgement** — see ``SEVERITY_SCORING_REASONS``.
+    density_multiplier: float = Field(default=1.0, ge=1.0)
+
+    #: Components that had no measurement and therefore took the rubric's
+    #: ``missing_component_score``. Recorded because the value alone cannot say
+    #: so: a defaulted 5.0 and a measured 5.0 are the same number, and §13.1
+    #: owes a citizen the difference between "we looked" and "we could not".
+    missing_components: list[str] = Field(default_factory=list)
+    #: Why this scoring happened. One of ``SEVERITY_SCORING_REASONS``.
+    reason: str = "initial"
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_is_known(cls, value: str) -> str:
+        if value not in SEVERITY_SCORING_REASONS:
+            raise ValueError(
+                f"severity scoring reason {value!r} is not one of "
+                f"{', '.join(SEVERITY_SCORING_REASONS)}. This value is a metric label "
+                f"and the §12.5 honesty distinction, so an unrecognised one is either "
+                f"a typo that empties a panel or a new scoring path nobody declared"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _component_keys_match_weight_keys(self) -> SeverityScoredV2:
+        """A component without a weight, or a weight without a component, makes
+        the reproduction above ambiguous — and the gate asserts that formula."""
+        if set(self.components) != set(self.weights):
+            missing = sorted(set(self.weights) - set(self.components))
+            extra = sorted(set(self.components) - set(self.weights))
+            raise ValueError(
+                f"components and weights describe different component sets "
+                f"(no component for: {missing or 'none'}; no weight for: "
+                f"{extra or 'none'}). The logged breakdown would not reproduce the "
+                f"score, which is Phase 12's first gate clause"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _missing_components_are_components(self) -> SeverityScoredV2:
+        unknown = sorted(set(self.missing_components) - set(self.components))
+        if unknown:
+            raise ValueError(
+                f"missing_components names {', '.join(unknown)}, which the rubric "
+                f"does not have. A breakdown that reports an absent measurement for a "
+                f"component nobody scored describes a different rubric"
+            )
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -628,6 +770,54 @@ class ClusterMergeRevertedV1(EventPayload):
 # Work order chain
 # ---------------------------------------------------------------------------
 
+#: An exact money amount, carried as a **string**. The same choice
+#: ``SlaAssignedV1.adjustments`` makes for its multipliers, and for the same
+#: reason: a JSON number is a double, the columns these land in are ``NUMERIC``,
+#: and §17.2's deviation detector compares a budgeted line against a rate card.
+#: In binary floating point that comparison manufactures discrepancies of its
+#: own, which are then raised against a contractor who did nothing wrong.
+#:
+#: Up to 14 integer digits and 4 decimal places — the widest shape
+#: ``RateCardItem.rate`` and ``db.models.work_order.MONEY`` between them need.
+MoneyString = Annotated[str, Field(pattern=r"^-?\d{1,14}(\.\d{1,4})?$")]
+
+
+class BudgetLine(EventPayload):
+    """One priced line of a budget or a spend record.
+
+    ``rate`` is the rate from the card, not a price the client sent:
+    ``workflow.budget`` resolves every line against the effective document and
+    multiplies there. The field is in the payload so the arithmetic is
+    reproducible from the log alone, which is what makes a variance defensible
+    to the firm it is raised against.
+    """
+
+    item_code: str = Field(min_length=1, max_length=63)
+    display_name: str = Field(min_length=1, max_length=200)
+    unit: str = Field(min_length=1, max_length=32)
+    quantity: MoneyString
+    rate: MoneyString
+    amount: MoneyString
+    tolerance_fraction: float = Field(ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _amount_is_rate_times_quantity(self) -> BudgetLine:
+        """Exact, in ``Decimal``, rounded to paise.
+
+        A line whose amount does not follow from its own rate and quantity is
+        either a client that priced its own work or a rounding bug, and the
+        difference matters too much to leave unchecked in an append-only record.
+        """
+        expected = (Decimal(self.rate) * Decimal(self.quantity)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if Decimal(self.amount) != expected:
+            raise ValueError(
+                f"amount {self.amount} is not rate {self.rate} x quantity "
+                f"{self.quantity} = {expected}"
+            )
+        return self
+
 
 @register_event("work_order_created", version=1, entity_type=EntityType.WORK_ORDER)
 class WorkOrderCreatedV1(EventPayload):
@@ -638,16 +828,377 @@ class WorkOrderCreatedV1(EventPayload):
     policy_version: str | None = None
 
 
+# The two §27.2 SLA types. Neither is in §9.4's catalog, and both are registered
+# rather than deferred for the reason the Phase 8 note above gives: the blueprint
+# is a floor, `check_event_catalog.py` requires every §9.4 row to be covered and
+# does not forbid types §9.4 omitted, and a deadline with no event to establish it
+# is a state change the log does not explain.
+#
+# **Why `sla_assigned` is its own event rather than fields on
+# `work_order_created`.** A deadline can legitimately move: a retuned matrix, a
+# redrawn calendar, a reassignment to a department that works different hours. An
+# event of its own means each of those appends a new fact and the history shows
+# the deadline moving and why. Folding the fields into the creation event would
+# make a moved deadline an *edit* of a past event, which the chain forbids
+# outright — so the shape that looks simpler is the one that cannot express the
+# domain.
+
+
+@register_event("sla_assigned", version=1, entity_type=EntityType.WORK_ORDER)
+class SlaAssignedV1(EventPayload):
+    """§27.2's clock, started — with the calendar walk that produced it.
+
+    §6.1's rule is *prove, don't log*: a department told "this was due on
+    Tuesday" can ask why, and the answer has to be reconstructible without
+    re-running the walk against a calendar that may since have changed. So this
+    carries the budget, the calendar it was spent against, and every seasonal
+    span that stretched it — not just the resulting instants.
+    """
+
+    #: Both §27.2 budgets. The response deadline is time to acknowledge, the
+    #: resolution deadline time to finish; ``SlaEntry`` has always had both.
+    response_deadline: datetime
+    resolution_deadline: datetime
+    #: When §27.2's early warning is due — ``escalate_at_fraction`` of the
+    #: working-time budget, as an instant, because the fraction is not
+    #: proportional in wall time once a weekend or a holiday is in the way.
+    escalate_at: datetime
+    #: When the clock started. The incident's *first* report rather than the
+    #: moment the job opened: a citizen's SLA runs from when they told the city,
+    #: and charging the pipeline's own latency to the department would be both
+    #: unfair and an incentive to route slowly.
+    started_at: datetime
+
+    #: The working-hour budgets, as approved.
+    response_hours: float = Field(gt=0.0)
+    resolution_hours: float = Field(gt=0.0)
+    escalate_at_fraction: float = Field(gt=0.0, lt=1.0)
+
+    #: Which SLA matrix revision decided, and which calendar it was spent
+    #: against. ``None`` for the calendar means the tenant default was used.
+    policy_version: str
+    calendar_code: str | None = None
+    #: The tier the severity resolved to, or ``None`` when the complaint was
+    #: never scored. Recorded because the matrix row is chosen by it.
+    severity_tier: str | None = None
+
+    #: Seasonal spans (§13.4) that stretched the budget: label → multiplier, the
+    #: multiplier as a decimal *string* so an exact ``NUMERIC(6,3)`` survives the
+    #: round trip. A float would make "1.5x during monsoon" reproduce as
+    #: 1.4999999999999998 in an audit.
+    adjustments: dict[str, str] = Field(default_factory=dict)
+    #: ``initial`` on the first assignment, ``recomputed`` when a later one
+    #: supersedes it.
+    reason: str = "initial"
+
+    @model_validator(mode="after")
+    def _resolution_is_not_before_response(self) -> SlaAssignedV1:
+        if self.resolution_deadline < self.response_deadline:
+            raise ValueError(
+                f"resolution_deadline ({self.resolution_deadline.isoformat()}) is before "
+                f"response_deadline ({self.response_deadline.isoformat()}); the deadline "
+                f"to finish the work would fall before the deadline to acknowledge it. "
+                f"SlaEntry validates the same thing on the budgets, so reaching this "
+                f"means the calendar walk, not the document, produced the inversion"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _warning_precedes_the_deadline(self) -> SlaAssignedV1:
+        if self.escalate_at > self.resolution_deadline:
+            raise ValueError(
+                f"escalate_at ({self.escalate_at.isoformat()}) is after "
+                f"resolution_deadline ({self.resolution_deadline.isoformat()}); an early "
+                f"warning that fires after the deadline is a notification about a breach "
+                f"that already happened, which is what escalate_at_fraction < 1.0 exists "
+                f"to prevent"
+            )
+        return self
+
+
+@register_event("sla_escalated", version=1, entity_type=EntityType.WORK_ORDER)
+class SlaEscalatedV1(EventPayload):
+    """§27.2's escalation, fired by the sweeper.
+
+    ``kind`` separates the warning from the breach, and they are genuinely
+    different events to be woken by: one says there is still time, the other says
+    there is not. Collapsing them into a single "escalated" flag would make the
+    only question an on-call actually has — *am I late or nearly late* —
+    unanswerable from the log.
+    """
+
+    #: ``approaching`` (the ``escalate_at_fraction`` warning) or ``breached``.
+    kind: str
+    #: The resolution deadline this is about, carried so the event stands alone.
+    deadline: datetime
+    #: When the sweep observed it. Not the same as the event's ``occurred_at``
+    #: when a sweep runs behind: the gap between this and ``deadline`` is the
+    #: measurement the §27.2 gate clause is about.
+    observed_at: datetime
+    policy_version: str | None = None
+
+    @field_validator("kind")
+    @classmethod
+    def _kind_is_known(cls, value: str) -> str:
+        if value not in ESCALATION_KINDS:
+            raise ValueError(
+                f"escalation kind {value!r} is not one of {', '.join(ESCALATION_KINDS)}. "
+                f"This value is a metric label and an alert-routing key, so an "
+                f"unrecognised one is either a typo that empties a panel or a new "
+                f"escalation path nobody declared"
+            )
+        return value
+
+
 @register_event("work_order_assigned", version=1, entity_type=EntityType.WORK_ORDER)
 class WorkOrderAssignedV1(EventPayload):
     """§15.3. Records the ranking inputs, which is what makes §17's favouritism
-    detection possible: an assignment with no recorded reason cannot be audited."""
+    detection possible: an assignment with no recorded reason cannot be audited.
+
+    **Superseded by v2, and kept because the registry requires it.** Reads
+    upcast through ``_assignment_v1_to_v2``; nothing writes this version any
+    more. See v2 for what changed and why it needed a version rather than an
+    edit.
+    """
 
     assignee_type: str = Field(description="'staff' | 'contractor'")
     assignee_id: uuid.UUID
     sla_deadline: str
     sla_policy_version: str | None = None
     selection_rank: int | None = Field(default=None, ge=1)
+
+
+def _assignment_v1_to_v2(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """v1 → v2. A pass-through, and the reason is the interesting part.
+
+    v2 only *widens* ``sla_deadline`` from required to nullable, so every v1
+    payload is already a valid v2 payload — the upcaster copies. It exists
+    because the registry requires one for every version above 1, which is the
+    right rule even when a particular step is an identity: an upcaster that may
+    be omitted "when it is obvious" is an upcaster somebody omits when it is
+    not.
+    """
+    return dict(payload)
+
+
+@register_event(
+    "work_order_assigned",
+    version=2,
+    entity_type=EntityType.WORK_ORDER,
+    upcaster_from_previous=_assignment_v1_to_v2,
+)
+class WorkOrderAssignedV2(EventPayload):
+    """§15.3, with a deadline that is allowed not to exist.
+
+    **Why this needed a version bump rather than a one-character edit.** v1
+    declared ``sla_deadline`` required, which was written in Phase 12 before
+    anything had ever assigned a work order. Phase 14 met the case the
+    requirement forbids: a tenant whose SLA matrix was archived, or an incident
+    the scorer never reached, has a work order with a null deadline — and the
+    only ways to satisfy a required field there are to refuse the assignment
+    (dispatch blocked by a missing policy document) or to write a sentinel (a
+    deadline in the log that nobody set). Both are worse than admitting the
+    field is optional.
+
+    The shape change is handled the way ``schema_lock.json`` exists to force:
+    a new version with an upcaster, not an edit to a released model. That no v1
+    event has ever been written in production is not a reason to skip the
+    mechanism — it is the cheapest possible occasion to prove it works.
+    """
+
+    assignee_type: str = Field(description="'staff' | 'contractor'")
+    assignee_id: uuid.UUID
+    #: ``None`` when the incident has no deadline. See the class docstring.
+    sla_deadline: str | None = None
+    sla_policy_version: str | None = None
+    selection_rank: int | None = Field(default=None, ge=1)
+
+
+@register_event("work_order_transitioned", version=1, entity_type=EntityType.WORK_ORDER)
+class WorkOrderTransitionedV1(EventPayload):
+    """Phase 14. One move through the §9.2 work-order state machine.
+
+    **One event type for every transition, with the action as data.** The
+    alternative — ``work_order_started``, ``work_order_returned``,
+    ``work_order_closed_by_officer`` — would be seven registered schemas, seven
+    projectors and seven §E27 rows carrying the same three fields.
+    ``workflow.transitions`` holds the full argument.
+
+    **The triple is validated against the state machine itself**, not merely
+    against the status vocabulary. An event claiming ``in_progress → closed``
+    under the ``close`` action would be a legal-looking payload describing a
+    move no code path can make, and the log is the one place such a thing must
+    not be storable: a projector would apply it and the row would then disagree
+    with every rule the product enforces.
+    """
+
+    from_status: str
+    to_status: str
+    action: str
+    #: Required for the transitions ``workflow.transitions.ACTIONS_REQUIRING_REASON``
+    #: names, and optional here. The *document* cannot know which action it is
+    #: carrying until it is validated, and duplicating that table into this
+    #: schema would be two places to change — so the service enforces the
+    #: requirement and this enforces the shape.
+    reason: str | None = None
+    actor_id: uuid.UUID | None = None
+    #: Who acted, as text, for the case the actor id cannot cover: the
+    #: deprecated control-plane token (ADR-0066) is "somebody with the
+    #: deployment secret", and ``Authorized.actor_label`` says so rather than
+    #: inventing a user.
+    actor_label: str = Field(min_length=1, max_length=256)
+
+    @model_validator(mode="after")
+    def _is_a_legal_transition(self) -> WorkOrderTransitionedV1:
+        from nemesis.domain.lifecycle import WORK_ORDER_TRANSITIONS, WorkOrderAction
+
+        try:
+            action = WorkOrderAction(self.action)
+        except ValueError:
+            raise ValueError(
+                f"action {self.action!r} is not a work order action. The vocabulary is "
+                f"{', '.join(sorted(member.value for member in WorkOrderAction))}"
+            ) from None
+        legal_from, produces = WORK_ORDER_TRANSITIONS[action]
+        if self.from_status not in legal_from:
+            raise ValueError(
+                f"{self.action!r} cannot be taken from {self.from_status!r}; it is legal "
+                f"from {', '.join(sorted(legal_from))}"
+            )
+        if self.to_status != produces:
+            raise ValueError(
+                f"{self.action!r} produces {produces!r}, not {self.to_status!r}. A payload "
+                f"that named a different outcome would be applied by the projector, and "
+                f"the row would then disagree with the state machine"
+            )
+        return self
+
+
+@register_event("budget_allocated", version=1, entity_type=EntityType.WORK_ORDER)
+class BudgetAllocatedV1(EventPayload):
+    """Phase 14, §15.4. What the job was costed at, against which rate card.
+
+    **Money is carried as decimal strings**, like ``SlaAssignedV1.adjustments``
+    and for the same reason: the columns are ``NUMERIC``, §17.2's deviation
+    detector compares a line against a card, and a float round trip would
+    manufacture sub-rupee discrepancies that get raised against a contractor who
+    did nothing wrong.
+
+    ``rate_card_version`` is the stamp of the document that priced it. A budget
+    is only auditable against the prices that were live when it was entered, and
+    a card is effective-dated — so the stamp is not metadata, it is half the
+    record.
+    """
+
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    rate_card_version: str
+    lines: list[BudgetLine] = Field(min_length=1, max_length=200)
+    total: MoneyString
+    funding_source: str | None = None
+    fiscal_year: str | None = None
+    actor_id: uuid.UUID | None = None
+    actor_label: str = Field(min_length=1, max_length=256)
+
+    @model_validator(mode="after")
+    def _total_is_the_sum_of_the_lines(self) -> BudgetAllocatedV1:
+        """The total must reproduce from the lines, exactly.
+
+        §6.1's *prove, don't log* applied to arithmetic: a total that does not
+        equal its own lines is a number somebody can neither check nor defend,
+        and the event is the permanent record. Computed in ``Decimal`` so the
+        check is exact — doing it in ``float`` would reject correct totals.
+        """
+        summed = sum((Decimal(line.amount) for line in self.lines), Decimal(0))
+        if summed != Decimal(self.total):
+            raise ValueError(
+                f"total {self.total} is not the sum of the lines ({summed}). An allocation "
+                f"whose total does not reproduce from its own lines cannot be audited "
+                f"against an invoice"
+            )
+        return self
+
+
+@register_event("budget_spent", version=1, entity_type=EntityType.WORK_ORDER)
+class BudgetSpentV1(EventPayload):
+    """Phase 14, §17.2. What was actually spent, and how far from the budget.
+
+    ``within_tolerance`` is recorded rather than recomputed on read, because the
+    tolerance is a property of the *rate card revision that applied* and a later
+    card can legitimately loosen it. A dashboard that recomputed the flag from
+    today's card would silently re-litigate last year's variances.
+
+    No finding is made here. Phase 17 owns ``anomaly_flagged`` and, with it, the
+    appeal path §6.5 requires to ship alongside any accusation.
+    """
+
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    rate_card_version: str
+    lines: list[BudgetLine] = Field(min_length=1, max_length=200)
+    total: MoneyString
+    #: ``None`` when nothing was budgeted — a different statement from "deviated
+    #: by zero", and one a reader must not be able to confuse with it.
+    budgeted_total: MoneyString | None = None
+    deviation_fraction: float | None = None
+    within_tolerance: bool
+    invoice_ref: str | None = Field(default=None, max_length=128)
+    actor_id: uuid.UUID | None = None
+    actor_label: str = Field(min_length=1, max_length=256)
+
+
+@register_event("milestone_evidence_uploaded", version=1, entity_type=EntityType.WORK_ORDER)
+class MilestoneEvidenceUploadedV1(EventPayload):
+    """Phase 14, §15.5. Evidence attached to a milestone stage.
+
+    ``media_sha256`` is the **redacted** artefact's content address, never the
+    quarantine one: the quarantine address is a working handle to an unblurred
+    image, and §22.1's fail-closed rule means it must not travel through an API,
+    let alone into a record that lives forever.
+    """
+
+    stage: str
+    #: SHA-256 of the redacted artefact, lowercase hex. ``None`` when the
+    #: evidence is a note — a supervisor recording that the site was
+    #: inaccessible has evidence worth keeping and no photograph.
+    media_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    note: str | None = None
+    actor_id: uuid.UUID | None = None
+    actor_label: str = Field(min_length=1, max_length=256)
+
+    @field_validator("stage")
+    @classmethod
+    def _stage_is_known(cls, value: str) -> str:
+        from nemesis.domain.lifecycle import MilestoneStage
+
+        known = {member.value for member in MilestoneStage}
+        if value not in known:
+            raise ValueError(
+                f"milestone stage {value!r} is not one of {', '.join(sorted(known))}. The "
+                f"stage set should be tenant workflow data and is not yet (see "
+                f"workflow.milestones); accepting an arbitrary string would make it look "
+                f"as though it already were"
+            )
+        return value
+
+
+@register_event("fund_release_simulated", version=1, entity_type=EntityType.WORK_ORDER)
+class FundReleaseSimulatedV1(EventPayload):
+    """Phase 14, §15.5 / §44. A release decision that **moves no money**.
+
+    **The honesty label is the event type's name.** There is no
+    ``funds_released`` in this registry and there is no code path that could
+    write one. A boolean ``simulated: true`` on an event called
+    ``funds_released`` would be one careless projector — or one careless
+    dashboard query — away from a log that appears to say a city paid somebody.
+    §44 requires the distinction to survive into the data model, the API and the
+    UI, and the vocabulary is the one place it cannot be dropped.
+    """
+
+    #: What would have been released, from the actual cost if one is recorded
+    #: and the budget otherwise. ``None`` when the job was never costed.
+    amount: MoneyString | None = None
+    justification: str = Field(min_length=1, max_length=2000)
+    actor_id: uuid.UUID | None = None
+    actor_label: str = Field(min_length=1, max_length=256)
 
 
 @register_event("ssim_verification_completed", version=1, entity_type=EntityType.WORK_ORDER)
@@ -1077,9 +1628,6 @@ DEFERRED_EVENT_TYPES: Final[dict[str, str]] = {
     "investigation_agent_invoked": "Phase 16 — payload is the agent's state machine entry",
     "investigation_agent_evidence_gathered": "Phase 16 — shape follows the tool registry",
     "investigation_agent_concluded": "Phase 16 — §12.4 fixes the conclusion shape",
-    "budget_allocated": "Phase 14 — depends on the Phase 6 rate card structure",
-    "budget_spent": "Phase 14 — as above",
-    "milestone_evidence_uploaded": "Phase 14 — milestone set is tenant workflow data",
     "anomaly_flagged": "Phase 17 — detector outputs define the evidence payload",
     "dispute_raised": "Phase 17 — contractor appeal workflow",
     "dispute_resolved": "Phase 17 — as above",

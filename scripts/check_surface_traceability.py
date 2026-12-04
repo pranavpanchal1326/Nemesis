@@ -56,6 +56,8 @@ import re
 import sys
 from pathlib import Path
 
+from _interpreter import require
+
 ROOT = Path(__file__).resolve().parent.parent
 BLUEPRINT = ROOT / "NEMESIS-Frontend-Blueprint.md"
 CATALOG = ROOT / "backend" / "nemesis" / "events" / "catalog.py"
@@ -140,6 +142,30 @@ UNSURFACED: dict[str, str] = {
     # log, and an officer whose session is being driven by support is not told
     # so by the product they are looking at. `docs/PHASES.md` carries this as
     # Phase 13's one open clause.
+    # Phase 12, and the same kind of honest gap. Both events are on the work
+    # order's own chain and readable through the event endpoints, and the SLA
+    # deadline is already a column the Phase 14 triage queue will sort on. What
+    # does not exist is a *screen*: nothing renders a department's SLA board and
+    # nothing shows a citizen "due by". §E27 is Track E's audit table and the
+    # surfaces that would occupy these rows are Track E's to build, so a backend
+    # phase adding rows for them would be describing screens nobody has
+    # committed to.
+    #
+    # The consequence, stated: until those screens land, §27.2 escalation reaches
+    # a human through the alert on `nemesis_sla_escalations_total` and the
+    # structured log, not through the product. That is enough for an on-call and
+    # it is not enough for a department lead, which is why Phase 14 owns the
+    # queue that reads these.
+    "sla_assigned": (
+        "on the work order's chain and in work_orders.sla_deadline; no screen "
+        "renders a deadline yet — Phase 14's triage queue is the surface, and "
+        "Track E owns the rendering"
+    ),
+    "sla_escalated": (
+        "as sla_assigned: the event and the alert exist, the SLA board does not. "
+        "Escalation reaches an on-call through NemesisSlaBreachRate and the "
+        "worker-io log, which runbooks/sla-escalation.md documents"
+    ),
     "impersonation_started": (
         "visible through GET /access/impersonation and in the tenant's own event "
         "chain; no console screen or banner renders it yet — Track E owns the "
@@ -147,6 +173,47 @@ UNSURFACED: dict[str, str] = {
     ),
     "impersonation_ended": (
         "as impersonation_started: the read exists, the screen does not"
+    ),
+    # Phase 14, and these five are the same kind of honest gap the Phase 12 and
+    # Phase 13 rows above describe — with one difference worth being precise
+    # about, because it is the direction this table exists to catch.
+    #
+    # The console *does* have a work-order screen: §E28 records the kanban, the
+    # contractor picker, the budget entry and the milestone gate strip as
+    # frontend-REAL at M7, drawn from fixtures behind an honesty chip. What it
+    # does not have is a binding to any of these event types — it renders the
+    # work order from an API read and from fixture values, not from the stream.
+    # So a §E27 row claiming `stream` would fail finding 3, and a row claiming
+    # `read` would be describing a screen that reads the *card*, which is
+    # already the `work_order_created` / `work_order_assigned` row above.
+    #
+    # The consequence, stated: the facts these events carry — who was costed
+    # what against which rate card, which milestone has evidence, that a
+    # release was recorded — reach a human through the work-order detail route
+    # and the evidence trail it returns, and not yet through a screen that
+    # updates as they happen. Track E owns that rendering; `docs/PHASES.md`
+    # carries it as Phase 14's second open clause.
+    "work_order_transitioned": (
+        "on the work order's chain and in work_orders.status; the board moves on an "
+        "API read rather than on the envelope, and the §E27 row for "
+        "work_order_created already covers the card itself"
+    ),
+    "budget_allocated": (
+        "returned by GET /api/v1/work-orders/{id} and rendered by the budget entry "
+        "surface from fixtures (§E28, M7); no screen binds the event, so a `stream` "
+        "row would be the drift that flatters"
+    ),
+    "budget_spent": (
+        "as budget_allocated. The §17.2 variance it carries is read from the detail "
+        "route; the money view that would render it is Phase 23's"
+    ),
+    "milestone_evidence_uploaded": (
+        "as budget_allocated. The milestone gate strip exists as a frontend surface "
+        "drawn from fixtures; nothing binds this type"
+    ),
+    "fund_release_simulated": (
+        "as budget_allocated, and SIMULATED (§44) wherever it does surface — the "
+        "event type's own name carries the label"
     ),
 }
 
@@ -376,6 +443,7 @@ def check_driving(rows: list[Row], bound: dict[str, set[str]]) -> int:
 
 
 def main() -> int:
+    require("surface traceability")
     registered, deferred = catalog_contents()
     rows = e27_rows()
     bound = bindings()

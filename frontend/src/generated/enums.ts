@@ -80,6 +80,7 @@ export const POLICY_KINDS = [
   "rate_card",
   "trust_thresholds",
   "perception_calibration",
+  "assignment_policy",
 ] as const satisfies readonly components["schemas"]["PolicyKind"][];
 export type PolicyKind = components["schemas"]["PolicyKind"];
 
@@ -150,6 +151,32 @@ export const REVIEW_REASONS = [
   "low_trust",
 ] as const satisfies readonly components["schemas"]["ReviewReason"][];
 export type ReviewReason = components["schemas"]["ReviewReason"];
+
+/** What a human (or Phase 15's closure loop) can *do* to a work order.
+
+**The action vocabulary is separate from the status vocabulary, and that
+separation is the point.** A status answers "where is this job"; an action
+answers "what was decided". Two different actions can land on the same
+status — ``return_for_rework`` and ``reopen`` both produce ``in_progress``
+— and collapsing them would make the log unable to distinguish a supervisor
+rejecting the evidence from a citizen's dispute being upheld. Those are the
+same column and very different facts about a department.
+
+Here rather than in ``nemesis.workflow`` for the reason
+``WORK_ORDER_TERMINAL_STATUSES`` gives: ``events.catalog`` validates a
+transition payload against this vocabulary and must not import an
+application package, and ``projections.handlers`` applies the resulting
+status. Both sit *below* workflow in the dependency order. */
+export const WORK_ORDER_ACTIONS = [
+  "assign",
+  "start",
+  "submit_for_verification",
+  "return_for_rework",
+  "close",
+  "dispute",
+  "reopen",
+] as const satisfies readonly components["schemas"]["WorkOrderAction"][];
+export type WorkOrderAction = components["schemas"]["WorkOrderAction"];
 
 /** §9.2's work-order lifecycle, complete. `created` is the unassigned backlog and `disputed` is a citizen rejecting a closure. A board that cannot display its own failures is a board that launders them. */
 export const WORK_ORDER_STATUSES = [

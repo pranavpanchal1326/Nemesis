@@ -72,6 +72,15 @@ class PolicyKind(StrEnum):
     #: accumulates (§13.3), so they are exactly the kind of value that must be
     #: approvable, effective-dated, and backtestable rather than deployed.
     PERCEPTION_CALIBRATION = "perception_calibration"
+    #: Phase 14. How §15.3 ranks contractors for assignment, and the
+    #: concentration threshold §17's favouritism surface warns at. Governed
+    #: rather than constant because the two cases are genuinely different
+    #: markets: a city with ninety registered firms and ratings accumulated over
+    #: years wants rating to dominate, and a campus with four maintenance
+    #: contractors and no rating history has nothing for that weight to read.
+    #: A formula compiled into ``workflow.assignment`` would make "rank by
+    #: availability until we have ratings" a release.
+    ASSIGNMENT_POLICY = "assignment_policy"
 
 
 class PolicyStatus(StrEnum):
@@ -172,6 +181,44 @@ class NodeSeverityOverride(PolicyBody):
     bypasses_scoring: bool = False
 
 
+class ClusterDensityRule(PolicyBody):
+    """§12.5's re-score trigger. **A rule, and it must be called one.**
+
+    §12.5 offers two ways to build this step: a genuine LLM synthesis over
+    aggregated evidence with a logged justification, which would be fair to call
+    a second agentic behaviour, or *"a hardcoded ``if count > 5`` rule"*. It then
+    says, in as many words, that if you build the second you must describe it as
+    exactly that and not blur it into the Investigation Agent claim.
+
+    This is the second. It is arithmetic over a report count and a time window,
+    there is no synthesis and no justification string, and the event it produces
+    carries ``reason="cluster_density"`` so the distinction survives in the log
+    rather than living only in a slide. Phase 16 owns the Investigation Agent;
+    when it exists, it will be a different code path emitting different evidence,
+    and the two claims will still be separable.
+
+    **Why it is a policy document and not a constant.** The threshold is the kind
+    of number an operations lead argues about after a monsoon — five reports in
+    six hours is busy for a residential lane and a quiet morning on an arterial.
+    Phase 6's whole point is that such a number is revisable without a deploy and
+    that every score records which revision produced it.
+    """
+
+    #: Independent reports in the window that trigger a re-score. §12.5's
+    #: example is five.
+    report_count_threshold: Annotated[int, Field(gt=1, le=1000)] = 5
+    #: The window those reports must fall inside. §12.5's example is six hours.
+    window_hours: Annotated[int, Field(gt=0, le=8760)] = 6
+    #: What the score is multiplied by once the threshold is crossed. At or
+    #: above 1.0 by construction: this rule exists to escalate a defect many
+    #: people are reporting, and a value below one would quietly *demote* the
+    #: busiest complaints in the queue while reading like an escalation.
+    multiplier: Annotated[float, Field(ge=1.0, le=5.0)] = 1.25
+    #: Off by default. The rule changes scores that have already been published
+    #: to citizens, so a tenant opts into it rather than discovering it.
+    enabled: bool = False
+
+
 class SeverityRubric(PolicyBody):
     """§13.5's rubric, as an approved document rather than six env vars.
 
@@ -189,6 +236,11 @@ class SeverityRubric(PolicyBody):
     #: defaulting to zero silently biases every degraded complaint downward,
     #: which §24.2 would then show as a quiet severity drift during an outage.
     missing_component_score: Score = 5.0
+    #: §12.5's cluster-density re-score. Lives on the rubric rather than beside
+    #: it because it multiplies this rubric's output, and a tenant reading "why
+    #: did my score change" needs both halves in one approved document with one
+    #: revision id.
+    cluster_density: ClusterDensityRule = Field(default_factory=ClusterDensityRule)
 
     @model_validator(mode="after")
     def _weights_sum_to_one(self) -> SeverityRubric:
@@ -716,6 +768,67 @@ class RateCard(PolicyBody):
 
 
 # ---------------------------------------------------------------------------
+# Assignment policy (§15.3, §17) — Phase 14
+# ---------------------------------------------------------------------------
+
+
+class AssignmentPolicy(PolicyBody):
+    """How contractors are ranked for assignment, and when concentration warns.
+
+    **The weights must sum to one**, like a severity rubric's, and for the same
+    reason: a score whose components sum to 1.3 is still an order, but it is no
+    longer a number anybody can reason about against a threshold, and the next
+    person to add a component will not notice they have rescaled every historic
+    score.
+
+    **``max_open_work_orders`` is a normaliser, not a hard cap.** A contractor
+    at or above it scores zero on the workload half and still appears in the
+    ranking, flagged. Refusing to rank them would mean a department with one
+    certified firm and a busy week could not dispatch at all — the system would
+    stop the work rather than show an officer a trade-off they are employed to
+    make.
+
+    **``require_valid_certification`` defaults to true, and switching it off is
+    a real decision a tenant may need.** A campus whose contractors are
+    certified by a process outside this system has no certification rows to
+    match, and a product that refused to assign would be unusable there. When
+    it is false, the ranking still reports ``certified: false`` per candidate,
+    so the absence is visible rather than assumed away.
+    """
+
+    #: Weight on available capacity — how little the firm is already holding.
+    workload_weight: Weight = 0.4
+    #: Weight on the Phase 17 computed rating. A candidate with no rating is
+    #: ranked on capacity alone and says so; see ``workflow.assignment``.
+    rating_weight: Weight = 0.6
+    #: Live work orders at which a contractor is treated as full.
+    max_open_work_orders: Annotated[int, Field(ge=1, le=10000)] = 10
+    require_valid_certification: bool = True
+
+    #: Herfindahl-Hirschman index at or above which the distribution report
+    #: raises a concentration warning. 0.25 is the competition-regulator
+    #: convention for a highly concentrated market (equivalent to an HHI of
+    #: 2500 on the 0 to 10000 scale), chosen so the number can be argued about in
+    #: language that exists outside this product.
+    concentration_warning_index: Probability = 0.25
+    #: The window the report measures over. Ninety days rather than a year: a
+    #: pattern that started last quarter is the one worth catching, and a
+    #: twelve-month window dilutes it to invisibility.
+    concentration_window_days: Annotated[int, Field(ge=7, le=1095)] = 90
+
+    @model_validator(mode="after")
+    def _weights_sum_to_one(self) -> AssignmentPolicy:
+        total = self.workload_weight + self.rating_weight
+        if abs(total - 1.0) > _WEIGHT_SUM_TOLERANCE:
+            raise ValueError(
+                f"workload_weight + rating_weight must sum to 1.0, not {total:.6f}. A "
+                f"ranking whose components do not sum to one is still an order and is no "
+                f"longer a score anybody can compare against a threshold."
+            )
+        return self
+
+
+# ---------------------------------------------------------------------------
 # Trust thresholds (§11.1, §11.3, §22.4) — Phase 8
 # ---------------------------------------------------------------------------
 
@@ -1043,6 +1156,7 @@ BODY_MODELS: Final[dict[PolicyKind, type[PolicyBody]]] = {
     PolicyKind.RATE_CARD: RateCard,
     PolicyKind.TRUST_THRESHOLDS: TrustThresholds,
     PolicyKind.PERCEPTION_CALIBRATION: PerceptionCalibration,
+    PolicyKind.ASSIGNMENT_POLICY: AssignmentPolicy,
 }
 
 
@@ -1080,7 +1194,9 @@ def validate_body(kind: PolicyKind, body: Any) -> PolicyBody:
 __all__ = [
     "BODY_MODELS",
     "DECIDING_STATUSES",
+    "AssignmentPolicy",
     "CategoryCalibration",
+    "ClusterDensityRule",
     "DedupBand",
     "DedupThresholds",
     "ExifPolicy",

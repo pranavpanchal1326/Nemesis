@@ -52,6 +52,7 @@ from nemesis.db.models.taxonomy import TaxonomyNode
 from nemesis.observability.logging import get_logger
 from nemesis.policy import baselines, service
 from nemesis.policy.documents import (
+    AssignmentPolicy,
     DedupBand,
     DedupThresholds,
     PerceptionCalibration,
@@ -283,6 +284,19 @@ class PolicyResolver:
         """
         return await self.require_document(
             session, tenant_id=tenant_id, kind=PolicyKind.TRUST_THRESHOLDS
+        )
+
+    async def assignment_policy(
+        self, session: AsyncSession, *, tenant_id: uuid.UUID
+    ) -> Resolved[AssignmentPolicy]:
+        """Phase 14's §15.3 ranking weights. Baselined, so never ``None``.
+
+        Baselined rather than optional for the reason ``baselines._assignment_policy``
+        gives: the alternative is a tenant that cannot dispatch to a contractor
+        until somebody authors a formula.
+        """
+        return await self.require_document(
+            session, tenant_id=tenant_id, kind=PolicyKind.ASSIGNMENT_POLICY
         )
 
     async def perception_calibration(

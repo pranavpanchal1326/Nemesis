@@ -24,6 +24,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from _interpreter import require
+
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
 
@@ -71,6 +73,29 @@ DOMAIN_PACKAGES = (
     # decision is made, so a package this check reported "clean" for without
     # reading would be the worst possible omission in the repository.
     "nemesis/identity",
+    # Phase 12. Listed from its first commit, and this check is the one it most
+    # needs: `severity/measure.py` reads `complaint_clusters` to count a
+    # cluster's reports, so an unscoped predicate there would score one tenant's
+    # complaint from another tenant's crowd — a wrong severity with no visible
+    # symptom, on a number that decides queue order.
+    "nemesis/severity",
+    # Phase 12, routing half. Listed from its first commit. This is the
+    # package that decides which department owns an incident, so a
+    # department code or a ward name compiled in here would be §15.2's
+    # governed ruleset bypassed in the one place nobody would look for it.
+    "nemesis/routing",
+    # Phase 12, SLA half. Listed from its first commit. The sweep scans
+    # work orders across every tenant and writes inside each row's own
+    # scope, which is exactly the shape that needs checking rather than
+    # assuming.
+    "nemesis/sla",
+    # Phase 12, B-12.4. Listed from its first commit. Its three tables carry no
+    # `tenant_id` at all — the OSM cache is public geography, argued in
+    # `db/models/osm.py` — so this package is in the tuple precisely so that
+    # claim is *checked*: if any model it reads ever gains a tenant column, the
+    # unscoped reads in `enrichment/cache.py` start failing this check instead
+    # of silently becoming a cross-tenant leak.
+    "nemesis/enrichment",
 )
 
 MODELS_PACKAGE = BACKEND / "nemesis" / "db" / "models"
@@ -306,6 +331,7 @@ def scan_file(path: Path) -> list[Finding]:
 
 
 def main() -> int:
+    require("tenant scoping")
     if not TENANT_SCOPED_TABLES:
         print(
             f"[FAIL] tenant scoping: discovered zero {SCOPED_MIXIN} models under "

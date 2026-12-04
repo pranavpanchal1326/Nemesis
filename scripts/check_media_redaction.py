@@ -55,6 +55,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from _interpreter import require
 from _console import init, safe
 
 OK, FAIL = init()
@@ -296,6 +297,7 @@ def _self_test() -> list[str]:
 
 
 def main() -> int:
+    require("media redaction")
     self_test_problems = _self_test()
     if self_test_problems:
         print(f"[{FAIL}] media redaction: the check itself is broken")

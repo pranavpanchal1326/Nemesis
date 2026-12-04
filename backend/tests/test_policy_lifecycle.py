@@ -21,13 +21,14 @@ none of it is meaningfully testable against a mock.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -37,7 +38,13 @@ from nemesis.db.models.policy import PolicyVersion
 from nemesis.db.models.taxonomy import TaxonomyNode
 from nemesis.policy import service
 from nemesis.policy.baselines import SEEDED_KINDS
-from nemesis.policy.documents import PolicyKind, PolicyStatus, SeverityRubric
+from nemesis.policy.documents import (
+    DedupBand,
+    DedupThresholds,
+    PolicyKind,
+    PolicyStatus,
+    SeverityRubric,
+)
 from nemesis.policy.errors import (
     PolicyConflictError,
     PolicyNotFoundError,
@@ -786,6 +793,55 @@ async def test_seeding_gives_a_tenant_every_baselined_kind_live(
             assert live.approved_at is not None
 
 
+async def test_a_template_document_is_seeded_instead_of_the_baseline(
+    migrated_engine: AsyncEngine, tenant_id: uuid.UUID
+) -> None:
+    """``overrides`` is how a template supplies its own document (ADR-0069).
+
+    The override has to travel the whole lifecycle and come out *live and
+    approved*, exactly like a baseline — the point of that lifecycle is that
+    there is one way a document becomes live, and a template document that
+    arrived by some other route would be the second way an auditor goes looking
+    for.
+    """
+    override = DedupThresholds(
+        bands=(
+            DedupBand(category=None, geo_radius_meters=50.0),
+            DedupBand(category="pothole", geo_radius_meters=20.0),
+        )
+    )
+    async with scoped(migrated_engine, tenant_id) as session:
+        session.add(
+            TaxonomyNode(
+                tenant_id=tenant_id,
+                key="pothole",
+                path="pothole",
+                depth=0,
+                display_name="Pothole",
+            )
+        )
+        await session.flush()
+
+        seeded = await service.seed_baselines(
+            session,
+            tenant_id=tenant_id,
+            overrides={PolicyKind.DEDUP_THRESHOLDS: override},
+            override_reasons={PolicyKind.DEDUP_THRESHOLDS: "fitted on the calibration half"},
+        )
+
+        live = await service.active_version(
+            session, tenant_id=tenant_id, kind=PolicyKind.DEDUP_THRESHOLDS
+        )
+        assert live is not None and live.approved_at is not None
+        assert live.body == override.model_dump(mode="json")
+        # The tenant's history must say where a non-default document came from
+        # rather than claiming nobody chose it.
+        assert "calibration half" in live.change_reason
+        # Every other kind still comes from the platform baseline.
+        others = {PolicyKind(v.kind) for v in seeded} - {PolicyKind.DEDUP_THRESHOLDS}
+        assert others == set(SEEDED_KINDS) - {PolicyKind.DEDUP_THRESHOLDS}
+
+
 async def test_seeding_is_idempotent_and_does_not_clobber_tuning(
     migrated_engine: AsyncEngine, tenant_id: uuid.UUID
 ) -> None:
@@ -995,3 +1051,59 @@ async def test_the_stamp_is_what_a_decision_records(
     async with scoped(migrated_engine, tenant_id) as session:
         version = await make_live(session, tenant_id, rubric())
         assert version.stamp == f"{KIND.value}@{version.revision}"
+
+
+async def test_the_migrated_check_constraints_admit_every_governed_kind(
+    migrated_engine: AsyncEngine,
+) -> None:
+    """The constraint in the *database* matches ``PolicyKind``, not just the model.
+
+    ``test_policy_documents`` already proves ``POLICY_KINDS`` restates the enum.
+    That is one of the three places a kind has to be added, and the other two are
+    the one that bites: five ``kind IN (...)`` CHECK constraints are written into
+    Postgres by migrations, and a phase that adds a governed kind to the enum and
+    the model without the migration that widens them produces a schema in which
+    ``seed_baselines`` raises — which means **no tenant can be provisioned at
+    all**. That is how Phase 14 found it: not here, but in the gate script, after
+    a ``POST /control-plane/tenants`` returned 500.
+
+    Read from ``pg_constraint`` rather than asserted against a hand-written
+    list, because the point is what the migrations actually produced.
+    """
+    #: The tables whose ``kind`` is a ``PolicyKind``. Named, because
+    #: ``kind_is_known`` is also the name of ``submission_media``'s constraint
+    #: over ``image``/``audio`` — a different vocabulary on a column that
+    #: happens to share a word — and a test that swept up every constraint
+    #: matching the pattern would be asserting that a photo is a policy.
+    governed = {
+        "policy_versions",
+        "simulation_runs",
+        "evaluation_sets",
+        "policy_certificates",
+        "shadow_observations",
+    }
+    expected = {kind.value for kind in PolicyKind}
+    async with migrated_engine.connect() as connection:
+        rows = [
+            (table, definition)
+            for table, definition in (
+                await connection.execute(
+                    text(
+                        "SELECT conrelid::regclass::text, pg_get_constraintdef(oid) "
+                        "FROM pg_constraint WHERE conname LIKE 'ck_%_kind_is_known'"
+                    )
+                )
+            ).all()
+            if table in governed
+        ]
+
+    assert {table for table, _ in rows} == governed, (
+        "a table that keys on a PolicyKind has no kind CHECK constraint in the "
+        "migrated schema, or has been renamed"
+    )
+    for table, definition in rows:
+        admitted = set(re.findall(r"'([a-z_]+)'::character varying", definition))
+        assert admitted == expected, (
+            f"{table}'s kind constraint admits {sorted(admitted)}, while PolicyKind "
+            f"declares {sorted(expected)}; a migration is missing"
+        )

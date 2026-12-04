@@ -368,7 +368,7 @@ flowchart TB
 
 <tr><td><b>Observability</b></td>
 <td>OpenTelemetry · Prometheus · Tempo · Grafana · Alertmanager</td>
-<td>Opt-in compose profile. 28 runbooks — one per failure scenario, not one per service.</td></tr>
+<td>Opt-in compose profile. 32 runbooks — one per failure scenario, not one per service.</td></tr>
 
 <tr><td><b>Gates</b></td>
 <td>pytest · Vitest · Playwright · axe-core · Lighthouse CI · ruff · mypy --strict</td>
@@ -489,8 +489,8 @@ nem seed-demo --reports 140
 │       └── portal/         the two front doors
 │
 ├── docs/
-│   ├── adr/            61 architecture decision records
-│   ├── runbooks/       28 — one per failure scenario
+│   ├── adr/            75 architecture decision records
+│   ├── runbooks/       32 — one per failure scenario
 │   └── reports/        measured results, including the ones that failed
 │
 ├── infra/              compose profiles, Grafana dashboards, alert rules
@@ -530,7 +530,7 @@ Thirty phases across nine tracks. Just over half are built; twelve are gated out
 | **A · Platform** | 2, 3, 4 | ✅ event store, ingestion, public API |
 | **B · Control plane** | 5, 6, 7 | ✅ tenants, policy engine, backtesting |
 | **C · Intelligence** | 8, 9, 10 | ✅ safety, perception, dedup · 11–12 not started |
-| **D · Accountability** | 13–17 | ✅ identity, authorization and audited support access · ❌ 14–17 work orders, closure, agent, contractor transparency |
+| **D · Accountability** | 13–17 | ✅ identity, authorization and audited support access · ✅ department workflow and work orders · ❌ 15–17 closure, agent, contractor transparency |
 | **E · Experience** | 18–22 | 🟡 design system, 3D engine, film, console and doors built ahead of schedule |
 | **F–I · Data, trust, commercial, release** | 23–29 | ❌ not started |
 
@@ -546,7 +546,7 @@ Thirty phases across nine tracks. Just over half are built; twelve are gated out
 | [**CONNECTING-A-BACKEND.md**](docs/CONNECTING-A-BACKEND.md) | The four env variables, the one network seam, and the open blocker above. |
 | [**PHASES.md**](docs/PHASES.md) | All thirty phases, their tracks, owners and dependencies. |
 | [**BACKLOG.md**](docs/BACKLOG.md) | What remains, broken into startable items. |
-| [**adr/**](docs/adr/) | 61 decision records. Read `0061` for how a run gets its exposure. |
+| [**adr/**](docs/adr/) | 75 decision records. Read `0061` for how a run gets its exposure. |
 | [**runbooks/**](docs/runbooks/) | 28 failure scenarios, each with a diagnosis path. |
 | [**NEMESIS-Blueprint-v2.md**](NEMESIS-Blueprint-v2.md) | The product specification the phases implement. |
 | [**NEMESIS-Frontend-Blueprint.md**](NEMESIS-Frontend-Blueprint.md) | §E — the design direction, materials and press. |

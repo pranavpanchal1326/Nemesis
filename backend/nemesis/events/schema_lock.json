@@ -12,6 +12,18 @@
       "has_upcaster": false,
       "model": "AdminActionV1"
     },
+    "budget_allocated@1": {
+      "entity_type": "work_order",
+      "fingerprint": "24937cb247cb7dadb5c26feb7290f4f0902cb28ea54e4bc55cffe04b44ae83e3",
+      "has_upcaster": false,
+      "model": "BudgetAllocatedV1"
+    },
+    "budget_spent@1": {
+      "entity_type": "work_order",
+      "fingerprint": "01356c268721c8f45cc1b41dfb7f9441ab90163b542a8472bc447d3bf1f2e536",
+      "has_upcaster": false,
+      "model": "BudgetSpentV1"
+    },
     "citizen_confirmation_requested@1": {
       "entity_type": "work_order",
       "fingerprint": "bb2602cd91c2a0919bde5110e2e304d9dcc9e62d1e8f9bcbf92227a0a8d52107",
@@ -90,6 +102,12 @@
       "has_upcaster": false,
       "model": "ExifCheckCompletedV1"
     },
+    "fund_release_simulated@1": {
+      "entity_type": "work_order",
+      "fingerprint": "deb0956d73b97c34925929ba1337b8cb2db41aef3d2531b578833df197ac8742",
+      "has_upcaster": false,
+      "model": "FundReleaseSimulatedV1"
+    },
     "impersonation_ended@1": {
       "entity_type": "tenant",
       "fingerprint": "bba8fde48fd4d81f3cabed5961b0555c8e10e711b9ffb1bffd366bda9a799661",
@@ -113,6 +131,12 @@
       "fingerprint": "6e35442e7199f6581b9e26a2aba1510786b6c3e69abe179f39ae8235af0e18a5",
       "has_upcaster": false,
       "model": "MediaTranscribedV1"
+    },
+    "milestone_evidence_uploaded@1": {
+      "entity_type": "work_order",
+      "fingerprint": "7085d4566060c97227717d50ba739a65276e26ab454e4dcf5a6b3578b9682a60",
+      "has_upcaster": false,
+      "model": "MilestoneEvidenceUploadedV1"
     },
     "organisation_changed@1": {
       "entity_type": "tenant",
@@ -180,6 +204,24 @@
       "has_upcaster": false,
       "model": "SeverityScoredV1"
     },
+    "severity_scored@2": {
+      "entity_type": "complaint",
+      "fingerprint": "ea2a8863692e4e348f85c87f7f505d92eb55373bc68b57c48e58461b6d49c7ab",
+      "has_upcaster": true,
+      "model": "SeverityScoredV2"
+    },
+    "sla_assigned@1": {
+      "entity_type": "work_order",
+      "fingerprint": "0694de800e0e6425c6b69c722a78bc256d961017a610930f43c683e17c7c3fbe",
+      "has_upcaster": false,
+      "model": "SlaAssignedV1"
+    },
+    "sla_escalated@1": {
+      "entity_type": "work_order",
+      "fingerprint": "8bd70f80414bf33345f95a14f4889f4d0b39cf548883a09b8c03b0a7ac678c94",
+      "has_upcaster": false,
+      "model": "SlaEscalatedV1"
+    },
     "ssim_verification_completed@1": {
       "entity_type": "work_order",
       "fingerprint": "822db8c27552cbb0be4ab594271566393934f579d2ca9e7b091de49034990660",
@@ -206,15 +248,27 @@
     },
     "work_order_assigned@1": {
       "entity_type": "work_order",
-      "fingerprint": "43f81813a3321ff34a8719d04efbdf7468967cc6bb3ba162aaca9f38bcf80448",
+      "fingerprint": "bea4a93c50be88e914fedb8c8788a09b4a4513022e4d50216793041334443502",
       "has_upcaster": false,
       "model": "WorkOrderAssignedV1"
+    },
+    "work_order_assigned@2": {
+      "entity_type": "work_order",
+      "fingerprint": "56a16f4f91e3011dd933e4f4dfa909085af007677a53ad1fecda50d17a921eb2",
+      "has_upcaster": true,
+      "model": "WorkOrderAssignedV2"
     },
     "work_order_created@1": {
       "entity_type": "work_order",
       "fingerprint": "bda0d03cc0b51b273e1ac484990e5cc0f0577962a2a6a466a85375ad567241a0",
       "has_upcaster": false,
       "model": "WorkOrderCreatedV1"
+    },
+    "work_order_transitioned@1": {
+      "entity_type": "work_order",
+      "fingerprint": "ac16891e542b705176925bf405beb72bcebb00b613c6089106f57d72f77da20e",
+      "has_upcaster": false,
+      "model": "WorkOrderTransitionedV1"
     }
   },
   "lock_format_version": 1

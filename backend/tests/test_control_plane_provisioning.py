@@ -9,10 +9,13 @@ differently.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import pytest
+from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -33,6 +36,7 @@ from nemesis.db.models.tenant import Tenant
 from nemesis.domain.constants import SYSTEM_TENANT_SLUG
 from nemesis.events.verify import verify_chain
 from nemesis.policy import baselines
+from nemesis.policy.documents import PolicyKind
 from nemesis.tenancy.context import tenant_scope
 from tests.conftest import postgres_required
 
@@ -109,6 +113,105 @@ def test_an_unknown_template_name_cannot_traverse_the_filesystem() -> None:
     """The name reaches ``TEMPLATE_DIR / f"{name}.json"`` from a request body."""
     with pytest.raises(NotFoundError):
         templates.load("../../../etc/passwd")
+
+
+# ---------------------------------------------------------------------------
+# Template-carried policy documents (Phase 10, ADR-0069)
+# ---------------------------------------------------------------------------
+
+
+def test_every_template_policy_body_parses_against_its_kind() -> None:
+    """A malformed band must fail the library load, not the first onboarding.
+
+    ``all_templates()`` is what makes this a CI failure: the loader validates
+    each body through ``policy.documents.validate_body``, the same entry point
+    the API and the provisioner use, so a document in a template has provably
+    been through the checks a hand-authored one goes through.
+    """
+    for template in templates.all_templates():
+        documents = templates.policy_documents(template)
+        assert len(documents) == len(template.policies)
+        for item in template.policies:
+            assert item.reason.strip(), f"{template.name}: {item.kind} has no reason"
+
+
+def test_every_template_policy_names_only_categories_it_creates() -> None:
+    """The reason these documents are in a template at all.
+
+    ``policy.service._validate_references`` refuses a document naming a category
+    the tenant does not define, and it runs at provisioning — so a band naming a
+    key the template does not create would fail onboarding for that template,
+    which is exactly how the platform baseline was found to be the wrong home.
+    Checked here too, because failing at template load is cheaper than failing
+    at a customer's first provision.
+    """
+    for template in templates.all_templates():
+        keys = {node.key for node in template.taxonomy}
+        for kind, body in templates.policy_documents(template).items():
+            named = {
+                band.category for band in getattr(body, "bands", ()) if band.category is not None
+            }
+            missing = sorted(named - keys)
+            assert not missing, f"{template.name} {kind.value} names {missing}"
+
+
+def test_the_municipality_template_carries_the_phase_10_dedup_radii() -> None:
+    """Named explicitly, because this is the document the Phase 10 gate measures.
+
+    `nem dedup-eval` provisions a municipality tenant and publishes a number
+    governed by this document. If it silently vanished from the template the
+    tenant would fall back to the category-free baseline, the radii would all
+    become 50 m, and the gate's own drift check is the only other thing standing
+    between that and a published number that no longer describes the product.
+    """
+    documents = templates.policy_documents(templates.load("municipality"))
+
+    assert PolicyKind.DEDUP_THRESHOLDS in documents
+    bands = documents[PolicyKind.DEDUP_THRESHOLDS].bands  # type: ignore[attr-defined]
+    tightened = {
+        band.category: band.geo_radius_meters for band in bands if band.category is not None
+    }
+    assert tightened, "the municipality dedup document carries no per-category band"
+
+
+def test_a_template_may_not_declare_two_documents_of_one_kind() -> None:
+    """Provisioning seeds one document per kind, so the second would either be
+    dropped or silently win depending on list order."""
+    with pytest.raises(PydanticValidationError, match="more than one"):
+        templates.TenantTemplate.model_validate(
+            {
+                "name": "doubled",
+                "version": "1",
+                "description": "two documents of one kind",
+                "policies": [
+                    {"kind": "dedup_thresholds", "reason": "first", "body": {"bands": []}},
+                    {"kind": "dedup_thresholds", "reason": "second", "body": {"bands": []}},
+                ],
+            }
+        )
+
+
+def test_importing_templates_before_policy_does_not_cycle() -> None:
+    """``templates`` imports ``policy.documents``, which imports
+    ``control_plane.schemas``.
+
+    That looks like it should close an import cycle and does not, because neither
+    ``control_plane/__init__`` nor ``schemas`` imports anything from ``policy``.
+    "It happens to work" is not a property to leave unasserted, so both orders
+    are exercised in a subprocess — in-process the modules are already imported
+    and the test would prove nothing.
+    """
+    for first, second in (
+        ("nemesis.control_plane.templates", "nemesis.policy.documents"),
+        ("nemesis.policy.documents", "nemesis.control_plane.templates"),
+    ):
+        completed = subprocess.run(
+            [sys.executable, "-c", f"import {first}; import {second}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert completed.returncode == 0, f"{first} then {second}: {completed.stderr[-600:]}"
 
 
 # ---------------------------------------------------------------------------

@@ -94,9 +94,9 @@ that satisfies more of these wins.
 | 7 | Configuration simulation & backtesting ✅ | B · Control Plane | DATA | 6 |
 | 8 | Trust & safety spine ✅ | C · Intelligence | DATA · SEC | 3, 6 |
 | 9 | Perception layer & model registry ✅ | C · Intelligence | DATA | 3, 5 |
-| 10 | Deduplication & clustering engine ⚠️ gate 3/4 | C · Intelligence | DATA | 2, 9 |
+| 10 | Deduplication & clustering engine ✅ | C · Intelligence | DATA | 2, 9 |
 | 11 | ML platform: labelling, drift & feedback loop | C · Intelligence | DATA | 9, 10 |
-| 12 | Severity, routing & SLA engine | C · Intelligence | DATA | 6, 10 |
+| 12 | Severity, routing & SLA engine ✅ | C · Intelligence | DATA | 6, 10 |
 | 13 | Identity, authorization & org modelling ✅ | D · Accountability | SEC | 5 |
 | 14 | Department workflow & work orders | D · Accountability | PROD · PLT | 12, 13 |
 | 15 | Closure loop & evidence verification | D · Accountability | PLT | 14 |
@@ -1943,7 +1943,7 @@ argument for it calling the shipped rule rather than its own copy:
   actually run**, against real bytes, in the real container
 
 
-## Phase 10 — Deduplication & clustering engine · DATA
+## Phase 10 — Deduplication & clustering engine ✅ · DATA
 
 The moat (§14). Never cut, never simplified.
 
@@ -1964,36 +1964,121 @@ The moat (§14). Never cut, never simplified.
 **Shipped**
 - **Stage 1** — `ST_DWithin` against the GiST index on `complaint_clusters.centroid`, with the radius and window taken from the *band* rather than from platform settings, plus two predicates the plan does not name and the engine is wrong without: the time window excludes a defect that was fixed and reopened, and an `EXISTS` over cluster members excludes a different category however close it sits
 - **Stage 2** — exact cosine over the members of the surviving candidates, scored as the *best* matching member rather than a centroid or a mean. **This deviates from the plan's "0.8 iterative scans" wording and ADR-0036 records why**: iterative scan is the fix for a filtered ANN search under-returning, the candidate set after Stage 1 is a handful of clusters, and an exact scan is both cheaper at that size and reproducible — which `docs/reports/hnsw-recall.md` shows HNSW is not, since it reorders near-ties
-- **Per-category bands from Phase 6**, including the tie rule the bands imply but do not state: two candidates both above the merge threshold and within `ambiguous_margin` of each other are *not* merged, because picking the higher is a coin-flip and §14.3 forbids coin-flips in that direction
+- **Per-category bands from Phase 6**, including the tie rule the bands imply but do not state: two candidates both above the merge threshold and within `ambiguous_margin` of each other are *not* merged, because picking the higher is a coin-flip and §14.3 forbids coin-flips in that direction. The bands are now *used* as well as supported: five compact defects carry a fitted radius, and `nemesis/dedup/calibration.py` is the rule that produced them
+- **A split corpus and the fit that needs it** — `municipality-dedup-v2`: 16 groups, 32 incidents, 63 reports, stratified by (hardness, category) into a calibration and a held-out half, with **ADR-0068** recording why the split unit is a group. `municipality-dedup-v1` is kept on disk and still loads, so the first pass's published number stays reproducible; it refuses to be split rather than inventing a grouping for itself
+- **Template-carried policy documents** (**ADR-0069**) — `TenantTemplate.policies`, validated at template load through the same `validate_body` the API uses and seeded by `seed_baselines(overrides=...)` through the same four-step approval lifecycle as a baseline, carrying the template's own change reason. This is the Phase 5 comment in `provisioning.py` coming true, and it is what lets a per-category radius exist at all without breaking the campus and industrial-park templates
 - **Merge reversibility** as three appended events — the old cluster records losing a member, a fresh cluster records gaining one, the complaint records its new home. Nothing is deleted, so the log shows the system was wrong and corrected itself
 - **`complaint_clustered`** on the complaint chain. A gap rather than a feature: `Complaint.cluster_id` is read by the projection writer and no event on the complaint's own chain ever set it, so before this the column was structurally guaranteed to stay NULL
 - The **ambiguous band does something** — a review item under a new `ambiguous_dedup` reason, which is the Phase 16 Investigation Agent's work done by a human until the agent exists
 
-**Gate — NOT MET.** Three clauses of four pass. `nem gate-phase10`:
-- ✅ Precision **0.600**, recall **0.600** on `municipality-dedup-v1` (24 reports, 11 incidents), reproduced exactly by one command
-- ❌ **Four false-positive merges.** One root error and three cascades: `pothole-jm-road-r1` joined the FC Road cluster, and every later report of either pothole then found a cluster already containing both
-- ✅ Stage 1 eliminated 98% of 200 seeded clusters, asserted from `EXPLAIN (ANALYZE)` output naming `ix_complaint_clusters_centroid` — not merely "an index"
-- ✅ p95 **15.5 ms** against §27.1's 10 s budget
+**Gate — MET**, on the second pass. `nem gate-phase10`:
+- ✅ Precision **1.000**, recall **0.765** on the **held-out half** of
+  `municipality-dedup-v2` (33 reports, 16 incidents, 8 groups), reproduced
+  exactly by one command. The calibration half scores precision **1.000**,
+  recall **0.571**, and both halves are published — a held-out number read
+  without its calibration number beside it hides the case where a fit helped
+  one half and hurt the other
+- ✅ **Zero false-positive merges**, on both halves, with the held-out half
+  carrying five same-category near-pair groups including `fc-jm-road` — the
+  pair the first pass failed on. The claim is made against the hard cases
+  rather than around them
+- ✅ Stage 1 eliminated 98% of 200 seeded clusters, asserted from
+  `EXPLAIN (ANALYZE)` output naming `ix_complaint_clusters_centroid` — not
+  merely "an index"
+- ✅ p95 **13.5 ms** over all 63 decisions against §27.1's 10 s budget
 
-**Why the gate was not met, and why no threshold was moved.** The true-duplicate
-and false-merge confidence distributions **interleave** — highest true duplicate
-0.8781, lowest false merge 0.8661 — so *no* value of `merge_threshold` separates
-them. This is a statement about the modality, not the tuning: two citizens
-describing two different potholes thirty metres apart write nearly the same
-sentence, and `multilingual-e5` compresses same-domain civic complaints into a
-0.82–0.88 band in which that difference is smaller than the noise. Two remedies
-exist — the image modality, and a tighter radius for point defects — and neither
-was applied, because the corpus has no held-out split and tuning against the only
-measurement available publishes a number about the tuning. `docs/reports/dedup-precision-recall.md`
-carries the full diagnosis.
+**What actually closed it, and what did not.** No threshold moved. The first
+pass's diagnosis was correct and still holds — the true-duplicate and false-merge
+confidence distributions **interleave** (highest true duplicate 0.8781, lowest
+false merge 0.8661), so no value of `merge_threshold` separates them, because two
+citizens describing two different potholes thirty metres apart write nearly the
+same sentence and `multilingual-e5` compresses same-domain civic complaints into a
+0.82–0.88 band. The separating signal is geometric, and `DedupBand` has been
+per-category since Phase 6 in order to carry exactly that while every category
+got the same 50 m. Five compact defects now carry a fitted radius —
+`exposed_cable` 16 m, `streetlight_out` 18 m, `garbage_pile` 19 m,
+`open_manhole` 19.5 m, `pothole` 20 m — and every band differs from the default
+in its radius and in nothing else. They live in the **municipality template**,
+not the platform baseline, for the reason ADR-0069 records: the statement is
+general but the keys are a municipality's taxonomy, and a baseline seeded to
+every template may not name one.
 
-**Carried forward, and now overdue.** Phase 9's F1 report named Phase 10 as where
-the photograph corpus had to arrive, because dedup Stage 2 needs image embeddings.
-It has not arrived; there is still no licence-clean set of photographed civic
-defects in this repository. `image_weight` therefore ships unmeasured for a second
-phase running, and the false merges above are the first concrete cost of that gap
-rather than a hypothetical one. Closing Phase 10's gate most likely requires
-closing this first.
+**The method is the point, not the five numbers.** The first pass refused both of
+its own remedies because the corpus had no held-out split, and tuning against the
+only measurement available publishes a number about the tuning. So the corpus was
+rebuilt around a split before anything was fitted:
+
+- **The split unit is a *group*** — incidents close enough to be candidates for
+  one another — and **ADR-0068** records why, because copying Phase 9's
+  example-level split was the obvious move and is wrong here. Splitting by report
+  would tear an incident in half and destroy the ground truth, since the reports
+  of one incident are each other's labels. Splitting by *incident* would tear a
+  near-pair in half, leaving the hard case on neither side: each half would hold
+  one lonely incident with nothing nearby to be confused with — the easy case
+  wearing the hard case's name, and a published number that looks *better* for
+  it. A group moves whole.
+- **Groups declare a *hardness*** and are stratified by (hardness, category),
+  because the four kinds of hard case are separated by *different* Stage 1
+  predicates — a same-category near-pair by the radius, two categories at one spot
+  by the category predicate, a repaired-and-reopened defect by the time window.
+  One stratum holding all of them would let the split hand every scrap of radius
+  evidence to one side. Every stratum carries two groups, which is the fewest that
+  can appear on both sides, and the loader refuses a corpus where one does not.
+- **The fit is a stated rule, not a search.** Per category, the radius is the
+  midpoint between the furthest a duplicate sat from its own cluster and the
+  nearest distinct same-category incident, both measured on the calibration half
+  only, and the fit is refused outright where the two overlap or where the nearest
+  neighbour is already beyond the default. A midpoint because with a handful of
+  groups per category any rule with a tunable in it would be a second thing fitted
+  to the same small sample. Four of the nine categories are therefore *not* fitted
+  and keep the 50 m default, and the published table says which and why — a
+  category still running on a radius nothing measured is the most interesting row
+  on the page.
+- **The fit is re-derived on every run and compared against what ships.** Editing
+  the corpus without re-fitting, or the baseline by hand, would leave every
+  published number reproducing perfectly while its stated provenance quietly
+  became false. That is the failure this repository is least able to notice by
+  reading a number, so `nem dedup-eval` recomputes it and the gate fails on drift.
+
+**The gate also had to be hardened, because it could now pass dishonestly.** While
+it was failing on one undivided corpus none of this mattered. Now that Stage 1
+runs on radii fitted against this corpus, the gate additionally asserts that the
+published number is the held-out half, that the shipped radii are the ones the
+calibration half fits, and that the calibration half is free of false merges too —
+otherwise a number from the fitted half would be the gate grading its own
+homework.
+
+**Still carried forward: the photograph corpus (B-10.1).** Phase 9's F1 report
+named Phase 10 as where it had to arrive, and it has not. There is still no
+licence-clean set of photographed civic defects in this repository, so
+`image_weight` ships unmeasured for a second phase running and every number here
+is the text side alone. What changed is that it is no longer the *blocker* it was
+written up as: the geometric remedy closed the gate without it. What has not
+changed is that the image modality is the only signal that separates two
+different potholes a metre apart rather than thirty, and the corpus geography
+below is the reason that distinction is not merely academic.
+
+**What the number is now measured against.** `nem dedup-eval` provisions a real
+municipality tenant through `control_plane.provision` and rolls the whole
+transaction back, so the published figure describes a tenant governed by the
+template's approved document rather than by a platform fallback no municipality
+is ever given. The bare-tenant shortcut it used to take was deliberate and its
+reasoning expired with the move; the hand-written teardown that went with it —
+which left rows behind on any failure between its commit and its delete — is gone
+too.
+
+**And the honest limit on these five numbers.** The corpus geography is authored.
+Within-incident jitter was chosen at the scale of handset GPS error in a street
+with buildings on both sides (≤ 12 m), and between-incident separations at the
+scale of real spacing between consecutive sewer chambers, lamp posts and bins
+(26–35 m) — but neither was surveyed. So the held-out result establishes that
+per-category geometry is applied correctly and that the text modality's
+interleaving no longer decides these cases. It does **not** establish that 20 m is
+the right radius for a real city. These are a defensible starting point a tenant
+may override without a deploy, and Phase 7's auto-tuner is the mechanism meant to
+replace them from real human merge decisions.
+`docs/reports/dedup-precision-recall.md` carries the full table and every
+limitation.
 
 **Defects the gate caught**
 1. **Adding a `ReviewReason` member passed every static check and failed at
@@ -2018,6 +2103,69 @@ closing this first.
    claiming to exercise the ambiguous band. Fixed by geometry: both incidents 30 m
    from the subject and 60 m from each other.
 
+**Defects the second pass caught**
+
+4. **A platform baseline may not name a category, and the policy service said so
+   before any test did.** `_validate_references` refuses a document naming
+   taxonomy keys the tenant does not define — "an entry that never resolves reads
+   on screen exactly like one that works" — and the platform baseline is seeded to
+   *every* tenant, campus and industrial park included. Adding `pothole` bands to
+   it broke provisioning for two of the three templates. The tempting fix was to
+   skip reference validation while seeding, which buys a green run at the cost of
+   the check that catches a real authoring mistake; instead `seed_baselines`
+   narrows the baseline to the categories the tenant's taxonomy actually defines,
+   which is also what the tenant would have got had somebody authored the document
+   by hand. That narrowing was an intermediate state and is gone: the documents
+   now live in `control_plane/templates/municipality.json`, which is the home
+   `provisioning.py` has anticipated in a comment since Phase 5 (**ADR-0069**).
+   The layering that looked like it blocked the move was a non-issue —
+   `policy.documents` imports three annotated key types from
+   `control_plane.schemas`, but nothing in `control_plane` imports `policy`, so
+   there was no cycle to break. Both import orders are now asserted in a
+   subprocess rather than left to luck.
+5. **Two tests were standing on the 50 m default, and one of them went vacuous
+   rather than red.** The stage test for the ambiguous band broke outright: its
+   ±30 m neighbours now fall outside a 20 m radius, so no candidate was found and
+   there was nothing to be ambiguous about. Worse was `test_dedup_harness`'s blind
+   encoder — the test whose whole purpose is proving the instrument can report a
+   false merge at all. It read its near-pair off the shipped corpus, whose
+   same-category incidents sit 26–35 m apart; once the radii came down, geography
+   alone separated them, a blind encoder produced no false merge, and **the
+   assertion stopped being tested at the exact moment the instrument's claim got
+   stronger**. A test that passes for the wrong reason is worse than one that
+   fails. Both now derive their geometry from the resolved band — the harness test
+   from its own fixture at a fraction of any radius, the stage test at 0.7 × the
+   radius it reads from the baseline — so a future re-fit moves them with it.
+6. **The corpus validator caught the corpus author on its first run.** Two
+   reopened incidents expressed "effectively the same spot" as a one-metre report
+   offset rather than in the incident centre. The harness seeds a cluster centroid
+   from an incident's *first* report, so an incident that does not start at its own
+   centre makes the within-incident jitter the corpus declares a different quantity
+   from the one Stage 1 compares — and the fit reads that quantity. Refused at
+   load, which is why it was found in seconds rather than as a 1 m discrepancy in
+   a published radius.
+7. **v1's note described a case v1 did not contain.** `pothole-hadapsar-stale`
+   carried a long note about one defect reported, repaired, and reported again
+   outside its time window — and shipped a single report, so the time-window case
+   the note explained was never exercised and the published limitation about it
+   referred to nothing. v2 carries both reports, labelled as two incidents because
+   that is what the policy says they are, in a stratum of its own.
+8. **The first fit refused every pothole radius, and the test fixture was at
+   fault.** `between` came back 0.0, because the helper defaulted every incident to
+   one coordinate pair and the reopened group sat exactly on top of the near-pair.
+   The engine was right and the fixture was lying — the same family as defect #2 in
+   the first pass, where a vector helper that looked like it scattered did not.
+9. **Moving the radii to the template silently downgraded the backfill path.**
+   `POST /policies/seed-baselines` exists for tenants that predate Phase 6, and it
+   seeded the platform baseline only — so once the fitted radii lived on the
+   template, a legacy municipality tenant would have been brought up to the
+   category-free 50 m default while every tenant onboarded after it got measured
+   radii. Nothing would have failed; two tenants would simply have deduplicated
+   differently with no way to say why. The endpoint now reads the tenant's own
+   `provisioned_from_template` and applies that template's documents too, and a
+   test asserts it — one that was checked against the un-fixed endpoint first, so
+   it is known to fail for the right reason rather than assumed to.
+
 ## Phase 11 — ML platform: labelling, drift & feedback loop · DATA
 
 The phase that makes §4.3's moat real rather than asserted. Without it, accuracy
@@ -2038,7 +2186,7 @@ decays quietly and the "system that gets better" claim is marketing.
 - A challenger cannot be promoted without beating the champion on the frozen regression set
 - Every published accuracy number is reproducible from a versioned dataset snapshot
 
-## Phase 12 — Severity, routing & SLA engine · DATA
+## Phase 12 — Severity, routing & SLA engine ✅ · DATA
 
 **Ships**
 - Rubric evaluation from Phase 6 policy, writing a complete `severity_breakdown` with the policy version recorded per complaint
@@ -2052,6 +2200,384 @@ decays quietly and the "system that gets better" claim is marketing.
 - A policy version change never mutates previously scored complaints
 - SLA escalation fires within one sweep interval of the deadline, clock-controlled
 - Holiday and monsoon windows measurably shift deadlines as configured
+
+**Shipped so far — the scoring spine.** Phases 6 and 7 governed a severity rubric
+that *nothing evaluated*: a tenant could approve a policy that changed no
+behaviour at all, which was the largest gap between claim and reality in the
+system. `nemesis/severity/` closes it. `measure` gathers what this build can
+measure, `score` composes the rubric with §12.5's rule, `stage` is the provider
+the pipeline graph has been declaring since Phase 3 — and because that stage's
+declared degradation is `HALTED_FOR_REVIEW`, every report in every build before
+this one halted before routing. Correct behaviour, and not a pipeline anybody
+could run end to end.
+
+**Gate — all 4 clauses met**, drilled by `nem gate-phase12` against the
+running stack, **and the phase is closed.** It was not for a month: the gate
+passed 4/4 while §13.1's `road_class` and `poi_proximity` were unmeasurable
+(B-12.4) and §12.5's re-score trigger was missing (B-12.10), and the track map
+carried ⚠️ rather than ✅ for exactly that reason — a gate is four clauses, not a
+ship list, and four green clauses over half an unbuilt §13.1 is not a phase.
+Both are now closed, and `gate_phase12.py` grew a fifth section that verifies the
+enrichment by node id and reads the warmer out of the running image, so "the
+phase is closed" is executed rather than asserted. What the gate asks for:
+- ✅ **Reproducible from the logged breakdown alone.** `score.reproduce` takes a
+  mapping and reads no rubric, no settings and no database — the word in the
+  clause is *alone*, and a reproduction that consulted today's rubric would pass
+  for a complaint scored last year under different weights, which is exactly the
+  audit the clause exists to make possible. 500 generated rubrics per run,
+  including floors, multipliers, density escalation and missing measurements
+- ✅ **A policy change never mutates a recorded score.** Asserted by retuning a
+  rubric through the full draft → submit → approve → activate walk and checking
+  the earlier complaint in the projection *and* in a fresh replay. The replay is
+  the half that matters: a projector re-deriving severity from today's document
+  would pass every other test in the file. Paired with a test that the retune
+  *does* change the next complaint, so immutability cannot be satisfied by
+  scoring having quietly stopped working
+- ✅ **Escalation fires within one sweep interval of the deadline,
+  clock-controlled.** `sweep` takes `now` as an argument and nothing sleeps — a
+  test that waited for a real deadline would be slow or, worse, would pass on an
+  idle machine and fail on a loaded one, which for an escalation sweep is a flake
+  that goes green exactly when the system is healthy. The sweep runs every 60s,
+  and the test stands one interval past a deadline and asserts the escalation
+  fired with a lateness inside that interval. Paired with a test standing one
+  second *before* the warning that asserts nothing fires, because otherwise the
+  first would pass against a sweep that escalates everything
+- ✅ **Holiday and monsoon windows measurably shift deadlines as configured.**
+  Three cases, each holding the budget, the week and the start fixed and changing
+  exactly one thing: working hours push a 16-hour budget past a weekend; a
+  declared holiday moves it another day; a 1.5x monsoon multiplier stretches it
+  and comes back **labelled**. That last part is §6.1's *prove, don't log* — a
+  department told "this was due Thursday" can ask why, and "a 1.5x monsoon window
+  applied" is an answer where a bare instant is not
+
+**`severity_scored` needed a v2, and the reason is the first gate clause.** v1
+was registered in Phase 2 from §9.4 and records `components`, `weights` and the
+total. `score_severity` computes *weighted sum, then multiplier, then floor, then
+clamp*, and the multiplier and floor come from a per-category override — so any
+complaint in a category with an override logged a breakdown that visibly did not
+add up to its own score, and the only way to check it would have been to re-read
+today's rubric. v2 carries `multiplier_applied`, `floor_applied`,
+`density_multiplier`, `missing_components` and `reason`, with an upcaster whose
+every default is an identity value, so a v1 event reproduces too. The same fields
+were added to the `severity_breakdown` projection and to the public
+`SeverityBreakdown` response, which made the same promise and could not keep it
+either.
+
+**§12.5 is a rule and the log says so.** The blueprint offers two ways to build
+the cluster-density step — an LLM synthesis over aggregated evidence, or *"a
+hardcoded `if count > 5` rule"* — and requires that if you build the second you
+call it that and never blur it into the Investigation Agent claim. This is the
+second. `ClusterDensityRule` is a policy document on the rubric (threshold,
+window, multiplier, `enabled`, **off by default** because it changes scores
+already published to citizens), the event carries `reason="cluster_density"`, and
+its metric is deliberately not shared with any agent metric. The rule is *"N
+reports within W hours"*, so a cluster that took three weeks to reach five
+reports does not escalate — that is a trickle, and the span is read from the
+cluster row rather than from the complaint, which is where the first version had
+it wrong.
+
+**Two of §13.1's four components come from OSM, and B-12.4 is what made them
+real (ADR-0070).** `road_class` and `poi_proximity` are properties of the street
+network, and this repository had none — so both took `missing_component_score`
+and were named in `missing_components` on **every score ever written**. That was
+the designed degraded path and it was also half of §13.1 unbuilt.
+`nemesis/enrichment/` closes it from a local cache of OSM features that a Beat
+sweep fills. Three things about the shape are worth stating here rather than
+leaving in the module:
+
+- **The pipeline reads the cache and cannot do anything else.** There is no HTTP
+  client in `enrichment.cache`'s import graph. Overpass routinely takes tens of
+  seconds for a cold query, and a stage that called it synchronously would hand
+  a volunteer-run service the ability to hold a worker slot open on a citizen's
+  submission — the argument `integrations.delivery` and `ollama` already settled.
+- **The degraded path did not go away; it became the cold-start case.** A square
+  nobody has fetched produces both components absent *with a reason*, records a
+  request, and is measured from the next warmer tick onward. So the shape §24.2
+  requires to be real shipped behaviour — a score from two of four components
+  with the other two declared missing — is still what the first complaint in a
+  new deployment produces, and there is a named test for it.
+- **The cache carries no `tenant_id`, and that is the decision ADR-0070 exists
+  for.** A road's `highway` tag is public geography: two tenants whose wards
+  overlap are looking at the same tarmac, and a per-tenant cache would multiply
+  the *outbound request volume* against a service with a published fair-use
+  policy to produce byte-identical rows. `nemesis/enrichment` is in
+  `check_tenant_scoping.py`'s package tuple precisely so that claim is checked —
+  if any model it reads ever gains a tenant column, its unscoped reads start
+  failing CI instead of becoming a leak.
+
+**The five ways it declines to measure are five sentences, not one.** No
+coordinates on the report, the enrichment switched off, a square nobody has
+fetched, a square the warmer gave up on, and a nearest road whose tag this build
+cannot rank. Each needs a different person to do a different thing, and a single
+"unavailable" would hide which — the same argument §15.2's four non-routing
+outcomes make.
+
+**`road_class` and `poi_proximity` are deliberately not symmetric, and the
+asymmetry is the most arguable thing in the package.** With a fetched square and
+nothing nearby, the road class is **absent** and the proximity is **measured at
+zero**. A defect more than 50 m from any mapped way has no road class — the
+nearest arterial two streets over is not its road, and scoring it as one would
+inflate every complaint in a grid of back lanes beside a highway. But "no school
+within 200 m" *is* a fact about the world, and the baseline rubric already
+promises citizens those words ("scored to zero beyond 200 metres"); reporting it
+as absent would make the safest locations in a city look like the least-measured
+ones, and would put a missing component on almost every suburban complaint.
+
+**Nothing that decides a score is configurable.** The road-class scale, the 50 m
+road radius and the 200 m POI radius are constants in `enrichment.scales`;
+`OsmSettings` holds only where to fetch from, how long to wait, how big a square
+is and when to stop retrying. This is `severity.stage`'s `_CLUSTER_COUNT_CAP`
+rule applied to a second package: a scoring input read from the environment makes
+the same complaint score differently on two workers while the recorded
+`policy_version` explains neither number.
+
+**An unrecognised `highway` tag is absent and names itself.** OSM adds values and
+local mappers use regional ones. A tag the scale does not know could be given 5.0
+and nobody would ever find out, because a defaulted 5.0 and a measured 5.0 are
+the same float. So it is an absent component carrying the tag, and the tag is in
+the log — which makes ranking it a two-line change rather than an investigation.
+
+`visual_damage` is still a *proxy*: it reads classification confidence, which
+measures what the defect is rather than how bad it is. §13.2 authorises that in
+terms ("a rules engine with CV as one input, not a trained severity model") and
+it is named in the module that makes it. Closing it needs severity-labelled
+photographs, which is Phase 11's corpus work rather than anything to improvise.
+
+**Routing shipped too — §15.2.** `nemesis/routing/` turns a scored complaint
+into a work order against its *cluster*, because five citizens reporting one
+pothole are one incident and one repair job. The deciding is Phase 6's:
+`RoutingRule.condition` is compiled by `policy.expressions` at document-validation
+time, so an unapprovable condition cannot be saved and `evaluate_routing` cannot
+raise. What this package adds is the facts, the destination resolving to a real
+department, and the one rule the documents cannot express — **one live work order
+per incident**, enforced as a predicate over status rather than as a unique
+index, because a merge reversal, a reopened job and a re-done repair are all
+legitimately a second work order against one cluster and a constraint would make
+each a migration.
+
+**Four of its five outcomes create nothing, and that is the diagnostic story.**
+Three of them look identical from a queue — a tenant that never configured
+routing, a ruleset with a gap, and a rule naming a department stood down after the
+rule was approved — and each has a different fix, so each gets its own metric
+label, its own log line naming the consequence, and its own test. The fourth,
+`already_routed`, is the common case for every report after the first and is not a
+problem at all. There is deliberately no fallback department: `RoutingRules` has
+no field for one, because a fallback department is where misrouted work goes to be
+ignored and it makes an incomplete ruleset look complete.
+
+**And it closes a Phase 4 carry-forward.** Phase 4 recorded that
+`complaints.ward` was matched to `zones.code` *by value*, noted that Phase 5 had
+shipped zones as the supersession of the ward label, and named Phase 12 as where
+that would be made real. It is made real: `zone_code` is resolved with
+`ST_Covers` against the stored boundary polygon, using the GiST index Phase 5
+created. `ST_Covers` rather than `ST_Contains`, because a report sitting exactly
+on a ward boundary is inside one of them and `ST_Contains` is false for a point on
+the border — which would leave reports from the edge of every ward unrouted,
+concentrating the failure precisely where two departments already argue about
+responsibility. A zone with no boundary yields an absent fact and is logged as
+such, because "no rule matched" and "the fact the rule needed was unavailable"
+are different problems.
+
+**The gate script names tests, not patterns.** None of Phase 12's clauses is a
+published number — every one is a property of code — so unlike Phase 10's gate
+there is no report to reproduce. That makes one failure mode much more dangerous:
+a gate running `pytest -k something` passes when the test has been renamed away,
+which is a receipt for work nobody is checking any more. So each clause names
+exact node ids, the collected count is checked (Phase 13's gate records that a
+pytest run selecting nothing exits 0), and the behaviour was verified by pointing
+a clause at a renamed test and watching the gate fail. Clause 3 additionally
+reads the **beat schedule out of the running image**, because "within one sweep
+interval" is a claim about a number in the worker config that no test can see —
+a test standing one interval past a deadline proves nothing about a deployment
+whose sweep is scheduled hourly, or not at all. The gate's pass output names what
+it does not cover, so a green run cannot be read as a finished phase.
+
+**The SLA half — §27.2, and Phase 5 had already done the hard part.**
+`control_plane.calendars.resolve_deadline` walks a working week with per-weekday
+windows, holiday exceptions, seasonal multipliers and DST handled by building
+both ends of every window in the calendar's own zone. `nemesis/sla/compute.py`
+reimplements none of it: it resolves *which* matrix row and *which* calendar and
+calls that walk **three** times. The third call is the one that would be skipped
+— §27.2's early warning is `escalate_at_fraction` of the *working-time* budget,
+and interpolating between the start and the deadline is wrong by however much
+non-working time falls in the window, which is largest exactly when the budget is
+longest and the stakes highest.
+
+**The clock starts at the citizen's first report.** Not when the work order
+opened: a citizen's SLA runs from when they told the city, and charging the
+pipeline's own latency to the department would be both unfair and an incentive to
+route slowly. For a cluster that means `first_reported`, which also makes the
+deadline *stable* as later duplicates arrive.
+
+**`sla_assigned` is its own event, and that shape is load-bearing.** A deadline
+can legitimately move — a retuned matrix, a redrawn calendar, a reassignment to a
+department that works different hours. A separate event means each of those
+appends a new fact and the history shows the deadline moving and why. Folding the
+fields into `work_order_created` would have made a moved deadline an *edit* of a
+past event, which the chain forbids outright: the shape that looks simpler is the
+one that cannot express the domain. The projector clears `sla_escalated_at` on a
+new assignment, because a deadline that moves outward un-breaches the job and
+leaving the flag set would exempt it from §27.2 for having once been late.
+
+**The sweep takes its clock as an argument**, which is what "clock-controlled"
+in the gate clause actually requires, and it stores two instants rather than
+recomputing them: `sla_escalate_at` and `sla_escalated_at` exist so the sweep is
+one indexed scan over a *partial* index (`ix_work_orders_sla_escalation_due`,
+restricted to rows that have a warning and have not escalated) instead of a
+calendar walk per work order on every tick. It escalates once per kind — the
+idempotency key is `sla:escalated:{id}:{kind}`, so a warning and a later breach
+both fire while a redelivered sweep of either is a no-op; keying on the work
+order alone would have let the warning suppress the breach, which is the
+escalation somebody is actually waiting for. Nothing in the sweep repairs or
+reassigns anything, the same division `pipeline.integrity` states for the chain
+sweep.
+
+**§12.5's re-score trigger landed too (B-12.10).** The escalation used to reach
+only complaints scored while their cluster was *already* dense, because the
+orchestrator keys stage idempotency on `pipeline:{stage}:{complaint_id}` and a
+second severity scoring of one complaint is unappendable by construction — which
+is right for retries and wrong for §12.5, where a report scored on Monday
+genuinely needs re-scoring when four more arrive on Tuesday. So the re-score is a
+Beat sweep with a key of its own, `severity:rescore:density:{complaint_id}`:
+**one density re-score per complaint, ever**, because the multiplier is a step
+rather than a function of the count and a key carrying the count would append a
+stream of identical events as the cluster grew. The key is the whole correctness
+argument; resolving the rubric, checking the window and reading the recorded
+multiplier beforehand exist only to avoid attempting writes that would be
+no-ops, and if every one of those filters were wrong the key would still hold.
+It sweeps every five minutes rather than every minute — a breach is
+time-critical and has a gate clause about sweep intervals, a density re-score
+raises a severity that was already recorded.
+
+**Defects this work caught**
+1. **A released event schema cannot have its docstring edited.** Adding a
+   "superseded by v2" note to `SeverityScoredV1` failed CI: the fingerprint
+   covers `model_json_schema()` and a docstring is its `description`, so prose is
+   shape. `schema_lock.json` caught it and the note became a comment outside the
+   class. The rule held before it was tested rather than after, which is the
+   argument `ClassificationScoredV2` makes for the lock existing at all.
+2. **`measure` reported absent components the rubric did not have.** It returns
+   everything it could not measure without knowing which rubric is about to be
+   applied, so a two-component tenant rubric got a breakdown naming `road_class`
+   — which `severity_scored` v2 refuses outright. The narrowing belongs where the
+   rubric is known, and the validator found it immediately.
+3. **The §12.5 window was read from the wrong chain.** The stage looked for
+   `cluster_first_reported` on the complaint's projected state. Those keys are not
+   there — they are facts about the *cluster's* chain, and §9.1 keeps a
+   complaint's state derived from its own log — so the rule silently never fired
+   with the escalation enabled and the threshold crossed. The span now comes from
+   the cluster row `measure` already reads, and the parameter that allowed two
+   disagreeing spans is gone.
+4. **A new domain package was not being scanned.** `nemesis/severity` was absent
+   from `check_domain_literals.py`'s package tuple, so the check reported clean
+   for it without reading it — the exact failure the tuple's own comments were
+   written about. Added; the module count went 143 → 148 and it passes on its
+   merits.
+5. **A real import cycle, caught at test collection.** `routing.work_orders`
+   imports `sla.compute` to assign a deadline, and `sla.sweep` imported
+   `TERMINAL_STATUSES` back from `routing.work_orders` — a genuine cycle, unlike
+   the theoretical one ADR-0069 records. Which statuses are terminal is a fact
+   about the lifecycle rather than about either caller, so it moved to
+   `domain.lifecycle` as `WORK_ORDER_TERMINAL_STATUSES`. Worth contrasting with
+   ADR-0069: that cycle was asserted *not* to exist and the assertion held; this
+   one was created by a later import and the test suite found it in seconds.
+6. **The tenancy guard refused the sweep, correctly.** §27.2's sweep scans every
+   tenant, the same shape the chain sweep has, and `check_tenant_scoping.py`
+   requires such a query to carry a `# tenant-scope-exempt:` marker on the
+   `select()` line or the one immediately above — not merely somewhere nearby,
+   which is where it was first written. The scan is unscoped and every write it
+   produces happens inside that row's own tenant scope, which is what keeps the
+   event and the projection correctly attributed.
+7. **Coverage is a gate here and the new packages broke it.** The floor is 85%
+   and `pyproject.toml` says it is *"never lowered to make a red build green"*.
+   Three new modules at 0% — two `providers.py` registrations and the Beat task —
+   took the project to 84.69%. The fix was `tests/test_phase12_wiring.py`, which
+   asserts things worth asserting rather than padding: that registration binds
+   the declared stage, that the beat entry names a task the registry actually
+   has (the `TASK_MODULES` failure mode), and the degraded branches the happy
+   path never reaches — a complaint nobody classified, a cluster row that has
+   gone, a calendar an approved matrix names and that no longer exists.
+8. **An exemption comment is not an exemption.** `tenancy.guard` enforces
+   tenant scoping at *runtime* as well as statically, and the two want different
+   things: `check_tenant_scoping.py` reads a `# tenant-scope-exempt:` comment on
+   the `select()` line or the one immediately above, while the runtime guard
+   needs `.execution_options(nemesis_tenant_scope_exempt=True)` on the statement.
+   Both cross-tenant sweeps were first written with only the comment, which
+   passed CI and raised `CrossTenantQueryError` the first time the sweep
+   executed. Both now carry both.
+9. **§12.5's re-score cannot be a second run of the stage, and that is now
+   written down.** The orchestrator keys idempotency on
+   `pipeline:{stage}:{complaint_id}` deliberately, so a complaint can be scored
+   once. The escalation therefore reaches only complaints scored while their
+   cluster is already dense; re-scoring a cluster's earlier members needs its own
+   trigger with its own key (**B-12.10**). A test pins the present behaviour so
+   that work changes a failing assertion rather than finding its test green.
+
+
+10. **A point cannot be cast to the type of a LINESTRING column.** The spelling
+    every geospatial query in this repository uses — `.cast(column.type)`, from
+    `dedup.candidates` — works there only because that column is itself a POINT.
+    Against `osm_roads.geom` it casts a point to `geography(LINESTRING, 4326)`
+    and Postgres refuses outright: *"Geometry type (Point) does not match column
+    type (LineString)"*. Found by the first road query that ran against a real
+    PostGIS, which is the whole argument for those tests needing a database
+    instead of a stubbed session: a test asserting that the code calls the
+    functions it calls would have passed.
+
+11. **A property test found the equator.** `tile_for` projects with
+    `asinh(tan(lat))` and `tile_bounds` inverts with `atan(sinh(...))`, and
+    neither is exact in binary floating point — so a point sitting *on* a tile
+    edge can round-trip a few ulps outside the square that produced it.
+    Hypothesis produced latitude 1e-57 on the first run, which is a tile edge at
+    every zoom. The round-trip assertion now carries a one-nanodegree tolerance
+    with the reasoning attached, because demanding exactness there asserts a
+    property of IEEE 754 rather than of the grid. Worth contrasting with the bug
+    the same test exists to catch: Web Mercator's y axis runs *downwards*, and an
+    inverted sign produces indices that look plausible, satisfy the unique
+    constraint, and describe a square in the wrong hemisphere — which nothing
+    downstream can detect, because a nearest-road query over the wrong square
+    returns nothing and that is indistinguishable from an unmapped area.
+
+12. **The metric help text was a claim, and it had gone stale.**
+    `severity_missing_components_total` documented itself as *"two of §13.1's
+    four are unmeasurable in this build (no OSM — B-12.4), so a flat non-zero
+    rate here is expected"*. That sentence told an operator to ignore the exact
+    signal that now means the cache has stopped filling. Prose in a metric
+    description is read during an incident and is not covered by any test, which
+    makes it the documentation most worth auditing when the thing it describes
+    changes.
+
+13. **A 200 from Overpass is not necessarily an answer.** It signals overload
+    with an HTTP 429 *and* with a 200 whose body carries a `remark` field. The
+    second parses perfectly and contains zero elements — indistinguishable from
+    an unmapped square — so treating it as success would cache "there is nothing
+    here" over a whole city and every score in it would silently lose two
+    components, permanently, until the TTL expired. `fetch_tile` treats a
+    `remark` as a failure, and the test that pins it is the one worth keeping if
+    the file were ever cut down.
+
+14. **A fifth gate section, because a ship line was holding a phase open and
+    nothing executed it.** `gate_phase12.py` passed 4/4 for a month while two of
+    §13.1's four components were unmeasurable, and the only thing recording that
+    was prose in this file and a backlog row. The gate now runs B-12.4's tests by
+    node id and reads the warmer out of the running image, reported under its own
+    heading so a reader can still tell the gate from the ship line. It is not a
+    fifth clause — PHASES.md's gate is four clauses and inventing a fifth would
+    be a gate writing its own requirements — but a failure there fails the run,
+    because a phase whose last ship line has quietly stopped working is not a
+    closed phase.
+
+15. **The beat schedule is pinned by equality, and that is why adding a sweep
+    hurt.** `test_scheduled_tasks_are_actually_registered_with_celery` asserts
+    `scheduled == {...}` rather than `issubset`, so registering
+    `nemesis.enrichment.warm_osm_cache` failed the full suite even though every
+    Phase 12 test and the gate itself were green — the new entry was only
+    visible when the whole suite ran. The assertion is right and was left as an
+    equality: a `>=` would let a task be scheduled with nobody having argued for
+    the tick rate, and an *unexpected* periodic task against a volunteer-run
+    third party is precisely the mistake this feature could make. The fix is the
+    entry plus the paragraph saying why a worker that never loaded it degrades
+    every score in the system.
 
 ---
 
@@ -2097,20 +2623,61 @@ nobody.
 > bootstrap. ADR-0066 holds the three-release schedule, and ADR-0062's console
 > passphrase stays until step two of it.
 
-## Phase 14 — Department workflow & work orders · PROD · PLT
+## Phase 14 — Department workflow & work orders ✅ · PROD · PLT
+
+The first phase in which a work order is something a department *works* rather
+than something routing produces. Phase 12 opened them and Phase 13 gave the
+people who handle them identities; this is the twelve hours between.
 
 **Ships**
-- Triage queue sorted by SLA and severity, role-scoped automatically (§15.1)
-- Assignment to staff or contractor, with workload- and rating-ranked contractor selection (§15.3)
-- Rate-card budget entry against the effective-dated card from Phase 6
-- Milestone evidence workflow; fund release is **SIMULATED**, labelled in the data model, the API response, and the UI
+- Triage queue sorted by SLA and severity, **role-scoped in SQL rather than after the fetch** (§15.1). The scope is a condition passed into the query, so it bounds the `COUNT(*)` as well as the page — a total computed before the filter describes somebody else's work, which is the same argument Phase 13's gate made about the review queue, applied to the surface a department lives in
+- Assignment to staff or contractor, with workload-, rating- and locality-ranked contractor selection (§15.3). **The rank is the server's**: `AssignRequest` refuses a `selection_rank` field outright (422, not a silent drop), `assign()` has no such parameter, and a contractor the ranking excluded cannot be assigned at all. That is what makes the recorded rank evidence rather than decoration
+- Rate-card budget entry against the effective-dated card from Phase 6, with the card's stamp recorded on the allocation. Quantities are **decimal strings end to end** — a JSON number quantity is a 422 — because the value is multiplied by a rate and compared against an invoice, and `0.1` is not `0.1` in binary floating point
+- Milestone evidence workflow with a redaction floor: a quarantined media hash **cannot** be attached, only a redacted one. Fund release is **SIMULATED**, labelled in the data model, the event name (`fund_release_simulated`), the API response and the UI — and a test walks the AST of the whole package to assert there is no disbursement path at all
 - Kanban with SLA countdown badges in the shared severity colour language (§15.7)
-- Bulk operations and saved views for high-volume departments
+- Bulk operations with **partial success** — each row decided on its own, refusals naming their reason, and a refused row appending nothing — and saved views for high-volume departments. Saved views are the one domain table that is not event-sourced; ADR-0073 holds that argument
+- **A §15.3/§17 distribution report**, read from the event log rather than from `assigned_to_id`, so a job reassigned away from a firm stays in its history. Per-firm shares, a Herfindahl-Hirschman index against the policy's threshold, and how often the server's own top candidate was passed over — which is the number that separates a thin market from a pattern
 
-**Gate**
-- A work order's full evidence trail is scoped correctly to every role that can see it
-- Contractor assignment distribution is visible and auditable, so silent favouritism is detectable
-- Every workflow transition is an event; no status is directly editable
+**Gate** — all three clauses closed, drilled against the running stack by
+`nem gate-phase14`, with two carries recorded below rather than absorbed.
+
+- ✅ **A work order's full evidence trail is scoped correctly to every role that can see it** — three sessions (two department heads and a contractor lead) plus an administrator, applied **route by route** across all eight single-row routes rather than by example. Both directions for both departments, because a build that denies everybody passes a one-sided test and is an outage. The two authorisation boundaries deliberately answer differently: out of scope *inside* a tenant is 403 with a body that says nothing about the row, and across tenants it is 404, because existence is not leakable. The trail itself is the whole chain in order with its sequence and hashes
+- ✅ **Contractor assignment distribution is visible and auditable, so silent favouritism is detectable** — proved in two halves, because either alone is hollow. The rank is the server's (the signature assertion, the refused request field, the excluded-contractor refusal), and the pattern is *readable*: the gate dispatches three jobs to the deliberately **second**-ranked firm and requires the report to say so — `passed_over_fraction == 1.0`, the concentration warning raised — with a negative control in the suite where always choosing the top firm reports `0.0`. A warning that fires in both cases means nothing
+- ✅ **Every workflow transition is an event; no status is directly editable** — the runtime half is `workflow.transitions`, where an illegal move is a 409 that appends **nothing** (a refusal is not history) and `from_status` is written into the payload so a replay yields an unbroken sequence. The static half is `scripts/check_work_order_status.py`, in `nem check`: an absence cannot be proved by a test that only exercises code that is called. Two modules carry a written exemption. The gate runs the check *and seeds it with a module that writes a status*, because a check nobody has watched fail is a script rather than a gate
+
+> **Two carries, neither absorbed.**
+>
+> **None of the five new events is bound to a console surface.** The triage
+> board, the assignment screen and the evidence trail are Track E work;
+> `work_order_transitioned`, `work_order_assigned` v2, `budget_allocated`,
+> `milestone_evidence_uploaded` and `fund_release_simulated` are registered,
+> projected and shaped for the wire, and `check_surface_traceability.py` records
+> all five as unsurfaced with that reason — so the gap is in a check rather than
+> only in prose. The §15.7 Kanban is reachable today through the API only.
+>
+> **The distribution report is tenant-wide for every reader, including a
+> department-scoped one.** That is deliberate and ADR-0075 argues it — a
+> favouritism pattern is not department-shaped, and scoping the measure to the
+> thing it measures makes it flattering by construction — but it does widen what
+> a department grant reveals. The response declares `scope: "tenant"` so the
+> number cannot be quoted as a department's. The per-department cut is Phase 23.
+
+> **Three production defects were found by writing the tests and the gate, and
+> fixed in production code rather than worked around.** A non-finite quantity
+> (`NaN`, `1e400`) escaped the budget parser's `value <= 0` guard and reached the
+> caller as a 500; the queue's joins to `complaint_clusters` and `departments`
+> carried no `tenant_id` predicate; and the tenant guard itself had a blind spot —
+> `select(...).join(X, cond)` keeps the `ON` clause in `Select._setup_joins` and
+> never materialises a `Join`, so **correctly scoped statements were being
+> rejected**, which ADR-0074 records along with the rule it implies: a guard with
+> false positives is worse than a strict one, because the way round it is an
+> exemption on a statement that never needed one. A fourth was found by the gate
+> and not by the suite: `assignment_policy` was added to `PolicyKind` without the
+> migration widening the five `kind IN (...)` CHECK constraints, so
+> `seed_baselines` raised and **no tenant could be provisioned at all**. The
+> suite builds its schema from the migrations and still missed it, because no
+> test drafted that kind; `test_policy_lifecycle.py` now reads the constraints out
+> of `pg_constraint` and compares them with the enum.
 
 ## Phase 15 — Closure loop & evidence verification · PLT
 

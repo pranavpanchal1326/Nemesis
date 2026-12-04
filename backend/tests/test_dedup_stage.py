@@ -27,6 +27,9 @@ from nemesis.events.store import EventStore
 from nemesis.observability.metrics import PipelineStage
 from nemesis.pipeline.orchestrator import execute_stage
 from nemesis.pipeline.stages import provider_scope
+from nemesis.policy.baselines import baseline_body
+from nemesis.policy.documents import DedupThresholds, PolicyKind
+from nemesis.policy.resolver import resolve_dedup_band
 from nemesis.projections.replay import replay_entity
 from nemesis.projections.writer import write_projection
 from nemesis.tenancy.context import tenant_scope
@@ -42,6 +45,23 @@ from tests.dedup_fixtures import (
 )
 
 pytestmark = [postgres_required, pytest.mark.integration]
+
+
+def _pothole_radius_meters() -> float:
+    """The Stage 1 radius these tests actually run under.
+
+    The fixtures seed `pothole` complaints and the test tenants carry no policy
+    document of their own, so the engine resolves the platform *baseline*. That
+    baseline is category-free — Phase 10's fitted radii live in the municipality
+    template (ADR-0069), which these tenants were not provisioned from — so this
+    currently resolves the tenant-wide default. Resolved rather than written down
+    anyway: whichever document a future test tenant is governed by, the geometry
+    below moves with the band instead of silently ceasing to exercise it.
+    """
+    body = baseline_body(PolicyKind.DEDUP_THRESHOLDS)
+    assert isinstance(body, DedupThresholds)
+    return resolve_dedup_band(body, lineage=["pothole"]).geo_radius_meters
+
 
 COMPLAINT_CLUSTER = EntityType.COMPLAINT_CLUSTER
 
@@ -292,14 +312,21 @@ async def test_two_indistinguishable_neighbours_raise_a_review_item(
     engine must refuse to pick and must say so somewhere a human will see it —
     otherwise the ambiguous band has collapsed and dedup is silently binary.
     """
-    # Geometry chosen so the two incidents cannot see each other. Both sit 30 m
-    # from the subject and therefore inside its 50 m radius, while being 60 m
-    # apart and therefore outside each other's — otherwise the second one merges
-    # into the first during setup, there is only ever one cluster, and the test
-    # passes a report through an unambiguous merge while claiming to prove the
-    # ambiguous band.
-    await seed_incident(sessions, tenant_id=tenant_id, seed=11.0, north_m=-30.0)
-    await seed_incident(sessions, tenant_id=tenant_id, seed=11.0, north_m=30.0)
+    # Geometry chosen so the two incidents cannot see each other: both inside
+    # the subject's radius, while being further apart than that radius and so
+    # outside each other's. Otherwise the second merges into the first during
+    # setup, there is only ever one cluster, and the test passes a report
+    # through an unambiguous merge while claiming to prove the ambiguous band.
+    #
+    # **Derived from the band rather than written down.** This test used to sit
+    # at a hard-coded ±30 m, which satisfied the constraint against the 50 m
+    # default and stopped satisfying it the moment Phase 10 fitted `pothole`
+    # down to 20 m — at which point the two neighbours fell outside the radius
+    # entirely, no candidate was found, and the test failed. At 0.7x the radius the
+    # two are 1.4x the radius apart, which holds for any radius.
+    offset_m = 0.7 * _pothole_radius_meters()
+    await seed_incident(sessions, tenant_id=tenant_id, seed=11.0, north_m=-offset_m)
+    await seed_incident(sessions, tenant_id=tenant_id, seed=11.0, north_m=offset_m)
     async with sessions() as session:
         complaint_id = await submit(session, tenant_id=tenant_id, seed=11.0, north_m=0.0)
         await session.commit()

@@ -202,6 +202,72 @@
         "title": "AddLabelRequest",
         "type": "object"
       },
+      "AssignRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "assignee_id": {
+            "format": "uuid",
+            "title": "Assignee Id",
+            "type": "string"
+          },
+          "assignee_type": {
+            "$ref": "#/components/schemas/AssigneeType"
+          }
+        },
+        "required": [
+          "assignee_type",
+          "assignee_id"
+        ],
+        "title": "AssignRequest",
+        "type": "object"
+      },
+      "AssignResponse": {
+        "properties": {
+          "assignee_id": {
+            "format": "uuid",
+            "title": "Assignee Id",
+            "type": "string"
+          },
+          "assignee_type": {
+            "title": "Assignee Type",
+            "type": "string"
+          },
+          "candidates_considered": {
+            "title": "Candidates Considered",
+            "type": "integer"
+          },
+          "selection_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection Rank"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "assignee_type",
+          "assignee_id",
+          "selection_rank",
+          "candidates_considered",
+          "status"
+        ],
+        "title": "AssignResponse",
+        "type": "object"
+      },
       "AssigneeType": {
         "description": "A work order has staff or a contractor, never both — so the assignment control is one control with two modes, not two independent pickers.",
         "enum": [
@@ -397,6 +463,29 @@
         "title": "Body_submit_complaint_api_v1_complaints_post",
         "type": "object"
       },
+      "BudgetLineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "item_code": {
+            "maxLength": 63,
+            "minLength": 1,
+            "title": "Item Code",
+            "type": "string"
+          },
+          "quantity": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Quantity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_code",
+          "quantity"
+        ],
+        "title": "BudgetLineRequest",
+        "type": "object"
+      },
       "BudgetLineResponse": {
         "additionalProperties": false,
         "properties": {
@@ -431,6 +520,87 @@
           "utilisation_rate"
         ],
         "title": "BudgetLineResponse",
+        "type": "object"
+      },
+      "BudgetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fiscal_year": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Year"
+          },
+          "funding_source": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funding Source"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineRequest"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "BudgetRequest",
+        "type": "object"
+      },
+      "BudgetResponse": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "rate_card_version": {
+            "title": "Rate Card Version",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "currency",
+          "lines",
+          "total",
+          "rate_card_version"
+        ],
+        "title": "BudgetResponse",
         "type": "object"
       },
       "BudgetSummaryResponse": {
@@ -511,6 +681,114 @@
           "allocations"
         ],
         "title": "BudgetSummaryResponse",
+        "type": "object"
+      },
+      "BulkOutcome": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "to_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Status"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "applied"
+        ],
+        "title": "BulkOutcome",
+        "type": "object"
+      },
+      "BulkTransitionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/WorkOrderAction"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "work_order_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Work Order Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "work_order_ids",
+          "action"
+        ],
+        "title": "BulkTransitionRequest",
+        "type": "object"
+      },
+      "BulkTransitionResponse": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "applied": {
+            "title": "Applied",
+            "type": "integer"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/BulkOutcome"
+            },
+            "title": "Outcomes",
+            "type": "array"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "applied",
+          "refused",
+          "outcomes"
+        ],
+        "title": "BulkTransitionResponse",
         "type": "object"
       },
       "CalendarExceptionSpec": {
@@ -674,6 +952,130 @@
           "name"
         ],
         "title": "CalendarSpec",
+        "type": "object"
+      },
+      "CandidateList": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "require_valid_certification": {
+            "title": "Require Valid Certification",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "category",
+          "policy_version",
+          "require_valid_certification"
+        ],
+        "title": "CandidateList",
+        "type": "object"
+      },
+      "CandidateResponse": {
+        "properties": {
+          "at_workload_cap": {
+            "title": "At Workload Cap",
+            "type": "boolean"
+          },
+          "certification_expires_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certification Expires On"
+          },
+          "certified": {
+            "title": "Certified",
+            "type": "boolean"
+          },
+          "contractor_id": {
+            "format": "uuid",
+            "title": "Contractor Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "open_work_orders": {
+            "title": "Open Work Orders",
+            "type": "integer"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "rating_available": {
+            "title": "Rating Available",
+            "type": "boolean"
+          },
+          "registration_id": {
+            "title": "Registration Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "contractor_id",
+          "name",
+          "registration_id",
+          "rank",
+          "score",
+          "open_work_orders",
+          "at_workload_cap",
+          "certified",
+          "certification_expires_on",
+          "rating",
+          "rating_available",
+          "notes"
+        ],
+        "title": "CandidateResponse",
         "type": "object"
       },
       "CategoryCountResponse": {
@@ -2052,6 +2454,91 @@
         "title": "DepartmentSpec",
         "type": "object"
       },
+      "DistributionResponse": {
+        "properties": {
+          "concentration_index": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concentration Index"
+          },
+          "concentration_threshold": {
+            "title": "Concentration Threshold",
+            "type": "number"
+          },
+          "concentration_warning": {
+            "title": "Concentration Warning",
+            "type": "boolean"
+          },
+          "contractor_assignments": {
+            "title": "Contractor Assignments",
+            "type": "integer"
+          },
+          "passed_over_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed Over Fraction"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "scope": {
+            "default": "tenant",
+            "title": "Scope",
+            "type": "string"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/ShareResponse"
+            },
+            "title": "Shares",
+            "type": "array"
+          },
+          "since": {
+            "title": "Since",
+            "type": "string"
+          },
+          "staff_assignments": {
+            "title": "Staff Assignments",
+            "type": "integer"
+          },
+          "total_assignments": {
+            "title": "Total Assignments",
+            "type": "integer"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "window_days",
+          "since",
+          "total_assignments",
+          "contractor_assignments",
+          "staff_assignments",
+          "shares",
+          "concentration_index",
+          "concentration_threshold",
+          "concentration_warning",
+          "passed_over_fraction",
+          "policy_version"
+        ],
+        "title": "DistributionResponse",
+        "type": "object"
+      },
       "DraftRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2247,6 +2734,54 @@
           "description"
         ],
         "title": "FactResponse",
+        "type": "object"
+      },
+      "FundReleaseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "justification": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Justification",
+            "type": "string"
+          }
+        },
+        "required": [
+          "justification"
+        ],
+        "title": "FundReleaseRequest",
+        "type": "object"
+      },
+      "FundReleaseResponse": {
+        "description": "**SIMULATED** (§44). Nothing in this system disburses.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "simulated",
+          "amount"
+        ],
+        "title": "FundReleaseResponse",
         "type": "object"
       },
       "GrantSpec": {
@@ -2783,6 +3318,74 @@
         "title": "LocaleSpec",
         "type": "object"
       },
+      "MilestoneRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "media_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Sha256"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/MilestoneStage"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "MilestoneRequest",
+        "type": "object"
+      },
+      "MilestoneResponse": {
+        "properties": {
+          "media_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Sha256"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "stage",
+          "media_sha256"
+        ],
+        "title": "MilestoneResponse",
+        "type": "object"
+      },
       "MilestoneStage": {
         "description": "§15.5's 30/40/30 gate strip.",
         "enum": [
@@ -3198,7 +3801,8 @@
           "routing_rules",
           "rate_card",
           "trust_thresholds",
-          "perception_calibration"
+          "perception_calibration",
+          "assignment_policy"
         ],
         "title": "PolicyKind",
         "type": "string"
@@ -3972,6 +4576,293 @@
           "justification"
         ],
         "title": "PublicationSpec",
+        "type": "object"
+      },
+      "QueueCard": {
+        "description": "One card. Severity and report count are the *incident's*, not one report's.",
+        "properties": {
+          "actual_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Cost"
+          },
+          "assigned_to_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Id"
+          },
+          "assigned_to_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Type"
+          },
+          "available_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Available Actions",
+            "type": "array"
+          },
+          "budgeted_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budgeted Cost"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "cluster_id": {
+            "format": "uuid",
+            "title": "Cluster Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "department_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Code"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "first_reported": {
+            "title": "First Reported",
+            "type": "string"
+          },
+          "fund_released": {
+            "title": "Fund Released",
+            "type": "boolean"
+          },
+          "milestone_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Milestone Stage"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "report_count": {
+            "title": "Report Count",
+            "type": "integer"
+          },
+          "seconds_to_deadline": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds To Deadline"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "sla_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sla Deadline"
+          },
+          "sla_escalate_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sla Escalate At"
+          },
+          "sla_escalated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sla Escalated At"
+          },
+          "sla_response_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sla Response Deadline"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "ward": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ward"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "cluster_id",
+          "status",
+          "available_actions",
+          "department_id",
+          "department_code",
+          "assigned_to_type",
+          "assigned_to_id",
+          "category",
+          "ward",
+          "severity",
+          "report_count",
+          "first_reported",
+          "sla_deadline",
+          "sla_response_deadline",
+          "sla_escalate_at",
+          "sla_escalated_at",
+          "seconds_to_deadline",
+          "overdue",
+          "budgeted_cost",
+          "actual_cost",
+          "fund_released",
+          "milestone_stage",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "QueueCard",
+        "type": "object"
+      },
+      "QueuePage": {
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QueueCard"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "sort": {
+            "title": "Sort",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "sort",
+          "as_of"
+        ],
+        "title": "QueuePage",
         "type": "object"
       },
       "RealtimeEnvelope": {
@@ -4792,6 +5683,132 @@
         "title": "RunSummary",
         "type": "object"
       },
+      "SavedViewList": {
+        "properties": {
+          "allowed_filters": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Filters",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedViewResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "allowed_filters"
+        ],
+        "title": "SavedViewList",
+        "type": "object"
+      },
+      "SavedViewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "title": "Filters",
+            "type": "object"
+          },
+          "is_shared": {
+            "default": false,
+            "title": "Is Shared",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sort": {
+            "default": "sla",
+            "title": "Sort",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SavedViewRequest",
+        "type": "object"
+      },
+      "SavedViewResponse": {
+        "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "title": "Filters",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_own": {
+            "title": "Is Own",
+            "type": "boolean"
+          },
+          "is_shared": {
+            "title": "Is Shared",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "format": "uuid",
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "sort": {
+            "title": "Sort",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "filters",
+          "sort",
+          "is_shared",
+          "owner_id",
+          "department_id",
+          "is_own"
+        ],
+        "title": "SavedViewResponse",
+        "type": "object"
+      },
       "SeedResponse": {
         "properties": {
           "seeded_kinds": {
@@ -4960,7 +5977,7 @@
         "type": "object"
       },
       "SeverityBreakdown": {
-        "description": "The §13.1 explainability payload, as stored.\n\n``components`` and ``weights`` are separate maps rather than one flattened\nobject because Phase 12's gate requires a scored complaint to reproduce its\nscore from its own breakdown — which needs both the inputs and what each was\nmultiplied by.",
+        "description": "The §13.1 explainability payload, as stored.\n\n``components`` and ``weights`` are separate maps rather than one flattened\nobject because Phase 12's gate requires a scored complaint to reproduce its\nscore from its own breakdown — which needs both the inputs and what each was\nmultiplied by.\n\n**And it needs the three adjustments as well, which is why they are here.**\nThe score is ``max(sum(c*w) * multiplier_applied,\nfloor_applied) * density_multiplier``. With only the two maps a citizen holding this payload\ncould add up the weighted sum and find it did not equal the score they were\nshown, with nothing on the page to explain the gap — the exact opposite of\nwhat §13.1 exists to do. Every field below defaults, so a breakdown stored\nbefore Phase 12 still parses and still reproduces: the defaults are the\nidentity values of the formula.\n\n``missing_components`` is the one field that is not arithmetic. It names the\ncomponents nothing could measure, which took the rubric's\n``missing_component_score`` — because a defaulted 5.0 and a measured 5.0 are\nthe same float, and \"we could not look\" is a different sentence from \"we\nlooked and it was average\".",
         "properties": {
           "components": {
             "additionalProperties": {
@@ -4968,6 +5985,50 @@
             },
             "title": "Components",
             "type": "object"
+          },
+          "density_multiplier": {
+            "default": 1.0,
+            "title": "Density Multiplier",
+            "type": "number"
+          },
+          "floor_applied": {
+            "default": 0.0,
+            "title": "Floor Applied",
+            "type": "number"
+          },
+          "missing_components": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Components",
+            "type": "array"
+          },
+          "multiplier_applied": {
+            "default": 1.0,
+            "title": "Multiplier Applied",
+            "type": "number"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
           },
           "weights": {
             "additionalProperties": {
@@ -5041,6 +6102,64 @@
           "fields"
         ],
         "title": "ShadowSummaryResponse",
+        "type": "object"
+      },
+      "ShareResponse": {
+        "properties": {
+          "assignments": {
+            "title": "Assignments",
+            "type": "integer"
+          },
+          "contractor_id": {
+            "format": "uuid",
+            "title": "Contractor Id",
+            "type": "string"
+          },
+          "mean_selection_rank": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Selection Rank"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "share": {
+            "title": "Share",
+            "type": "number"
+          },
+          "times_passed_over_top_candidate": {
+            "title": "Times Passed Over Top Candidate",
+            "type": "integer"
+          },
+          "times_ranked_first": {
+            "title": "Times Ranked First",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contractor_id",
+          "name",
+          "assignments",
+          "share",
+          "mean_selection_rank",
+          "times_ranked_first",
+          "times_passed_over_top_candidate"
+        ],
+        "title": "ShareResponse",
         "type": "object"
       },
       "ShiftSpec": {
@@ -5124,6 +6243,104 @@
           "ends_at"
         ],
         "title": "ShiftSpec",
+        "type": "object"
+      },
+      "SpendRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "invoice_ref": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Ref"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineRequest"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "SpendRequest",
+        "type": "object"
+      },
+      "SpendResponse": {
+        "properties": {
+          "budgeted_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budgeted Total"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "deviation_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviation Fraction"
+          },
+          "lines": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "rate_card_version": {
+            "title": "Rate Card Version",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "within_tolerance": {
+            "title": "Within Tolerance",
+            "type": "boolean"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "currency",
+          "lines",
+          "total",
+          "budgeted_total",
+          "deviation_fraction",
+          "within_tolerance",
+          "rate_card_version"
+        ],
+        "title": "SpendResponse",
         "type": "object"
       },
       "TaxonomyListResponse": {
@@ -5642,20 +6859,81 @@
         "title": "TokenResponse",
         "type": "object"
       },
-      "TransitionRequest": {
-        "additionalProperties": false,
+      "TrailEntry": {
+        "description": "One event on the work order's own hash chain.",
         "properties": {
-          "reason": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Reason",
+          "event_hash": {
+            "title": "Event Hash",
+            "type": "string"
+          },
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "occurred_at": {
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sequence",
+          "event_type",
+          "occurred_at",
+          "payload",
+          "event_hash"
+        ],
+        "title": "TrailEntry",
+        "type": "object"
+      },
+      "TransitionResponse": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "available_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Available Actions",
+            "type": "array"
+          },
+          "from_status": {
+            "title": "From Status",
+            "type": "string"
+          },
+          "occurred_at": {
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "to_status": {
+            "title": "To Status",
+            "type": "string"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
             "type": "string"
           }
         },
         "required": [
-          "reason"
+          "work_order_id",
+          "action",
+          "from_status",
+          "to_status",
+          "available_actions",
+          "occurred_at"
         ],
-        "title": "TransitionRequest",
+        "title": "TransitionResponse",
         "type": "object"
       },
       "TranslationBundle": {
@@ -5689,6 +6967,105 @@
           "entries"
         ],
         "title": "TranslationBundle",
+        "type": "object"
+      },
+      "UnroutedComplaint": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "cluster_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Id"
+          },
+          "complaint_id": {
+            "format": "uuid",
+            "title": "Complaint Id",
+            "type": "string"
+          },
+          "reported_at": {
+            "title": "Reported At",
+            "type": "string"
+          },
+          "severity_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity Score"
+          },
+          "ward": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ward"
+          }
+        },
+        "required": [
+          "complaint_id",
+          "category",
+          "ward",
+          "severity_score",
+          "cluster_id",
+          "reported_at"
+        ],
+        "title": "UnroutedComplaint",
+        "type": "object"
+      },
+      "UnroutedPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnroutedComplaint"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "UnroutedPage",
         "type": "object"
       },
       "UpdateDraftRequest": {
@@ -6205,6 +7582,207 @@
           "created_at"
         ],
         "title": "WebhookResponse",
+        "type": "object"
+      },
+      "WorkOrderAction": {
+        "description": "What a human (or Phase 15's closure loop) can *do* to a work order.\n\n**The action vocabulary is separate from the status vocabulary, and that\nseparation is the point.** A status answers \"where is this job\"; an action\nanswers \"what was decided\". Two different actions can land on the same\nstatus — ``return_for_rework`` and ``reopen`` both produce ``in_progress``\n— and collapsing them would make the log unable to distinguish a supervisor\nrejecting the evidence from a citizen's dispute being upheld. Those are the\nsame column and very different facts about a department.\n\nHere rather than in ``nemesis.workflow`` for the reason\n``WORK_ORDER_TERMINAL_STATUSES`` gives: ``events.catalog`` validates a\ntransition payload against this vocabulary and must not import an\napplication package, and ``projections.handlers`` applies the resulting\nstatus. Both sit *below* workflow in the dependency order.",
+        "enum": [
+          "assign",
+          "start",
+          "submit_for_verification",
+          "return_for_rework",
+          "close",
+          "dispute",
+          "reopen"
+        ],
+        "title": "WorkOrderAction",
+        "type": "string"
+      },
+      "WorkOrderDetail": {
+        "description": "The card, its chain, and the reports behind the incident.",
+        "properties": {
+          "budget_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Currency"
+          },
+          "budget_lines": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Budget Lines",
+            "type": "array"
+          },
+          "card": {
+            "$ref": "#/components/schemas/QueueCard"
+          },
+          "chain_head_hash": {
+            "title": "Chain Head Hash",
+            "type": "string"
+          },
+          "chain_sequence": {
+            "title": "Chain Sequence",
+            "type": "integer"
+          },
+          "complaint_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Complaint Ids",
+            "type": "array"
+          },
+          "fund_release_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Release Amount"
+          },
+          "fund_released_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Released At"
+          },
+          "invoice_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Ref"
+          },
+          "last_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Action"
+          },
+          "last_action_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Action At"
+          },
+          "last_action_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Action Reason"
+          },
+          "milestones": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Milestones",
+            "type": "array"
+          },
+          "rate_card_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Card Version"
+          },
+          "spend_deviation_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend Deviation Fraction"
+          },
+          "spend_lines": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Spend Lines",
+            "type": "array"
+          },
+          "spend_within_tolerance": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend Within Tolerance"
+          },
+          "trail": {
+            "items": {
+              "$ref": "#/components/schemas/TrailEntry"
+            },
+            "title": "Trail",
+            "type": "array"
+          }
+        },
+        "required": [
+          "card",
+          "chain_sequence",
+          "chain_head_hash",
+          "trail",
+          "complaint_ids",
+          "budget_lines",
+          "spend_lines",
+          "spend_deviation_fraction",
+          "spend_within_tolerance",
+          "invoice_ref",
+          "budget_currency",
+          "rate_card_version",
+          "milestones",
+          "fund_release_amount",
+          "fund_released_at",
+          "last_action",
+          "last_action_reason",
+          "last_action_at"
+        ],
+        "title": "WorkOrderDetail",
         "type": "object"
       },
       "WorkOrderStatus": {
@@ -6966,6 +8544,47 @@
           "delegated"
         ],
         "title": "GrantResponse",
+        "type": "object"
+      },
+      "nemesis__api__v1__policies__TransitionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "TransitionRequest",
+        "type": "object"
+      },
+      "nemesis__api__v1__work_orders__TransitionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/WorkOrderAction"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "TransitionRequest",
         "type": "object"
       }
     }
@@ -9023,7 +10642,7 @@
     },
     "/api/v1/control-plane/policies/seed-baselines": {
       "post": {
-        "description": "The backfill path for tenants provisioned before Phase 6.\n\nIdempotent: a kind that already has any revision is skipped, so running this\nacross a fleet twice is safe and it cannot clobber a tenant that has since\ntuned its own rubric. New tenants get this automatically at provisioning —\nthis endpoint exists for the ones that predate the table.",
+        "description": "The backfill path for tenants provisioned before Phase 6.\n\nIdempotent: a kind that already has any revision is skipped, so running this\nacross a fleet twice is safe and it cannot clobber a tenant that has since\ntuned its own rubric. New tenants get this automatically at provisioning —\nthis endpoint exists for the ones that predate the table.\n\n**It applies the tenant's own template documents too, not just the platform\nbaseline.** Since ADR-0069 a template may carry policy documents of its own —\nPhase 10's fitted per-category dedup radii are a municipality's — and\nprovisioning seeds them. A backfill that seeded only the baseline would hand\na legacy municipality tenant the category-free 50 m default while every\ntenant onboarded after it got measured radii, which is the kind of\ndifference that is invisible until two tenants dedup differently and nobody\ncan say why. The template is read from the tenant's own\n``provisioned_from_template``, so this cannot apply a shape the tenant was\nnever provisioned from.",
         "operationId": "seed_baselines_api_v1_control_plane_policies_seed_baselines_post",
         "parameters": [
           {
@@ -9640,7 +11259,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TransitionRequest"
+                "$ref": "#/components/schemas/nemesis__api__v1__policies__TransitionRequest"
               }
             }
           },
@@ -13042,6 +14661,872 @@
         "summary": "Published API versions and their deprecation clock",
         "tags": [
           "developers"
+        ]
+      }
+    },
+    "/api/v1/work-orders": {
+      "get": {
+        "description": "Breached work first, then by deadline, then by severity. See ``workflow.queue``.\n\n**The scope restriction is in the query, including the count.** A\ndepartment head whose grant covers one unit gets a page of their own rows\nunder a total that describes their own rows — the Phase 13 gate clause says\n\"including pagination counts\" precisely because filtering the page while\ncounting everything is the leak that looks like it works.",
+        "operationId": "list_work_orders_api_v1_work_orders_get",
+        "parameters": [
+          {
+            "description": "One work-order status. Omit for all live work.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One work-order status. Omit for all live work.",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_closed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Closed",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assigned_to_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assigned To Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unassigned_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Unassigned Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "overdue_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Overdue Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "'sla' (default) or 'severity'",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "sla",
+              "description": "'sla' (default) or 'severity'",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The §15.1 triage queue, scoped to this session's grants",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/assignment-distribution": {
+      "get": {
+        "description": "Shares, concentration, and how often the top candidate was passed over.\n\n**Tenant-wide, and that is deliberate — with a consequence stated.** The\nreport is read from the event log, where an assignment event carries the\nassignee and the rank and *not* the department the job belonged to. Scoping\nit per department would need either a join back to rows that have since been\nreassigned, or a payload field no event carries. So this route requires\n``work_orders:read`` **held somewhere** and reports the whole tenant.\n\nThat is the right trade for what the surface is for: a concentration pattern\nthat is invisible unless you already know which ward to look in is not an\naudit. It does mean a ward-scoped officer sees tenant-wide assignment\n*counts* — contractor names and totals, no citizen data, no complaint, no\nlocation — and ``docs/PHASES.md`` carries it as Phase 14's one open clause,\nwith Phase 23's warehouse as the place a per-department cut belongs.",
+        "operationId": "assignment_distribution_api_v1_work_orders_assignment_distribution_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1095,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Window Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DistributionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Who gets the work — the §15.3/§17 favouritism surface",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/bulk/transitions": {
+      "post": {
+        "description": "Apply one action to many work orders, authorizing and committing each.\n\n**Each row is a savepoint and a separate decision.** The alternatives were\nboth wrong: one transaction loses forty-nine legal moves to one illegal one,\nand one permission check for the whole batch is the Phase 13 gate's failure\nat fifty times the blast radius. A row the session may not touch, or that is\nin the wrong status, is refused *in the response* with the reason the\nsingle-row route would have given.\n\nDuplicate ids are collapsed first. The same id twice would mean the second\nattempt fails as an illegal transition — a correct refusal to a question\nnobody asked, which reads as a bug in the client's selection logic.",
+        "operationId": "bulk_transition_api_v1_work_orders_bulk_transitions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkTransitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkTransitionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One action across a selection, row by row",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/unrouted": {
+      "get": {
+        "description": "The work nobody can see, made visible.\n\n``RoutingRules`` has no fallback department on purpose — \"a fallback\ndepartment is where misrouted work goes to be ignored\" — so a complaint that\nmatched no approved rule has no work order and appears on no board. This is\nthe surface where that becomes a thing an operator notices in a morning\nrather than in a quarterly review, and the fix is adding the rule that was\nmissing.\n\nScoped by the *complaint* visibility condition, not the work-order one:\nthere is no work order to scope by, which is the whole point. A\ndepartment-scoped grant therefore sees nothing here, because an unrouted\ncomplaint has no department — stated rather than left to be discovered.",
+        "operationId": "list_unrouted_api_v1_work_orders_unrouted_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnroutedPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scored complaints that no routing rule matched",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/views": {
+      "get": {
+        "description": "This session's own views, plus the shared ones it may see.\n\nThe shared half is narrowed by the viewer's department grants: a view shared\nwith a unit the session has no grant on is not theirs to read, because the\nfilters in it name that unit's departments and assignees.",
+        "operationId": "list_views_api_v1_work_orders_views_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Saved triage-queue views",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      },
+      "post": {
+        "description": "Save a filter set, for yourself or for one department.\n\nGuarded by ``work_orders:read`` rather than a permission of its own: a view\nis a bookmark over rows the session can already see, and inventing\n``views:write`` would add a row to the permission registry that guards no\nnew access. The scope check is ``decisions.visible``, which is also what the\nCI checker requires of a route declaring a scopable permission.",
+        "operationId": "create_view_api_v1_work_orders_views_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save a triage-queue view",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/views/{view_id}": {
+      "delete": {
+        "description": "Yours only. See ``workflow.views.remove`` on the known limit.",
+        "operationId": "delete_view_api_v1_work_orders_views__view_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "view_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "View Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete one of your own saved views",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}": {
+      "get": {
+        "description": "The card, the chain, and the reports behind the incident.\n\n**This route is the Phase 14 gate clause.** \"A work order's full evidence\ntrail is scoped correctly to every role that can see it\" — so the row is\nloaded, described by ``work_order_resource``, and the decision is taken\nagainst *that* before any event is read. The load is tenant-scoped, so the\nworst an out-of-scope caller achieves is a read whose result they never see,\nand the 403 names the permission and nothing about the row.\n\nThe trail is the raw chain, not the citizen-facing shaped ledger\n(``events.disclosure``): the reader here holds an operator grant on this\nspecific job, and the §6.1 obligation to a department being asked why their\nwork was returned is the whole payload, not a redaction of it.",
+        "operationId": "get_work_order_api_v1_work_orders__work_order_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One work order, with its full evidence trail",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/assignment": {
+      "post": {
+        "description": "Record the assignment, and the rank the server computed for it.\n\n**The request cannot carry a selection rank.** ``AssignRequest`` has no such\nfield, by design: a client-supplied rank would let a console post\n``selection_rank: 1`` beside its favourite firm, and the event log — the\nthing §17's favouritism audit reads — would record a top pick the ranking\nnever produced.",
+        "operationId": "assign_work_order_api_v1_work_orders__work_order_id__assignment_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assign the job to staff or to a contractor (§15.3)",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/budget": {
+      "post": {
+        "description": "Price the lines server-side. The request carries quantities, never rates.",
+        "operationId": "allocate_budget_api_v1_work_orders__work_order_id__budget_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cost the job against the effective rate card (§15.4)",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/candidates": {
+      "get": {
+        "description": "The ranking, with every input that produced it.\n\nReturned before the decision so the officer sees the same list the server\nwill check their choice against. A picker built from a different query than\nthe one that validates the pick is a picker that offers illegal options.",
+        "operationId": "list_candidates_api_v1_work_orders__work_order_id__candidates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The §15.3 ranked contractor field for this job",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/fund-release": {
+      "post": {
+        "description": "**SIMULATED.** Nothing in this system disburses.\n\nThe event is ``fund_release_simulated``, the response carries\n``simulated: true``, and the column comment says the same thing. §44 requires\nthe label in the data model, the API and the UI; this is two of the three,\nand the third is Track E's.\n\nThe gate is evidence at the completion milestone, read from the replayed log\nrather than from the ``milestone_stage`` column — which only remembers the\nmost recent stage and would let a job that logged a later note at ``mid``\nappear never to have finished.",
+        "operationId": "release_funds_api_v1_work_orders__work_order_id__fund_release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundReleaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record a SIMULATED fund release (§15.5, §44)",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/milestones": {
+      "post": {
+        "description": "Evidence, by content address or by note. Nothing is uploaded here.\n\nThe media reference must already resolve to a **redacted** artefact in this\ntenant: Phase 22's field app is what uploads, and §22.1's fail-closed rule\nmeans a quarantine address must not travel through an API at all.",
+        "operationId": "record_milestone_api_v1_work_orders__work_order_id__milestones_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilestoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestoneResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Attach evidence to a milestone stage (§15.5)",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/spend": {
+      "post": {
+        "description": "The variance is measured and recorded. No finding is made — see §6.5.",
+        "operationId": "record_spend_api_v1_work_orders__work_order_id__spend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record what was spent, and the §17.2 variance",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/transitions": {
+      "post": {
+        "description": "One move, as an event. There is no route that writes a status.\n\nAn illegal move is a 409 naming the statuses the action *is* legal from, so\na board that has fallen behind the log tells its user what happened rather\nthan failing opaquely.",
+        "operationId": "transition_work_order_api_v1_work_orders__work_order_id__transitions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/nemesis__api__v1__work_orders__TransitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransitionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Move the work order through the §9.2 state machine",
+        "tags": [
+          "work orders",
+          "workflow"
         ]
       }
     },

@@ -68,6 +68,7 @@ fault-injection tests in Phase 25.
 |---|---|---|
 | [dependency-down.md](dependency-down.md) | any — readiness failing | critical |
 | [redis-unavailable.md](redis-unavailable.md) | `redis` — broker, results, flag store | critical |
+| [osm-enrichment-degraded.md](osm-enrichment-degraded.md) | `osm` — the severity enrichment cache; a *precision* loss, never an outage | warning |
 
 ### Service level
 
@@ -95,6 +96,7 @@ integrity of evidence rather than about availability.
 | Page | Covers | Severity |
 |---|---|---|
 | [event-chain-integrity.md](event-chain-integrity.md) | A chain no longer recomputes, or the sweep that detects that has stopped | **critical** |
+| [sla-escalation.md](sla-escalation.md) | A §27.2 deadline passed, or the sweep that watches deadlines fell behind | warning |
 | [taxonomy-misconfiguration.md](taxonomy-misconfiguration.md) | A control-plane change made a tenant's complaints stop making sense | warning |
 | [policy-rollback.md](policy-rollback.md) | A governed policy change made things worse; roll it back | warning |
 | [policy-certification-blocked.md](policy-certification-blocked.md) | An activation was refused because the candidate has no passing certificate | info |
@@ -125,6 +127,20 @@ that genuinely stops working while the models are down.
 | Page | Covers | Severity |
 |---|---|---|
 | [perception-model-unavailable.md](perception-model-unavailable.md) | CLIP, e5 or Whisper will not load, so every report parks as `pending_classification` | high |
+
+### Department workflow (Phase 14)
+
+Neither page is an outage. The first is about *evidence* — the board and the log
+disagreeing is the one failure that undermines the claim the whole system makes —
+and the second is about *fairness*, which has no alarm and no deadline, and whose
+whole procedure is "measure, then do not conclude". §6.5 is why: the contractor's
+own view of their record and the appeal path ship in Phase 17, so nothing here
+ends in a finding against a firm.
+
+| Page | Covers | Severity |
+|---|---|---|
+| [work-order-projection-drift.md](work-order-projection-drift.md) | A work order's status and its event log disagree | **critical** |
+| [assignment-concentration.md](assignment-concentration.md) | One contractor holds most of the work; thin market or pattern | info |
 
 ### Public API & integrations (Phase 4)
 

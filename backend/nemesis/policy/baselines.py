@@ -33,6 +33,7 @@ from typing import Final
 
 from nemesis.config import DedupSettings, SeveritySettings
 from nemesis.policy.documents import (
+    AssignmentPolicy,
     DedupBand,
     DedupThresholds,
     PerceptionCalibration,
@@ -124,6 +125,15 @@ def _dedup_thresholds() -> DedupThresholds:
     proposes better ones as drafts, from real human merge decisions, which is
     the mechanism that makes this a starting point rather than a guess nobody
     revisits.
+
+    **The per-category radii Phase 10 fitted are deliberately not here.** They
+    name ``pothole`` and ``open_manhole``, which are a municipality's taxonomy
+    and not a campus's or an industrial park's, and this document is seeded to
+    every tenant — so a band for one would be refused by
+    ``service._validate_references`` for two of the three templates, and rightly:
+    an entry that never resolves reads on screen exactly like one that works.
+    They live in ``control_plane/templates/municipality.json`` instead, beside
+    the taxonomy whose keys they name. See ADR-0069.
     """
     return DedupThresholds(
         bands=(
@@ -293,6 +303,28 @@ def _trust_thresholds() -> TrustThresholds:
     return TrustThresholds()
 
 
+def _assignment_policy() -> AssignmentPolicy:
+    """Phase 14's §15.3 ranking posture, at its declared defaults.
+
+    **Baselined even though ratings do not exist yet, and that is the reason it
+    is baselined.** ``contractors.computed_rating`` is written by Phase 17, so
+    today every candidate is ranked on available capacity alone — which is a
+    defensible way to dispatch and an *awful* thing to leave undefined. Without
+    a document, the alternatives are a tenant that cannot assign to a contractor
+    until somebody authors a policy, or a formula hidden in
+    ``workflow.assignment``; the first blocks the work and the second is
+    critique-log defect #2.
+
+    The numbers are argued at the fields rather than restated here, for the
+    reason ``_trust_thresholds`` gives. The one worth repeating: the rating
+    weight is the larger of the two, so the day Phase 17 lands, every tenant on
+    this baseline starts ranking by performance without anybody redrafting
+    anything — and until then the redistribution rule in ``score_candidate``
+    means the unused weight is not silently scoring zero for everybody.
+    """
+    return AssignmentPolicy()
+
+
 def _perception_calibration() -> PerceptionCalibration:
     """Phase 9's confidence posture, with no per-category entries at all.
 
@@ -323,6 +355,7 @@ _BASELINES: Final[dict[PolicyKind, object]] = {
     PolicyKind.SLA_MATRIX: _sla_matrix,
     PolicyKind.TRUST_THRESHOLDS: _trust_thresholds,
     PolicyKind.PERCEPTION_CALIBRATION: _perception_calibration,
+    PolicyKind.ASSIGNMENT_POLICY: _assignment_policy,
 }
 
 #: The kinds a tenant is provisioned with. Ordered for a readable event log —
@@ -343,6 +376,11 @@ SEEDED_KINDS: Final[tuple[PolicyKind, ...]] = (
     # confidence nobody chose) or abstaining on everything (a system that
     # classifies nothing until an operator notices).
     PolicyKind.PERCEPTION_CALIBRATION,
+    # Phase 14. Last, and seeded for the reason ``_assignment_policy`` gives:
+    # a tenant that cannot dispatch to a contractor until an administrator has
+    # authored a ranking formula is a tenant whose first week is spent on a
+    # document nobody has an opinion about yet.
+    PolicyKind.ASSIGNMENT_POLICY,
 )
 
 

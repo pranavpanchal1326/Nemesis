@@ -151,13 +151,38 @@ def _pipeline_stage_degraded(state: ProjectedState, event: ProjectionEvent) -> P
 
 @projector(EntityType.COMPLAINT, "severity_scored")
 def _severity_scored(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """§13.1's breakdown, written so the score can be recomputed from it alone.
+
+    **The breakdown carries every term of the formula, not just the weighted
+    inputs.** It used to hold ``components`` and ``weights`` only, which is
+    §9.4's v1 shape and cannot keep Phase 12's first gate clause: the score is
+    ``max(sum(c*w) * multiplier, floor) * density``, so a complaint in a category
+    with an override logged a table that visibly did not add up to its own
+    score. The payload is upcast before it reaches here, so a v1 event projects
+    with the identity values and still reproduces.
+
+    ``score`` is repeated inside the JSONB although ``severity_score`` sits
+    beside it in its own column. That redundancy is deliberate: the breakdown is
+    what §13.1 shows a citizen and what the public API serves, and a reader
+    holding it must be able to check the arithmetic without also being handed
+    the column it came from.
+    """
     payload = event.payload
     state.update(
         {
             "severity_score": payload["score"],
             "severity_breakdown": {
+                "score": payload["score"],
                 "components": payload["components"],
                 "weights": payload["weights"],
+                "multiplier_applied": payload["multiplier_applied"],
+                "floor_applied": payload["floor_applied"],
+                "density_multiplier": payload["density_multiplier"],
+                # Which components were defaulted rather than measured. A 5.0
+                # that was defaulted and a 5.0 that was measured are the same
+                # float, and §13.1 owes a citizen the difference.
+                "missing_components": payload["missing_components"],
+                "reason": payload["reason"],
             },
             "severity_policy_version": payload["policy_version"],
         }
@@ -408,6 +433,48 @@ def _work_order_created(state: ProjectedState, event: ProjectionEvent) -> Projec
     return state
 
 
+@projector(EntityType.WORK_ORDER, "sla_assigned")
+def _sla_assigned(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """§27.2's three instants, plus the budget that produced them.
+
+    A later ``sla_assigned`` supersedes an earlier one — a retuned matrix, a
+    redrawn calendar, a reassignment to a department that works different hours
+    — and because it is a separate event rather than a field on
+    ``work_order_created``, the history shows the deadline moving instead of
+    requiring an edit the chain forbids.
+
+    ``sla_escalated_at`` is cleared, deliberately. A deadline that moves outward
+    un-breaches the work order, and leaving the flag set would mean the new
+    deadline could never escalate — a job silently exempted from §27.2 by having
+    once been late.
+    """
+    payload = event.payload
+    state.update(
+        {
+            "sla_deadline": payload["resolution_deadline"],
+            "sla_response_deadline": payload["response_deadline"],
+            "sla_escalate_at": payload["escalate_at"],
+            "sla_policy_version": payload["policy_version"],
+            "sla_escalated_at": None,
+        }
+    )
+    return state
+
+
+@projector(EntityType.WORK_ORDER, "sla_escalated")
+def _sla_escalated(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """Records that an escalation fired, which is what makes the sweep idempotent.
+
+    The status is untouched. §27.2 escalation is a notification, not a state
+    transition: a breached job is still in progress, and moving it to some
+    `escalated` status would take it out of whatever queue the crew is actually
+    working from.
+    """
+    state["sla_escalated_at"] = event.payload["observed_at"]
+    state["sla_escalation_kind"] = event.payload["kind"]
+    return state
+
+
 @projector(EntityType.WORK_ORDER, "work_order_assigned")
 def _work_order_assigned(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
     payload = event.payload
@@ -416,11 +483,133 @@ def _work_order_assigned(state: ProjectedState, event: ProjectionEvent) -> Proje
             "status": WorkOrderStatus.ASSIGNED.value,
             "assignee_type": payload["assignee_type"],
             "assignee_id": str(payload["assignee_id"]),
-            "sla_deadline": payload["sla_deadline"],
             "sla_policy_version": payload.get("sla_policy_version"),
             "selection_rank": payload.get("selection_rank"),
         }
     )
+    # **Only set when the payload carries one.** v2 made ``sla_deadline``
+    # nullable (a tenant with no SLA matrix, an unscored incident), and
+    # assigning the null through would *clear* a deadline ``sla_assigned`` had
+    # already established — silently exempting the job from the §27.2 sweep,
+    # with a row that still looks complete. An assignment is not the event that
+    # decides a deadline; ``sla_assigned`` is.
+    if payload.get("sla_deadline") is not None:
+        state["sla_deadline"] = payload["sla_deadline"]
+    return state
+
+
+@projector(EntityType.WORK_ORDER, "work_order_transitioned")
+def _work_order_transitioned(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """Apply one move of the §9.2 state machine.
+
+    The status is taken from ``to_status`` rather than recomputed from the
+    action, and that is safe because the payload schema refuses a triple the
+    state machine does not contain — ``WorkOrderTransitionedV1`` validates
+    ``(action, from_status, to_status)`` against
+    ``domain.lifecycle.WORK_ORDER_TRANSITIONS``. Recomputing here would put the
+    table in two places, and the projection layer must not import
+    ``nemesis.workflow``.
+
+    ``from_status`` is deliberately **not** checked against the state the
+    replay has reached. A projector that refused a mismatch would make one bad
+    historical row poison every subsequent replay of that work order, which is
+    an outage with no recovery path; the append path is where legality is
+    enforced, and it was.
+    """
+    payload = event.payload
+    state.update(
+        {
+            "status": payload["to_status"],
+            "last_action": payload["action"],
+            "last_action_reason": payload.get("reason"),
+            "last_action_at": event.occurred_at,
+        }
+    )
+    return state
+
+
+@projector(EntityType.WORK_ORDER, "budget_allocated")
+def _budget_allocated(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """A costing, superseding any earlier one.
+
+    Superseding rather than accumulating: a budget is an estimate of what the
+    job will cost, revising an estimate is ordinary, and two allocations that
+    summed would make the total depend on how many times somebody opened the
+    form. The history keeps both, which is the point of recording it as an
+    event rather than as a column write.
+    """
+    payload = event.payload
+    state.update(
+        {
+            "budgeted_cost": payload["total"],
+            "budget_currency": payload["currency"],
+            "budget_lines": payload["lines"],
+            "rate_card_version": payload["rate_card_version"],
+            "funding_source": payload.get("funding_source"),
+            "fiscal_year": payload.get("fiscal_year"),
+        }
+    )
+    return state
+
+
+@projector(EntityType.WORK_ORDER, "budget_spent")
+def _budget_spent(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    payload = event.payload
+    state.update(
+        {
+            "actual_cost": payload["total"],
+            "budget_currency": payload["currency"],
+            "spend_lines": payload["lines"],
+            "spend_deviation_fraction": payload.get("deviation_fraction"),
+            # Recorded, never recomputed: the tolerance belonged to the rate
+            # card revision that applied, and a later card can legitimately
+            # loosen it. See ``BudgetSpentV1``.
+            "spend_within_tolerance": payload["within_tolerance"],
+            "invoice_ref": payload.get("invoice_ref"),
+        }
+    )
+    return state
+
+
+@projector(EntityType.WORK_ORDER, "milestone_evidence_uploaded")
+def _milestone_evidence_uploaded(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """Append to the milestone trail, and advance the current stage.
+
+    The trail is a list rather than a stage column alone, because the question
+    the fund-release gate asks is "has evidence been recorded at *completion*",
+    and a single column only remembers the most recent stage — a crew that
+    photographed completion and then logged a follow-up note at ``mid`` would
+    appear never to have finished.
+    """
+    payload = event.payload
+    trail: list[Any] = list(state.get("milestones", []))
+    trail.append(
+        {
+            "stage": payload["stage"],
+            "media_sha256": payload.get("media_sha256"),
+            "note": payload.get("note"),
+            "actor_label": payload.get("actor_label"),
+            "at": event.occurred_at,
+        }
+    )
+    state["milestones"] = trail
+    state["milestone_stage"] = payload["stage"]
+    return state
+
+
+@projector(EntityType.WORK_ORDER, "fund_release_simulated")
+def _fund_release_simulated(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """SIMULATED (§44). Sets a flag; nothing in this system disburses.
+
+    The projected key is ``fund_released`` because that is the column §9.2
+    named, and the column comment, the event type's own name
+    (``fund_release_simulated``) and the API response all carry the label. There
+    is no event in this registry that records a real disbursement.
+    """
+    state["fund_released"] = True
+    state["fund_release_amount"] = event.payload.get("amount")
+    state["fund_released_at"] = event.occurred_at
+    state["fund_release_justification"] = event.payload["justification"]
     return state
 
 

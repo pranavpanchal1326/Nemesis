@@ -372,6 +372,21 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
     assert "nemesis.integrations.fan_out" in registered
     assert "nemesis.integrations.dispatch" in registered
     assert "nemesis.integrations.sweep" in registered
+    # Phase 12. §27.2's escalation sweep, and the same "nothing happened"
+    # failure: a breached deadline that nobody is ever told about is
+    # indistinguishable from a deadline that was met.
+    assert "nemesis.sla.sweep_escalations" in registered
+    # Phase 12 again, §12.5's density re-score. Same reasoning: a complaint whose
+    # cluster turned dense and which nobody ever re-scored is indistinguishable
+    # from one the rule correctly declined.
+    assert "nemesis.severity.sweep_density_rescores" in registered
+    # Phase 12, B-12.4. The OSM cache warmer is the *only* thing that ever fills
+    # the road and POI tables, and the pipeline cannot fetch a square itself by
+    # construction. A worker that never loaded this task therefore degrades every
+    # severity score in the system to two measured components out of four, with
+    # each one honestly declared absent — which is indistinguishable from a city
+    # that genuinely has no mapped roads.
+    assert "nemesis.enrichment.warm_osm_cache" in registered
 
     # Redis implements `task_acks_late` as a visibility timeout, not as an
     # acknowledgement, so an unset value means a worker killed mid-task has its
@@ -390,6 +405,9 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
         "nemesis.integrations.fan_out",
         "nemesis.integrations.dispatch",
         "nemesis.integrations.sweep",
+        "nemesis.sla.sweep_escalations",
+        "nemesis.severity.sweep_density_rescores",
+        "nemesis.enrichment.warm_osm_cache",
     }
 
 

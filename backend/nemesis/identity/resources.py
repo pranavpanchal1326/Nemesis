@@ -47,6 +47,8 @@ from sqlalchemy.orm import InstrumentedAttribute
 from nemesis.db.models.complaint import Complaint
 from nemesis.db.models.organisation import Department, Zone
 from nemesis.db.models.taxonomy import TaxonomyNode
+from nemesis.db.models.work_order import WorkOrder
+from nemesis.domain.lifecycle import AssigneeType
 from nemesis.identity import permissions as perms
 from nemesis.identity.scopes import Resource, Visibility
 from nemesis.tenancy.context import tenant_scope
@@ -143,6 +145,181 @@ async def review_item_resource(
         zone_path=resource.zone_path,
         taxonomy_path=resource.taxonomy_path,
     )
+
+
+async def work_order_resource(
+    session: AsyncSession, *, tenant_id: uuid.UUID, order: WorkOrder
+) -> Resource:
+    """Describe a work order by every attribute a grant can test.
+
+    **The one resource in this product that all five scope kinds reach**, which
+    is what makes §15.1's "the queue is role-scoped automatically" a claim
+    rather than a hope:
+
+    ``department_path``
+        from ``work_orders.department_id``, written by Phase 12's routing. This
+        is the scope that did not work for complaints until routing landed —
+        ``complaint_resource`` says so above — and it works here from day one.
+    ``zone_path`` / ``taxonomy_path``
+        from the incident's **earliest** complaint. The earliest rather than any
+        complaint, so a grant's answer does not change when a duplicate joins
+        the cluster: an officer who could act on a job at 09:00 and could not at
+        09:05 would reasonably conclude the product was broken.
+    ``contractor_id``
+        when the job is assigned to a firm, so a contractor's sub-users see
+        their own work and nothing else.
+    ``attached_user_ids``
+        the assigned staff member, which is what ``self`` scope tests. This is
+        the §18.1 field-staff line: a crew member's grant is "the jobs I am on",
+        and that is a relationship, not a place.
+    """
+    department_path: str | None = None
+    zone_path: str | None = None
+    taxonomy_path: str | None = None
+
+    with tenant_scope(tenant_id):
+        if order.department_id is not None:
+            department_path = (
+                await session.execute(
+                    select(Department.path).where(
+                        Department.tenant_id == tenant_id,
+                        Department.id == order.department_id,
+                    )
+                )
+            ).scalar_one_or_none()
+
+        earliest = (
+            await session.execute(
+                select(Complaint.ward, Complaint.category)
+                .where(
+                    Complaint.tenant_id == tenant_id,
+                    Complaint.cluster_id == order.complaint_cluster_id,
+                )
+                .order_by(Complaint.reported_at)
+                .limit(1)
+            )
+        ).first()
+        ward = earliest[0] if earliest is not None else None
+        category = earliest[1] if earliest is not None else None
+
+        if ward:
+            zone_path = (
+                await session.execute(
+                    select(Zone.path).where(Zone.tenant_id == tenant_id, Zone.code == ward)
+                )
+            ).scalar_one_or_none()
+        if category:
+            taxonomy_path = (
+                await session.execute(
+                    select(TaxonomyNode.path).where(
+                        TaxonomyNode.tenant_id == tenant_id,
+                        TaxonomyNode.key == category,
+                    )
+                )
+            ).scalar_one_or_none()
+
+    is_contractor = order.assigned_to_type == AssigneeType.CONTRACTOR.value
+    return Resource(
+        kind=perms.KIND_WORK_ORDER,
+        id=order.id,
+        department_path=department_path,
+        zone_path=zone_path,
+        taxonomy_path=taxonomy_path,
+        contractor_id=order.assigned_to_id if is_contractor else None,
+        attached_user_ids=(
+            frozenset({order.assigned_to_id})
+            if order.assigned_to_id is not None and not is_contractor
+            else frozenset()
+        ),
+    )
+
+
+def work_order_visibility_condition(
+    *, tenant_id: uuid.UUID, allowed: Visibility, viewer_id: uuid.UUID
+) -> ColumnElement[bool] | None:
+    """The ``WHERE`` clause a scoped principal's work-order query must carry.
+
+    ``None`` means no restriction — a tenant-wide grant. The same contract
+    ``complaint_visibility_condition`` has, and the same reason it is a
+    condition rather than a list of ids: the Phase 13 gate clause says
+    "including pagination counts", and a count is computed before any row is
+    seen.
+
+    **``viewer_id`` is a parameter because ``Visibility`` carries only a
+    boolean.** ``includes_self`` says a ``self``-scoped grant participates; it
+    cannot say *whose* self, because a ``Visibility`` is derived from a
+    principal's grants and is not the principal. Passing the id here keeps that
+    separation and makes the self clause explicit at the call site, which is
+    where a reader asks "self meaning who".
+
+    **Zone and taxonomy are ``EXISTS`` over the cluster's complaints.** A work
+    order carries neither — it is against an incident, and the incident's place
+    and category live on the reports that formed it. An ``EXISTS`` rather than a
+    join so a cluster with five reports yields one row, not five.
+    """
+    if allowed.unrestricted:
+        return None
+    if allowed.permits_nothing:
+        return WorkOrder.id.is_(None)
+
+    clauses: list[ColumnElement[bool]] = []
+    if allowed.department_paths:
+        clauses.append(
+            WorkOrder.department_id.in_(
+                select(Department.id).where(
+                    Department.tenant_id == tenant_id,
+                    _path_prefixes(Department.path, allowed.department_paths),
+                )
+            )
+        )
+    if allowed.zone_paths:
+        clauses.append(
+            select(Complaint.id)
+            .where(
+                Complaint.tenant_id == tenant_id,
+                Complaint.cluster_id == WorkOrder.complaint_cluster_id,
+                Complaint.ward.in_(
+                    select(Zone.code).where(
+                        Zone.tenant_id == tenant_id,
+                        _path_prefixes(Zone.path, allowed.zone_paths),
+                    )
+                ),
+            )
+            .exists()
+        )
+    if allowed.taxonomy_paths:
+        clauses.append(
+            select(Complaint.id)
+            .where(
+                Complaint.tenant_id == tenant_id,
+                Complaint.cluster_id == WorkOrder.complaint_cluster_id,
+                Complaint.category.in_(
+                    select(TaxonomyNode.key).where(
+                        TaxonomyNode.tenant_id == tenant_id,
+                        _path_prefixes(TaxonomyNode.path, allowed.taxonomy_paths),
+                    )
+                ),
+            )
+            .exists()
+        )
+    if allowed.contractor_ids:
+        clauses.append(
+            # The assignee type is checked as well as the id. Without it a
+            # contractor organisation whose id happened to equal a staff user's
+            # would see that person's jobs — astronomically unlikely with
+            # UUIDv4 and still the kind of assumption an authorization filter
+            # should not contain.
+            (WorkOrder.assigned_to_type == AssigneeType.CONTRACTOR.value)
+            & WorkOrder.assigned_to_id.in_(allowed.contractor_ids)
+        )
+    if allowed.includes_self:
+        clauses.append(
+            (WorkOrder.assigned_to_type != AssigneeType.CONTRACTOR.value)
+            & (WorkOrder.assigned_to_id == viewer_id)
+        )
+    if not clauses:  # pragma: no cover - permits_nothing covers the empty case
+        return WorkOrder.id.is_(None)
+    return or_(*clauses)
 
 
 def complaint_visibility_condition(
@@ -267,4 +444,6 @@ __all__ = [
     "complaint_resource",
     "complaint_visibility_condition",
     "review_item_resource",
+    "work_order_resource",
+    "work_order_visibility_condition",
 ]

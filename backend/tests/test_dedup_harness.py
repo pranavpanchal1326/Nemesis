@@ -27,7 +27,7 @@ from nemesis.dedup import corpus as corpus_module
 from nemesis.dedup.harness import Measurement, measure
 from nemesis.perception.encoders import EncoderKind, encoder_scope
 from tests.conftest import postgres_required
-from tests.dedup_fixtures import unit_vector
+from tests.dedup_fixtures import two_incident_corpus, unit_vector
 
 pytestmark = [postgres_required, pytest.mark.integration]
 
@@ -138,13 +138,28 @@ async def test_an_encoder_that_cannot_tell_anything_apart_is_caught(
 ) -> None:
     """The test that matters: can the harness report a false merge at all.
 
-    Every report gets the same vector, so the only thing keeping two incidents
-    apart is geography and category — and the corpus deliberately contains
-    same-category incidents inside one radius. The harness must notice and say
-    so, or its "zero false merges" is worthless.
+    Every report gets the same vector, so the only thing that could keep two
+    incidents apart is geography and category. The fixture puts two incidents of
+    one category eight metres apart — inside every radius the baseline carries —
+    so a merge is guaranteed and the harness must notice and say so, or its
+    "zero false merges" is worthless.
+
+    **It uses its own fixture rather than the shipped corpus, and that is the
+    point.** This test previously read its near-pair off
+    ``municipality-dedup-v2``, whose same-category incidents sit 26-35 m apart.
+    When Phase 10's per-category radii were fitted down to 16-20 m, geography
+    alone began separating those pairs and this test started passing vacuously —
+    a blind encoder produced no false merge, and the assertion that the
+    instrument can see one stopped being tested at the moment the instrument's
+    claim got stronger. The fixture is now independent of any radius.
     """
+    del corpus
+    blind_corpus = two_incident_corpus(separation_m=8.0)
     measurement = await run_measure(
-        sessions, tenant=tenant, corpus=corpus, encoder=_KeyedEncoder(lambda text: 1.0)
+        sessions,
+        tenant=tenant,
+        corpus=blind_corpus,
+        encoder=_KeyedEncoder(lambda text: 1.0),
     )
 
     assert measurement.false_merges, "a blind encoder produced no false merge; the harness is blind"

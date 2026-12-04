@@ -76,16 +76,24 @@ class Dependency(StrEnum):
     `scripts/check_runbooks.py`. A dependency the system can degrade against but
     that nobody wrote recovery steps for is a 2am research project.
 
-    Only dependencies that exist today are listed. OSM enrichment (Phase 12) and
-    object storage are not members yet, for the same reason no flag is declared
-    for an unbuilt feature: adding one now would demand a runbook for a failure
-    that cannot occur, and a runbook nobody can rehearse is decoration.
+    Only dependencies that exist today are listed. Object storage is not a
+    member yet, for the same reason no flag is declared for an unbuilt feature:
+    adding one now would demand a runbook for a failure that cannot occur, and a
+    runbook nobody can rehearse is decoration. ``OSM`` was in that sentence
+    until B-12.4 landed, and it is a member now because the failure is real and
+    rehearsable — `docs/runbooks/osm-enrichment-degraded.md`.
     """
 
     DATABASE = "database"
     REDIS = "redis"
     OLLAMA = "ollama"
     WEBSOCKET_HUB = "websocket_hub"
+    #: The OpenStreetMap read API (Overpass), reached only by the cache warmer.
+    #: Degrading against it costs two of §13.1's four severity components, which
+    #: then take the rubric's `missing_component_score` and are named on every
+    #: event — a measurable loss of precision rather than an outage, which is
+    #: why its runbook opens by saying not to treat it as one.
+    OSM = "osm"
 
 
 # --- HTTP ------------------------------------------------------------------
@@ -222,6 +230,166 @@ dedup_merge_reversions_total = Counter(
     "nemesis_dedup_merge_reversions_total",
     "§14.3 compensating reversals. The measured false-positive merge rate in production, "
     "as opposed to the one the fixture set predicts.",
+    registry=REGISTRY,
+)
+
+severity_scores = Histogram(
+    "nemesis_severity_scores",
+    "§13.1 scores as written, by what produced them. Buckets follow the triage bands "
+    "an operator actually reads rather than even tenths: the question this answers is "
+    "whether the queue is filling with 8s, which an even split across the scale hides.",
+    labelnames=("reason",),
+    buckets=(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0),
+    registry=REGISTRY,
+)
+
+severity_missing_components_total = Counter(
+    "nemesis_severity_missing_components_total",
+    "Rubric components that took `missing_component_score` because nothing could "
+    "measure them, by component. Since B-12.4 none of §13.1's four is unmeasurable by "
+    "construction, so the expected steady state is a rate that *falls* as the OSM cache "
+    "warms. A rise means either a measurement that used to work stopped, or reports "
+    "arriving from parts of the city the cache has not reached — `nemesis_osm_enrichment_total` "
+    "and `nemesis_osm_tiles_awaiting_fetch` tell those two apart.",
+    labelnames=("component",),
+    registry=REGISTRY,
+)
+
+osm_enrichment_total = Counter(
+    "nemesis_osm_enrichment_total",
+    "§13.1 OSM-derived components, by component and whether the cache could answer. "
+    "`measured` and `absent` are the two halves of the same question a citizen may "
+    "ask about their score — 'we looked' versus 'we could not' — and the reason a "
+    "component is absent is the label that tells an operator which fix applies.",
+    labelnames=("component", "outcome"),
+    registry=REGISTRY,
+)
+
+osm_tile_fetches_total = Counter(
+    "nemesis_osm_tile_fetches_total",
+    "Cache squares the warmer fetched, by outcome. `empty` is not a failure: an "
+    "unmapped square is a measured fact and scores as one, so separating it from "
+    "`failed` is what stops a legitimately blank area reading as an outage.",
+    labelnames=("outcome",),
+    registry=REGISTRY,
+)
+
+osm_tiles_awaiting_fetch = Gauge(
+    "nemesis_osm_tiles_awaiting_fetch",
+    "Cache squares requested by a complaint and not yet fetched. A gauge, not a "
+    "counter: the question is how much of the city is currently unmeasured, and the "
+    "answer must be able to return to zero. A new deployment starts non-zero and "
+    "drains; a number that climbs without draining is a warmer that has stopped.",
+    multiprocess_mode="max",
+    registry=REGISTRY,
+)
+
+sla_escalations_total = Counter(
+    "nemesis_sla_escalations_total",
+    "§27.2 escalations fired by the sweep, by kind. `approaching` says there is still "
+    "time and `breached` says there is not — different things to be woken by, which is "
+    "why they are a label rather than one counter.",
+    labelnames=("kind",),
+    registry=REGISTRY,
+)
+
+sla_escalation_lateness_seconds = Histogram(
+    "nemesis_sla_escalation_lateness_seconds",
+    "Gap between an escalation becoming due and the sweep noticing. **This is the "
+    "§27.2 gate clause as a metric**: 'escalation fires within one sweep interval of "
+    "the deadline' is a claim about this distribution, so a tail beyond the Beat "
+    "interval means the sweep is falling behind rather than the deadlines being wrong.",
+    buckets=(1.0, 10.0, 30.0, 60.0, 300.0, 900.0, 3600.0, 21600.0),
+    registry=REGISTRY,
+)
+
+routing_decisions_total = Counter(
+    "nemesis_routing_decisions_total",
+    "§15.2 routing outcomes. Four of the five create nothing and three of those look "
+    "identical from the queue — `no_document` (never configured), `unmatched` (an "
+    "incomplete ruleset), `department_missing` (a unit stood down after a rule was "
+    "approved), `unclustered` (dedup degraded) and `already_routed` (a later report "
+    "joining a live job, which is not a problem). An operator asking why work is not "
+    "arriving needs to know which.",
+    labelnames=("outcome",),
+    registry=REGISTRY,
+)
+
+# --- Phase 14: the department workflow -------------------------------------
+#
+# Four families, and the label sets are deliberately narrow. §41's KPI set wants
+# "how is work moving" and "who is getting it"; it does not want a time series
+# per work order, and `test_metrics_cardinality.py` is the thing that stops one
+# arriving by accident.
+
+work_order_transitions_total = Counter(
+    "nemesis_work_order_transitions_total",
+    "Moves through the §9.2 work-order state machine, by action and resulting status. "
+    "Both labels, because they answer different questions: `action` is what somebody "
+    "decided (a return for rework and a citizen dispute are different facts) and "
+    "`to_status` is where the board moved. Bounded by the state machine itself — a "
+    "value outside `domain.lifecycle.WORK_ORDER_TRANSITIONS` cannot be appended.",
+    labelnames=("action", "to_status"),
+    registry=REGISTRY,
+)
+
+work_order_assignments_total = Counter(
+    "nemesis_work_order_assignments_total",
+    "§15.3 assignments, by assignee type (staff / contractor). **Not labelled by "
+    "contractor**: that series is exactly the per-firm time series §17's distribution "
+    "report answers properly, from the log, with the ranking attached — and as a metric "
+    "label it would be unbounded in the one dimension a tenant grows.",
+    labelnames=("assignee_type",),
+    registry=REGISTRY,
+)
+
+contractor_selection_rank = Histogram(
+    "nemesis_contractor_selection_rank",
+    "Where the chosen contractor sat in the §15.3 ranking. **This is the favouritism "
+    "signal as a metric**: a distribution piled at 1 means the ranking is being "
+    "followed, and a long tail means somebody is reaching past the top of the list. It "
+    "says nothing about which firm, which is the distribution report's job.",
+    buckets=(1.0, 2.0, 3.0, 5.0, 10.0, 25.0, 100.0),
+    registry=REGISTRY,
+)
+
+work_order_budget_entries_total = Counter(
+    "nemesis_work_order_budget_entries_total",
+    "Rate-card budget entries, by kind (`allocated` / `spent`). Counts of entries, not "
+    "sums of money: a gauge of rupees would be a financial report built out of a "
+    "monitoring system, which is Phase 23's warehouse and not this.",
+    labelnames=("kind",),
+    registry=REGISTRY,
+)
+
+rate_card_deviations_total = Counter(
+    "nemesis_rate_card_deviations_total",
+    "Spend records outside the §17.2 tolerance of the rate card that priced them. A "
+    "measurement, never a finding — Phase 17 owns `anomaly_flagged` and the appeal path "
+    "§6.5 requires to ship with any accusation.",
+    registry=REGISTRY,
+)
+
+milestone_evidence_total = Counter(
+    "nemesis_milestone_evidence_total",
+    "§15.5 milestone evidence recorded, by stage. Bounded by `MilestoneStage`.",
+    labelnames=("stage",),
+    registry=REGISTRY,
+)
+
+fund_releases_simulated_total = Counter(
+    "nemesis_fund_releases_simulated_total",
+    "Fund-release decisions recorded. **SIMULATED (§44)** — the name carries the label "
+    "because a panel title is read without its help text, and no code path in this "
+    "system disburses.",
+    registry=REGISTRY,
+)
+
+severity_density_rescores_total = Counter(
+    "nemesis_severity_density_rescores_total",
+    "§12.5 cluster-density re-scores. **A threshold rule, not the Investigation "
+    "Agent** — §12.5 requires the two claims stay separable, and this counter is "
+    "deliberately not shared with any agent metric.",
     registry=REGISTRY,
 )
 

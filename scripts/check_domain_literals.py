@@ -45,6 +45,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from _interpreter import require
+
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
 TEMPLATE_DIR = BACKEND / "nemesis" / "control_plane" / "templates"
@@ -83,6 +85,30 @@ DOMAIN_PACKAGES = (
     # decision is made, so a package this check reported "clean" for without
     # reading would be the worst possible omission in the repository.
     "nemesis/identity",
+    # Phase 12. Listed from its first commit, for the same reason, and it is a
+    # package with a live temptation rather than a theoretical one: severity
+    # scoring is where a rubric's *component keys* are supplied, and the gap
+    # between "visual_damage is a component this rubric declares" and "pothole
+    # is a category this city has" is one line of code wide. A per-category
+    # floor compiled in here would be §13.5's whole governance story undone.
+    "nemesis/severity",
+    # Phase 12, routing half. Listed from its first commit. This is the
+    # package that decides which department owns an incident, so a
+    # department code or a ward name compiled in here would be §15.2's
+    # governed ruleset bypassed in the one place nobody would look for it.
+    "nemesis/routing",
+    # Phase 12, SLA half. Listed from its first commit. The sweep scans
+    # work orders across every tenant and writes inside each row's own
+    # scope, which is exactly the shape that needs checking rather than
+    # assuming.
+    "nemesis/sla",
+    # Phase 12, B-12.4. Listed from its first commit, and it is the package in
+    # this tuple with the *least* obvious temptation and therefore the one most
+    # worth checking: `enrichment/scales.py` is a table of literals by
+    # construction. They are OSM's own global tag vocabulary, not this product's
+    # domain data — nobody's taxonomy, roles, wards or locales — and a reviewer
+    # should be able to see that the checker agrees rather than assume it.
+    "nemesis/enrichment",
 )
 
 #: Files inside a domain package that may carry an otherwise-flagged literal,
@@ -292,6 +318,7 @@ def scan_file(path: Path, categories: frozenset[str]) -> list[Finding]:
 
 
 def main() -> int:
+    require("domain literals")
     categories = template_categories()
     if not categories:
         print(

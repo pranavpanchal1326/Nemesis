@@ -34,6 +34,7 @@ import re
 import sys
 from pathlib import Path
 
+from _interpreter import require
 from _console import init, safe
 
 OK, FAIL = init()
@@ -85,6 +86,7 @@ def _contains_string_literal(path: Path, value: str) -> bool:
 
 
 def main() -> int:
+    require("environment parity")
     problems: list[str] = []
 
     for path in (ENV_EXAMPLE, COMPOSE):

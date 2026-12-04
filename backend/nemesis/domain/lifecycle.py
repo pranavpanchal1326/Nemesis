@@ -60,6 +60,27 @@ class WorkOrderStatus(StrEnum):
     DISPUTED = "disputed"
 
 
+#: Work-order statuses that mean the job is finished. Everything else is live work.
+#:
+#: **Expressed as the terminal set rather than the open set, deliberately.** An
+#: allowlist of open statuses silently excludes any status added later, and the
+#: consequences of excluding one are concrete: Phase 12's routing would open a
+#: *second* work order for an incident that already has a live job — duplicated
+#: dispatch, two crews, one pothole — and the §27.2 sweep would stop escalating
+#: it. A denylist fails the other way: a new status counts as open until somebody
+#: says otherwise, which at worst delays creating a job an operator can see is
+#: missing.
+#:
+#: **Here rather than in `routing`, because two packages need it and the cycle is
+#: real.** `routing.work_orders` asks "does this incident already have a live
+#: job" and `sla.sweep` asks "is this job still worth escalating"; routing also
+#: imports `sla.compute` to assign a deadline. With the constant in `routing`
+#: that closed a genuine import cycle — caught at collection time by the test
+#: suite. Which statuses are terminal is a fact about the lifecycle, not about
+#: either caller.
+WORK_ORDER_TERMINAL_STATUSES: tuple[str, ...] = (WorkOrderStatus.CLOSED.value,)
+
+
 class EntityType(StrEnum):
     """What an event's ``entity_id`` refers to.
 
@@ -121,3 +142,97 @@ class MilestoneStage(StrEnum):
     START = "start"
     MID = "mid"
     COMPLETE = "complete"
+
+
+class WorkOrderAction(StrEnum):
+    """What a human (or Phase 15's closure loop) can *do* to a work order.
+
+    **The action vocabulary is separate from the status vocabulary, and that
+    separation is the point.** A status answers "where is this job"; an action
+    answers "what was decided". Two different actions can land on the same
+    status — ``return_for_rework`` and ``reopen`` both produce ``in_progress``
+    — and collapsing them would make the log unable to distinguish a supervisor
+    rejecting the evidence from a citizen's dispute being upheld. Those are the
+    same column and very different facts about a department.
+
+    Here rather than in ``nemesis.workflow`` for the reason
+    ``WORK_ORDER_TERMINAL_STATUSES`` gives: ``events.catalog`` validates a
+    transition payload against this vocabulary and must not import an
+    application package, and ``projections.handlers`` applies the resulting
+    status. Both sit *below* workflow in the dependency order.
+    """
+
+    ASSIGN = "assign"
+    START = "start"
+    SUBMIT_FOR_VERIFICATION = "submit_for_verification"
+    RETURN_FOR_REWORK = "return_for_rework"
+    CLOSE = "close"
+    DISPUTE = "dispute"
+    REOPEN = "reopen"
+
+
+#: The work-order state machine: action → (statuses it may be taken from, the
+#: status it produces).
+#:
+#: **This table is the Phase 14 gate clause "no status is directly editable",
+#: expressed as data.** A transition that is not a key here cannot be requested;
+#: a transition from a status not in its ``from`` set is refused with the set
+#: named. ``scripts/check_work_order_status.py`` then proves the other half —
+#: that no module outside the projection writer assigns ``WorkOrder.status`` at
+#: all — so the only route from one status to the next is an appended event
+#: replayed through a projector.
+#:
+#: **Reassignment is legal and is not a status change.** ``assign`` is listed
+#: from ``assigned`` and ``in_progress`` as well as ``created``, because a crew
+#: going sick mid-job is ordinary and the alternative — closing the order and
+#: opening another — would detach the new job from the citizen's report and from
+#: the SLA clock that started when they filed it.
+#:
+#: **Two actions are deliberately absent.** There is no ``hold``: an ``on_hold``
+#: status would be a migration, an extra kanban column, and a place for work to
+#: be parked out of the §27.2 escalation sweep's sight, which is how a breach
+#: becomes invisible. And ``reopen`` is not offered from ``closed``, only from
+#: ``disputed``: Phase 15 owns the closure loop, and reopening a job the citizen
+#: already confirmed is a decision that needs the confirmation window's evidence
+#: in front of it rather than a button in a triage queue.
+WORK_ORDER_TRANSITIONS: dict[WorkOrderAction, tuple[frozenset[str], str]] = {
+    WorkOrderAction.ASSIGN: (
+        frozenset(
+            {
+                WorkOrderStatus.CREATED.value,
+                WorkOrderStatus.ASSIGNED.value,
+                WorkOrderStatus.IN_PROGRESS.value,
+            }
+        ),
+        WorkOrderStatus.ASSIGNED.value,
+    ),
+    WorkOrderAction.START: (
+        frozenset({WorkOrderStatus.ASSIGNED.value}),
+        WorkOrderStatus.IN_PROGRESS.value,
+    ),
+    WorkOrderAction.SUBMIT_FOR_VERIFICATION: (
+        frozenset({WorkOrderStatus.IN_PROGRESS.value}),
+        WorkOrderStatus.PENDING_VERIFICATION.value,
+    ),
+    WorkOrderAction.RETURN_FOR_REWORK: (
+        frozenset({WorkOrderStatus.PENDING_VERIFICATION.value}),
+        WorkOrderStatus.IN_PROGRESS.value,
+    ),
+    WorkOrderAction.CLOSE: (
+        frozenset({WorkOrderStatus.PENDING_VERIFICATION.value}),
+        WorkOrderStatus.CLOSED.value,
+    ),
+    WorkOrderAction.DISPUTE: (
+        frozenset(
+            {
+                WorkOrderStatus.PENDING_VERIFICATION.value,
+                WorkOrderStatus.CLOSED.value,
+            }
+        ),
+        WorkOrderStatus.DISPUTED.value,
+    ),
+    WorkOrderAction.REOPEN: (
+        frozenset({WorkOrderStatus.DISPUTED.value}),
+        WorkOrderStatus.IN_PROGRESS.value,
+    ),
+}

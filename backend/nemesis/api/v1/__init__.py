@@ -25,6 +25,7 @@ from nemesis.api.v1.public import router as public_router
 from nemesis.api.v1.realtime import router as realtime_router
 from nemesis.api.v1.review import router as review_router
 from nemesis.api.v1.simulations import router as simulations_router
+from nemesis.api.v1.work_orders import router as work_orders_router
 
 #: Mounted by the application factory. The realtime router carries no prefix —
 #: §26.3 fixes the WebSocket path at /ws/pipeline-events, outside the versioned
@@ -71,6 +72,11 @@ api_v1.include_router(places_router)
 # both and the token path logs a deprecation when used.
 api_v1.include_router(auth_router)
 api_v1.include_router(access_router)
+# Phase 14. Beside the review queue rather than under /control-plane, and the
+# same split for the same reason: working a department's queue is operational,
+# and configuring the department is control-plane. The two have different
+# permissions attached, which is what makes the prefix more than cosmetic.
+api_v1.include_router(work_orders_router)
 api_v1.include_router(integrations_router)
 api_v1.include_router(developers_router)
 

@@ -1,19 +1,25 @@
 {
   "name": "starter role library",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Roles installed with a new tenant, and the deployment's own platform roles. Data, not code: a role is a tenant-authored set of permissions (critique-log defect #7), so even the ones NEMESIS ships are a starting point a customer edits by copying. Permission strings are declared in nemesis/identity/permissions.py and validated on write; a typo here fails provisioning rather than producing a role that silently permits nothing.",
   "platform": [
     {
       "code": "platform_support",
       "name": "Platform support",
       "description": "Reads a customer's console through an audited, time-capped impersonation session. Holds no customer permission of its own: everything it can see, it sees as the user it is acting as, and every decision is recorded against the operator's subject.",
-      "permissions": ["impersonation:start", "platform:read"]
+      "permissions": [
+        "impersonation:start",
+        "platform:read"
+      ]
     },
     {
       "code": "platform_admin",
       "name": "Platform administrator",
       "description": "Provisions tenants and reads the deployment's integrity findings. Deliberately does not carry impersonation:start — onboarding a customer and reading their screen are different jobs, and an operator who needs both holds two roles so the audit says which one they were using.",
-      "permissions": ["tenants:provision", "platform:read"]
+      "permissions": [
+        "tenants:provision",
+        "platform:read"
+      ]
     }
   ],
   "tenant": [
@@ -40,7 +46,8 @@
         "grants:delegate",
         "decisions:read",
         "impersonation:read",
-        "integrations:manage"
+        "integrations:manage",
+        "work_orders:read"
       ]
     },
     {
@@ -56,7 +63,13 @@
         "policy:read",
         "users:read",
         "roles:read",
-        "grants:delegate"
+        "grants:delegate",
+        "work_orders:read",
+        "work_orders:transition",
+        "work_orders:assign",
+        "work_orders:budget",
+        "work_orders:evidence",
+        "work_orders:release_funds"
       ]
     },
     {
@@ -69,26 +82,42 @@
         "review:read",
         "taxonomy:read",
         "policy:read",
-        "users:read"
+        "users:read",
+        "work_orders:read",
+        "work_orders:transition",
+        "work_orders:evidence"
       ]
     },
     {
       "code": "field_staff",
       "name": "Field staff",
       "description": "Sees only what they are personally attached to. Granted on the 'self' scope, which is a relationship rather than a place: the rows are defined by who holds the grant, which is why it cannot be delegated.",
-      "permissions": ["complaints:read"]
+      "permissions": [
+        "complaints:read",
+        "work_orders:read",
+        "work_orders:evidence"
+      ]
     },
     {
       "code": "reviewer",
       "name": "Trust & safety reviewer",
       "description": "Works the Phase 8 human review queue and nothing else. The narrowest useful role in the library, and the one worth copying when composing a new one: it holds the two permissions its job needs and no read of the control plane at all.",
-      "permissions": ["review:read", "review:decide", "complaints:read"]
+      "permissions": [
+        "review:read",
+        "review:decide",
+        "complaints:read"
+      ]
     },
     {
       "code": "contractor_lead",
       "name": "Contractor lead",
       "description": "A contractor organisation's own administrator. Granted on a contractor scope, which restricts it to that organisation's rows. Carries no reporter-contact permission: a contractor repairing a road does not need the citizen's phone number, and §22 treats that as a different disclosure from the photograph of the pothole.",
-      "permissions": ["complaints:read", "contractor_users:manage"]
+      "permissions": [
+        "complaints:read",
+        "contractor_users:manage",
+        "work_orders:read",
+        "work_orders:evidence"
+      ]
     },
     {
       "code": "analyst",
@@ -100,7 +129,8 @@
         "policy:read",
         "simulation:read",
         "decisions:read",
-        "impersonation:read"
+        "impersonation:read",
+        "work_orders:read"
       ]
     }
   ]

@@ -842,6 +842,17 @@ export interface paths {
      *     across a fleet twice is safe and it cannot clobber a tenant that has since
      *     tuned its own rubric. New tenants get this automatically at provisioning —
      *     this endpoint exists for the ones that predate the table.
+     *
+     *     **It applies the tenant's own template documents too, not just the platform
+     *     baseline.** Since ADR-0069 a template may carry policy documents of its own —
+     *     Phase 10's fitted per-category dedup radii are a municipality's — and
+     *     provisioning seeds them. A backfill that seeded only the baseline would hand
+     *     a legacy municipality tenant the category-free 50 m default while every
+     *     tenant onboarded after it got measured radii, which is the kind of
+     *     difference that is invisible until two tenants dedup differently and nobody
+     *     can say why. The template is read from the tenant's own
+     *     ``provisioned_from_template``, so this cannot apply a shape the tenant was
+     *     never provisioned from.
      */
     post: operations["seed_baselines_api_v1_control_plane_policies_seed_baselines_post"];
     delete?: never;
@@ -1967,6 +1978,383 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/work-orders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The §15.1 triage queue, scoped to this session's grants
+     * @description Breached work first, then by deadline, then by severity. See ``workflow.queue``.
+     *
+     *     **The scope restriction is in the query, including the count.** A
+     *     department head whose grant covers one unit gets a page of their own rows
+     *     under a total that describes their own rows — the Phase 13 gate clause says
+     *     "including pagination counts" precisely because filtering the page while
+     *     counting everything is the leak that looks like it works.
+     */
+    get: operations["list_work_orders_api_v1_work_orders_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/assignment-distribution": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Who gets the work — the §15.3/§17 favouritism surface
+     * @description Shares, concentration, and how often the top candidate was passed over.
+     *
+     *     **Tenant-wide, and that is deliberate — with a consequence stated.** The
+     *     report is read from the event log, where an assignment event carries the
+     *     assignee and the rank and *not* the department the job belonged to. Scoping
+     *     it per department would need either a join back to rows that have since been
+     *     reassigned, or a payload field no event carries. So this route requires
+     *     ``work_orders:read`` **held somewhere** and reports the whole tenant.
+     *
+     *     That is the right trade for what the surface is for: a concentration pattern
+     *     that is invisible unless you already know which ward to look in is not an
+     *     audit. It does mean a ward-scoped officer sees tenant-wide assignment
+     *     *counts* — contractor names and totals, no citizen data, no complaint, no
+     *     location — and ``docs/PHASES.md`` carries it as Phase 14's one open clause,
+     *     with Phase 23's warehouse as the place a per-department cut belongs.
+     */
+    get: operations["assignment_distribution_api_v1_work_orders_assignment_distribution_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/bulk/transitions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * One action across a selection, row by row
+     * @description Apply one action to many work orders, authorizing and committing each.
+     *
+     *     **Each row is a savepoint and a separate decision.** The alternatives were
+     *     both wrong: one transaction loses forty-nine legal moves to one illegal one,
+     *     and one permission check for the whole batch is the Phase 13 gate's failure
+     *     at fifty times the blast radius. A row the session may not touch, or that is
+     *     in the wrong status, is refused *in the response* with the reason the
+     *     single-row route would have given.
+     *
+     *     Duplicate ids are collapsed first. The same id twice would mean the second
+     *     attempt fails as an illegal transition — a correct refusal to a question
+     *     nobody asked, which reads as a bug in the client's selection logic.
+     */
+    post: operations["bulk_transition_api_v1_work_orders_bulk_transitions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/unrouted": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Scored complaints that no routing rule matched
+     * @description The work nobody can see, made visible.
+     *
+     *     ``RoutingRules`` has no fallback department on purpose — "a fallback
+     *     department is where misrouted work goes to be ignored" — so a complaint that
+     *     matched no approved rule has no work order and appears on no board. This is
+     *     the surface where that becomes a thing an operator notices in a morning
+     *     rather than in a quarterly review, and the fix is adding the rule that was
+     *     missing.
+     *
+     *     Scoped by the *complaint* visibility condition, not the work-order one:
+     *     there is no work order to scope by, which is the whole point. A
+     *     department-scoped grant therefore sees nothing here, because an unrouted
+     *     complaint has no department — stated rather than left to be discovered.
+     */
+    get: operations["list_unrouted_api_v1_work_orders_unrouted_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/views": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Saved triage-queue views
+     * @description This session's own views, plus the shared ones it may see.
+     *
+     *     The shared half is narrowed by the viewer's department grants: a view shared
+     *     with a unit the session has no grant on is not theirs to read, because the
+     *     filters in it name that unit's departments and assignees.
+     */
+    get: operations["list_views_api_v1_work_orders_views_get"];
+    put?: never;
+    /**
+     * Save a triage-queue view
+     * @description Save a filter set, for yourself or for one department.
+     *
+     *     Guarded by ``work_orders:read`` rather than a permission of its own: a view
+     *     is a bookmark over rows the session can already see, and inventing
+     *     ``views:write`` would add a row to the permission registry that guards no
+     *     new access. The scope check is ``decisions.visible``, which is also what the
+     *     CI checker requires of a route declaring a scopable permission.
+     */
+    post: operations["create_view_api_v1_work_orders_views_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/views/{view_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete one of your own saved views
+     * @description Yours only. See ``workflow.views.remove`` on the known limit.
+     */
+    delete: operations["delete_view_api_v1_work_orders_views__view_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One work order, with its full evidence trail
+     * @description The card, the chain, and the reports behind the incident.
+     *
+     *     **This route is the Phase 14 gate clause.** "A work order's full evidence
+     *     trail is scoped correctly to every role that can see it" — so the row is
+     *     loaded, described by ``work_order_resource``, and the decision is taken
+     *     against *that* before any event is read. The load is tenant-scoped, so the
+     *     worst an out-of-scope caller achieves is a read whose result they never see,
+     *     and the 403 names the permission and nothing about the row.
+     *
+     *     The trail is the raw chain, not the citizen-facing shaped ledger
+     *     (``events.disclosure``): the reader here holds an operator grant on this
+     *     specific job, and the §6.1 obligation to a department being asked why their
+     *     work was returned is the whole payload, not a redaction of it.
+     */
+    get: operations["get_work_order_api_v1_work_orders__work_order_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}/assignment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Assign the job to staff or to a contractor (§15.3)
+     * @description Record the assignment, and the rank the server computed for it.
+     *
+     *     **The request cannot carry a selection rank.** ``AssignRequest`` has no such
+     *     field, by design: a client-supplied rank would let a console post
+     *     ``selection_rank: 1`` beside its favourite firm, and the event log — the
+     *     thing §17's favouritism audit reads — would record a top pick the ranking
+     *     never produced.
+     */
+    post: operations["assign_work_order_api_v1_work_orders__work_order_id__assignment_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}/budget": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cost the job against the effective rate card (§15.4)
+     * @description Price the lines server-side. The request carries quantities, never rates.
+     */
+    post: operations["allocate_budget_api_v1_work_orders__work_order_id__budget_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}/candidates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The §15.3 ranked contractor field for this job
+     * @description The ranking, with every input that produced it.
+     *
+     *     Returned before the decision so the officer sees the same list the server
+     *     will check their choice against. A picker built from a different query than
+     *     the one that validates the pick is a picker that offers illegal options.
+     */
+    get: operations["list_candidates_api_v1_work_orders__work_order_id__candidates_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}/fund-release": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record a SIMULATED fund release (§15.5, §44)
+     * @description **SIMULATED.** Nothing in this system disburses.
+     *
+     *     The event is ``fund_release_simulated``, the response carries
+     *     ``simulated: true``, and the column comment says the same thing. §44 requires
+     *     the label in the data model, the API and the UI; this is two of the three,
+     *     and the third is Track E's.
+     *
+     *     The gate is evidence at the completion milestone, read from the replayed log
+     *     rather than from the ``milestone_stage`` column — which only remembers the
+     *     most recent stage and would let a job that logged a later note at ``mid``
+     *     appear never to have finished.
+     */
+    post: operations["release_funds_api_v1_work_orders__work_order_id__fund_release_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}/milestones": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Attach evidence to a milestone stage (§15.5)
+     * @description Evidence, by content address or by note. Nothing is uploaded here.
+     *
+     *     The media reference must already resolve to a **redacted** artefact in this
+     *     tenant: Phase 22's field app is what uploads, and §22.1's fail-closed rule
+     *     means a quarantine address must not travel through an API at all.
+     */
+    post: operations["record_milestone_api_v1_work_orders__work_order_id__milestones_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}/spend": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record what was spent, and the §17.2 variance
+     * @description The variance is measured and recorded. No finding is made — see §6.5.
+     */
+    post: operations["record_spend_api_v1_work_orders__work_order_id__spend_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/{work_order_id}/transitions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Move the work order through the §9.2 state machine
+     * @description One move, as an event. There is no route that writes a status.
+     *
+     *     An illegal move is a 409 naming the statuses the action *is* legal from, so
+     *     a board that has fallen behind the log tells its user what happened rather
+     *     than failing opaquely.
+     */
+    post: operations["transition_work_order_api_v1_work_orders__work_order_id__transitions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/public/{tenant_slug}/zone/{zone_code}/summary": {
     parameters: {
       query?: never;
@@ -2150,6 +2538,36 @@ export interface components {
       /** Rationale */
       rationale: string;
     };
+    /** AssignRequest */
+    AssignRequest: {
+      /**
+       * Assignee Id
+       * Format: uuid
+       */
+      assignee_id: string;
+      assignee_type: components["schemas"]["AssigneeType"];
+    };
+    /** AssignResponse */
+    AssignResponse: {
+      /**
+       * Assignee Id
+       * Format: uuid
+       */
+      assignee_id: string;
+      /** Assignee Type */
+      assignee_type: string;
+      /** Candidates Considered */
+      candidates_considered: number;
+      /** Selection Rank */
+      selection_rank: number | null;
+      /** Status */
+      status: string;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
     /**
      * AssigneeType
      * @description A work order has staff or a contractor, never both — so the assignment control is one control with two modes, not two independent pickers.
@@ -2215,6 +2633,13 @@ export interface components {
       /** Photo */
       photo?: string | null;
     };
+    /** BudgetLineRequest */
+    BudgetLineRequest: {
+      /** Item Code */
+      item_code: string;
+      /** Quantity */
+      quantity: string;
+    };
     /** BudgetLineResponse */
     BudgetLineResponse: {
       /** Allocated Amount */
@@ -2225,6 +2650,33 @@ export interface components {
       spent_amount: string;
       /** Utilisation Rate */
       utilisation_rate: number | null;
+    };
+    /** BudgetRequest */
+    BudgetRequest: {
+      /** Fiscal Year */
+      fiscal_year?: string | null;
+      /** Funding Source */
+      funding_source?: string | null;
+      /** Lines */
+      lines: components["schemas"]["BudgetLineRequest"][];
+    };
+    /** BudgetResponse */
+    BudgetResponse: {
+      /** Currency */
+      currency: string;
+      /** Lines */
+      lines: {
+        [key: string]: unknown;
+      }[];
+      /** Rate Card Version */
+      rate_card_version: string;
+      /** Total */
+      total: string;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
     };
     /** BudgetSummaryResponse */
     BudgetSummaryResponse: {
@@ -2254,6 +2706,39 @@ export interface components {
       tenant_name: string;
       /** Zone Code */
       zone_code: string;
+    };
+    /** BulkOutcome */
+    BulkOutcome: {
+      /** Applied */
+      applied: boolean;
+      /** Error */
+      error?: string | null;
+      /** To Status */
+      to_status?: string | null;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
+    /** BulkTransitionRequest */
+    BulkTransitionRequest: {
+      action: components["schemas"]["WorkOrderAction"];
+      /** Reason */
+      reason?: string | null;
+      /** Work Order Ids */
+      work_order_ids: string[];
+    };
+    /** BulkTransitionResponse */
+    BulkTransitionResponse: {
+      /** Action */
+      action: string;
+      /** Applied */
+      applied: number;
+      /** Outcomes */
+      outcomes: components["schemas"]["BulkOutcome"][];
+      /** Refused */
+      refused: number;
     };
     /** CalendarExceptionSpec */
     CalendarExceptionSpec: {
@@ -2320,6 +2805,47 @@ export interface components {
       working_hours?: {
         [key: string]: components["schemas"]["WorkingWindow"][];
       };
+    };
+    /** CandidateList */
+    CandidateList: {
+      /** Category */
+      category: string | null;
+      /** Items */
+      items: components["schemas"]["CandidateResponse"][];
+      /** Policy Version */
+      policy_version: string;
+      /** Require Valid Certification */
+      require_valid_certification: boolean;
+    };
+    /** CandidateResponse */
+    CandidateResponse: {
+      /** At Workload Cap */
+      at_workload_cap: boolean;
+      /** Certification Expires On */
+      certification_expires_on: string | null;
+      /** Certified */
+      certified: boolean;
+      /**
+       * Contractor Id
+       * Format: uuid
+       */
+      contractor_id: string;
+      /** Name */
+      name: string;
+      /** Notes */
+      notes: string[];
+      /** Open Work Orders */
+      open_work_orders: number;
+      /** Rank */
+      rank: number;
+      /** Rating */
+      rating: number | null;
+      /** Rating Available */
+      rating_available: boolean;
+      /** Registration Id */
+      registration_id: string;
+      /** Score */
+      score: number;
     };
     /** CategoryCountResponse */
     CategoryCountResponse: {
@@ -2848,6 +3374,36 @@ export interface components {
       /** Ward */
       ward?: string | null;
     };
+    /** DistributionResponse */
+    DistributionResponse: {
+      /** Concentration Index */
+      concentration_index: number | null;
+      /** Concentration Threshold */
+      concentration_threshold: number;
+      /** Concentration Warning */
+      concentration_warning: boolean;
+      /** Contractor Assignments */
+      contractor_assignments: number;
+      /** Passed Over Fraction */
+      passed_over_fraction: number | null;
+      /** Policy Version */
+      policy_version: string;
+      /**
+       * Scope
+       * @default tenant
+       */
+      scope?: string;
+      /** Shares */
+      shares: components["schemas"]["ShareResponse"][];
+      /** Since */
+      since: string;
+      /** Staff Assignments */
+      staff_assignments: number;
+      /** Total Assignments */
+      total_assignments: number;
+      /** Window Days */
+      window_days: number;
+    };
     /** DraftRequest */
     DraftRequest: {
       /** Based On Revision */
@@ -2923,6 +3479,26 @@ export interface components {
       kind: string;
       /** Name */
       name: string;
+    };
+    /** FundReleaseRequest */
+    FundReleaseRequest: {
+      /** Justification */
+      justification: string;
+    };
+    /**
+     * FundReleaseResponse
+     * @description **SIMULATED** (§44). Nothing in this system disburses.
+     */
+    FundReleaseResponse: {
+      /** Amount */
+      amount: string | null;
+      /** Simulated */
+      simulated: boolean;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
     };
     /** GrantSpec */
     GrantSpec: {
@@ -3124,6 +3700,26 @@ export interface components {
       /** Primary Locale */
       primary_locale?: string | null;
     };
+    /** MilestoneRequest */
+    MilestoneRequest: {
+      /** Media Sha256 */
+      media_sha256?: string | null;
+      /** Note */
+      note?: string | null;
+      stage: components["schemas"]["MilestoneStage"];
+    };
+    /** MilestoneResponse */
+    MilestoneResponse: {
+      /** Media Sha256 */
+      media_sha256: string | null;
+      /** Stage */
+      stage: string;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
     /**
      * MilestoneStage
      * @description §15.5's 30/40/30 gate strip.
@@ -3311,7 +3907,8 @@ export interface components {
       | "routing_rules"
       | "rate_card"
       | "trust_thresholds"
-      | "perception_calibration";
+      | "perception_calibration"
+      | "assignment_policy";
     /**
      * PolicyStatus
      * @description The lifecycle. Draft → review → approve → activate, plus the two ends.
@@ -3573,6 +4170,83 @@ export interface components {
       justification: string;
       /** Min Aggregate */
       min_aggregate?: number | null;
+    };
+    /**
+     * QueueCard
+     * @description One card. Severity and report count are the *incident's*, not one report's.
+     */
+    QueueCard: {
+      /** Actual Cost */
+      actual_cost: string | null;
+      /** Assigned To Id */
+      assigned_to_id: string | null;
+      /** Assigned To Type */
+      assigned_to_type: string | null;
+      /** Available Actions */
+      available_actions: string[];
+      /** Budgeted Cost */
+      budgeted_cost: string | null;
+      /** Category */
+      category: string | null;
+      /**
+       * Cluster Id
+       * Format: uuid
+       */
+      cluster_id: string;
+      /** Created At */
+      created_at: string;
+      /** Department Code */
+      department_code: string | null;
+      /** Department Id */
+      department_id: string | null;
+      /** First Reported */
+      first_reported: string;
+      /** Fund Released */
+      fund_released: boolean;
+      /** Milestone Stage */
+      milestone_stage: string | null;
+      /** Overdue */
+      overdue: boolean;
+      /** Report Count */
+      report_count: number;
+      /** Seconds To Deadline */
+      seconds_to_deadline: number | null;
+      /** Severity */
+      severity: number | null;
+      /** Sla Deadline */
+      sla_deadline: string | null;
+      /** Sla Escalate At */
+      sla_escalate_at: string | null;
+      /** Sla Escalated At */
+      sla_escalated_at: string | null;
+      /** Sla Response Deadline */
+      sla_response_deadline: string | null;
+      /** Status */
+      status: string;
+      /** Updated At */
+      updated_at: string;
+      /** Ward */
+      ward: string | null;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
+    /** QueuePage */
+    QueuePage: {
+      /** As Of */
+      as_of: string;
+      /** Items */
+      items: components["schemas"]["QueueCard"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Sort */
+      sort: string;
+      /** Total */
+      total: number;
     };
     /**
      * RealtimeEnvelope
@@ -3985,6 +4659,61 @@ export interface components {
        */
       window_start: string;
     };
+    /** SavedViewList */
+    SavedViewList: {
+      /** Allowed Filters */
+      allowed_filters: string[];
+      /** Items */
+      items: components["schemas"]["SavedViewResponse"][];
+    };
+    /** SavedViewRequest */
+    SavedViewRequest: {
+      /** Department Id */
+      department_id?: string | null;
+      /** Filters */
+      filters?: {
+        [key: string]: unknown;
+      };
+      /**
+       * Is Shared
+       * @default false
+       */
+      is_shared?: boolean;
+      /** Name */
+      name: string;
+      /**
+       * Sort
+       * @default sla
+       */
+      sort?: string;
+    };
+    /** SavedViewResponse */
+    SavedViewResponse: {
+      /** Department Id */
+      department_id: string | null;
+      /** Filters */
+      filters: {
+        [key: string]: unknown;
+      };
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Own */
+      is_own: boolean;
+      /** Is Shared */
+      is_shared: boolean;
+      /** Name */
+      name: string;
+      /**
+       * Owner Id
+       * Format: uuid
+       */
+      owner_id: string;
+      /** Sort */
+      sort: string;
+    };
     /** SeedResponse */
     SeedResponse: {
       /** Seeded Kinds */
@@ -4045,12 +4774,48 @@ export interface components {
      *     object because Phase 12's gate requires a scored complaint to reproduce its
      *     score from its own breakdown — which needs both the inputs and what each was
      *     multiplied by.
+     *
+     *     **And it needs the three adjustments as well, which is why they are here.**
+     *     The score is ``max(sum(c*w) * multiplier_applied,
+     *     floor_applied) * density_multiplier``. With only the two maps a citizen holding this payload
+     *     could add up the weighted sum and find it did not equal the score they were
+     *     shown, with nothing on the page to explain the gap — the exact opposite of
+     *     what §13.1 exists to do. Every field below defaults, so a breakdown stored
+     *     before Phase 12 still parses and still reproduces: the defaults are the
+     *     identity values of the formula.
+     *
+     *     ``missing_components`` is the one field that is not arithmetic. It names the
+     *     components nothing could measure, which took the rubric's
+     *     ``missing_component_score`` — because a defaulted 5.0 and a measured 5.0 are
+     *     the same float, and "we could not look" is a different sentence from "we
+     *     looked and it was average".
      */
     SeverityBreakdown: {
       /** Components */
       components?: {
         [key: string]: number;
       };
+      /**
+       * Density Multiplier
+       * @default 1
+       */
+      density_multiplier?: number;
+      /**
+       * Floor Applied
+       * @default 0
+       */
+      floor_applied?: number;
+      /** Missing Components */
+      missing_components?: string[];
+      /**
+       * Multiplier Applied
+       * @default 1
+       */
+      multiplier_applied?: number;
+      /** Reason */
+      reason?: string | null;
+      /** Score */
+      score?: number | null;
       /** Weights */
       weights?: {
         [key: string]: number;
@@ -4097,6 +4862,26 @@ export interface components {
       /** Observed */
       observed: number;
     };
+    /** ShareResponse */
+    ShareResponse: {
+      /** Assignments */
+      assignments: number;
+      /**
+       * Contractor Id
+       * Format: uuid
+       */
+      contractor_id: string;
+      /** Mean Selection Rank */
+      mean_selection_rank: number | null;
+      /** Name */
+      name: string | null;
+      /** Share */
+      share: number;
+      /** Times Passed Over Top Candidate */
+      times_passed_over_top_candidate: number;
+      /** Times Ranked First */
+      times_ranked_first: number;
+    };
     /** ShiftSpec */
     ShiftSpec: {
       /** Code */
@@ -4126,6 +4911,37 @@ export interface components {
       starts_at: string;
       /** Weekdays */
       weekdays: number[];
+    };
+    /** SpendRequest */
+    SpendRequest: {
+      /** Invoice Ref */
+      invoice_ref?: string | null;
+      /** Lines */
+      lines: components["schemas"]["BudgetLineRequest"][];
+    };
+    /** SpendResponse */
+    SpendResponse: {
+      /** Budgeted Total */
+      budgeted_total: string | null;
+      /** Currency */
+      currency: string;
+      /** Deviation Fraction */
+      deviation_fraction: number | null;
+      /** Lines */
+      lines: {
+        [key: string]: unknown;
+      }[];
+      /** Rate Card Version */
+      rate_card_version: string;
+      /** Total */
+      total: string;
+      /** Within Tolerance */
+      within_tolerance: boolean;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
     };
     /** TaxonomyListResponse */
     TaxonomyListResponse: {
@@ -4329,10 +5145,41 @@ export interface components {
        */
       token_type?: string;
     };
-    /** TransitionRequest */
-    TransitionRequest: {
-      /** Reason */
-      reason: string;
+    /**
+     * TrailEntry
+     * @description One event on the work order's own hash chain.
+     */
+    TrailEntry: {
+      /** Event Hash */
+      event_hash: string;
+      /** Event Type */
+      event_type: string;
+      /** Occurred At */
+      occurred_at: string;
+      /** Payload */
+      payload: {
+        [key: string]: unknown;
+      };
+      /** Sequence */
+      sequence: number;
+    };
+    /** TransitionResponse */
+    TransitionResponse: {
+      /** Action */
+      action: string;
+      /** Available Actions */
+      available_actions: string[];
+      /** From Status */
+      from_status: string;
+      /** Occurred At */
+      occurred_at: string;
+      /** To Status */
+      to_status: string;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
     };
     /**
      * TranslationBundle
@@ -4347,6 +5194,35 @@ export interface components {
       locale: string;
       /** Namespace */
       namespace: string;
+    };
+    /** UnroutedComplaint */
+    UnroutedComplaint: {
+      /** Category */
+      category: string | null;
+      /** Cluster Id */
+      cluster_id: string | null;
+      /**
+       * Complaint Id
+       * Format: uuid
+       */
+      complaint_id: string;
+      /** Reported At */
+      reported_at: string;
+      /** Severity Score */
+      severity_score: number | null;
+      /** Ward */
+      ward: string | null;
+    };
+    /** UnroutedPage */
+    UnroutedPage: {
+      /** Items */
+      items: components["schemas"]["UnroutedComplaint"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
     };
     /** UpdateDraftRequest */
     UpdateDraftRequest: {
@@ -4498,6 +5374,80 @@ export interface components {
       secret_version: number;
       /** Url */
       url: string;
+    };
+    /**
+     * WorkOrderAction
+     * @description What a human (or Phase 15's closure loop) can *do* to a work order.
+     *
+     *     **The action vocabulary is separate from the status vocabulary, and that
+     *     separation is the point.** A status answers "where is this job"; an action
+     *     answers "what was decided". Two different actions can land on the same
+     *     status — ``return_for_rework`` and ``reopen`` both produce ``in_progress``
+     *     — and collapsing them would make the log unable to distinguish a supervisor
+     *     rejecting the evidence from a citizen's dispute being upheld. Those are the
+     *     same column and very different facts about a department.
+     *
+     *     Here rather than in ``nemesis.workflow`` for the reason
+     *     ``WORK_ORDER_TERMINAL_STATUSES`` gives: ``events.catalog`` validates a
+     *     transition payload against this vocabulary and must not import an
+     *     application package, and ``projections.handlers`` applies the resulting
+     *     status. Both sit *below* workflow in the dependency order.
+     * @enum {string}
+     */
+    WorkOrderAction:
+      | "assign"
+      | "start"
+      | "submit_for_verification"
+      | "return_for_rework"
+      | "close"
+      | "dispute"
+      | "reopen";
+    /**
+     * WorkOrderDetail
+     * @description The card, its chain, and the reports behind the incident.
+     */
+    WorkOrderDetail: {
+      /** Budget Currency */
+      budget_currency: string | null;
+      /** Budget Lines */
+      budget_lines: {
+        [key: string]: unknown;
+      }[];
+      card: components["schemas"]["QueueCard"];
+      /** Chain Head Hash */
+      chain_head_hash: string;
+      /** Chain Sequence */
+      chain_sequence: number;
+      /** Complaint Ids */
+      complaint_ids: string[];
+      /** Fund Release Amount */
+      fund_release_amount: string | null;
+      /** Fund Released At */
+      fund_released_at: string | null;
+      /** Invoice Ref */
+      invoice_ref: string | null;
+      /** Last Action */
+      last_action: string | null;
+      /** Last Action At */
+      last_action_at: string | null;
+      /** Last Action Reason */
+      last_action_reason: string | null;
+      /** Milestones */
+      milestones: {
+        [key: string]: unknown;
+      }[];
+      /** Rate Card Version */
+      rate_card_version: string | null;
+      /** Spend Deviation Fraction */
+      spend_deviation_fraction: number | null;
+      /** Spend Lines */
+      spend_lines: {
+        [key: string]: unknown;
+      }[];
+      /** Spend Within Tolerance */
+      spend_within_tolerance: boolean | null;
+      /** Trail */
+      trail: components["schemas"]["TrailEntry"][];
     };
     /**
      * WorkOrderStatus
@@ -4764,6 +5714,17 @@ export interface components {
       scope_path: string | null;
       /** Scope Ref */
       scope_ref: string | null;
+    };
+    /** TransitionRequest */
+    nemesis__api__v1__policies__TransitionRequest: {
+      /** Reason */
+      reason: string;
+    };
+    /** TransitionRequest */
+    nemesis__api__v1__work_orders__TransitionRequest: {
+      action: components["schemas"]["WorkOrderAction"];
+      /** Reason */
+      reason?: string | null;
     };
   };
   responses: never;
@@ -6344,7 +7305,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["TransitionRequest"];
+        "application/json": components["schemas"]["nemesis__api__v1__policies__TransitionRequest"];
       };
     };
     responses: {
@@ -8110,6 +9071,509 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["VersionsResponse"];
+        };
+      };
+    };
+  };
+  list_work_orders_api_v1_work_orders_get: {
+    parameters: {
+      query?: {
+        /** @description One work-order status. Omit for all live work. */
+        status?: string | null;
+        include_closed?: boolean;
+        department_id?: string | null;
+        assigned_to_id?: string | null;
+        unassigned_only?: boolean;
+        overdue_only?: boolean;
+        /** @description 'sla' (default) or 'severity' */
+        sort?: string;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QueuePage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  assignment_distribution_api_v1_work_orders_assignment_distribution_get: {
+    parameters: {
+      query?: {
+        window_days?: number | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DistributionResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  bulk_transition_api_v1_work_orders_bulk_transitions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BulkTransitionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BulkTransitionResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_unrouted_api_v1_work_orders_unrouted_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnroutedPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_views_api_v1_work_orders_views_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SavedViewList"];
+        };
+      };
+    };
+  };
+  create_view_api_v1_work_orders_views_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SavedViewRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SavedViewResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_view_api_v1_work_orders_views__view_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        view_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_work_order_api_v1_work_orders__work_order_id__get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkOrderDetail"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  assign_work_order_api_v1_work_orders__work_order_id__assignment_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AssignRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssignResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  allocate_budget_api_v1_work_orders__work_order_id__budget_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BudgetRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BudgetResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_candidates_api_v1_work_orders__work_order_id__candidates_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CandidateList"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  release_funds_api_v1_work_orders__work_order_id__fund_release_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FundReleaseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FundReleaseResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  record_milestone_api_v1_work_orders__work_order_id__milestones_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MilestoneRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MilestoneResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  record_spend_api_v1_work_orders__work_order_id__spend_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SpendRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SpendResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  transition_work_order_api_v1_work_orders__work_order_id__transitions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["nemesis__api__v1__work_orders__TransitionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TransitionResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

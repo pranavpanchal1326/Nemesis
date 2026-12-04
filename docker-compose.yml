@@ -32,6 +32,11 @@ x-backend-env: &backend-env
   NEMESIS_DATABASE_URL: postgresql+asyncpg://nemesis:${POSTGRES_PASSWORD:-nemesis}@postgres:5432/nemesis
   NEMESIS_REDIS_URL: redis://redis:6379/0
   NEMESIS_OLLAMA__BASE_URL: http://host.docker.internal:11434
+  # B-12.4. Substitutable rather than baked in: the local stack points at the
+  # public Overpass instance, and an operator who stands up their own must be
+  # able to switch to it without editing compose.
+  NEMESIS_OSM__OVERPASS_URL: "${NEMESIS_OSM__OVERPASS_URL:-https://overpass-api.de/api/interpreter}"
+  NEMESIS_OSM__ENABLED: "${NEMESIS_OSM__ENABLED:-true}"
   # Tracing is off unless the `obs` profile is running. `nem obs` sets both
   # variables in the compose invocation, which recreates the backend services
   # with the exporter enabled; `nem obs-down` restores them without it.
@@ -131,6 +136,13 @@ services:
     ports: ["8000:8000"]
     volumes:
       - ./backend:/app
+      # The committed env contract, read-only, so the test suite can assert the
+      # one thing the file claims about itself: that it starts the application.
+      # It lives at the repository root and the container mounts only `backend`,
+      # so without this the test that catches an unloadable `.env.example`
+      # cannot see the file it is about — which is how the original failure
+      # reached every service at once.
+      - ./.env.example:/app/.env.example:ro
       - uploads:/data/uploads
     mem_limit: 640m
 

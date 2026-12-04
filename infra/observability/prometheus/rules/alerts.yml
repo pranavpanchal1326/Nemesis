@@ -211,13 +211,61 @@ groups:
             being live; the cluster-merge scene degrades to manual refresh.
           runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/websocket-hub-disconnect.md
 
-      # Catch-all. The three scenarios above are the ones §27.3 names; this
-      # fires for a dependency nobody wrote a specific rule for yet, so a new
-      # degradation path cannot be invisible just because it is new.
+      # B-12.4. **Deliberately scoped to the failure reasons and not to the
+      # dependency.** `osm` degrades on four reasons and only two of them are
+      # anybody's problem: `tile_cold` fires for the first complaint in every
+      # uncached square and is the designed cold-start path, `enrichment_disabled`
+      # is a deployment that switched the warmer off on purpose. Alerting on
+      # `dependency="osm"` would therefore page continuously for a week on every
+      # new deployment and teach the responder to silence it -- which is Phase 1a
+      # defect #5, and the reason this expression names reasons.
+      - alert: NemesisOsmEnrichmentUnreachable
+        expr: >-
+          sum(rate(nemesis_system_degradation_total{dependency="osm",reason=~"overpass_unreachable|tile_fetch_failed"}[15m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+          blueprint: "13.1"
+        annotations:
+          summary: OSM enrichment cannot fill its cache
+          description: >-
+            Overpass is unreachable, rate-limiting, or answering with something
+            unusable. Severity scores in unfetched areas lose two of §13.1's
+            four components, which take the rubric's missing_component_score and
+            are named in missing_components on every event -- a measurable loss
+            of precision, not an outage. Nothing is queued and nothing is lost.
+          runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/osm-enrichment-degraded.md
+
+      # The other half, and the one that catches a *silent* stop. A warmer that
+      # dies raises no degradation at all -- the enrichment path simply keeps
+      # reporting `tile_cold`, which is indistinguishable from a young cache.
+      # What distinguishes them is whether the backlog drains.
+      - alert: NemesisOsmCacheBacklogStalled
+        expr: min_over_time(nemesis_osm_tiles_awaiting_fetch[6h]) > 20
+        for: 30m
+        labels:
+          severity: warning
+          blueprint: "13.1"
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} OSM squares have been awaiting fetch for 6h"
+          description: >-
+            The backlog has not dipped below 20 squares in six hours. At the
+            default rate -- one square per five-minute tick -- six hours should
+            clear about seventy, so either the warmer has stopped, every fetch
+            is failing, or the city is being explored faster than one instance
+            can serve. Check the Beat schedule and osm_tiles.last_error first.
+          runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/osm-enrichment-degraded.md
+
+      # Catch-all. The scenarios above are the ones §27.3 names plus the two
+      # B-12.4 added; this fires for a dependency nobody wrote a specific rule
+      # for yet, so a new degradation path cannot be invisible just because it
+      # is new. `osm` is excluded because it has the two rules above: left in,
+      # its routine `tile_cold` degradations would fire this on every young
+      # deployment, which is the noise the rules above exist to avoid.
       - alert: NemesisUnclassifiedDegradation
         expr: >-
           sum by (dependency, reason) (
-            rate(nemesis_system_degradation_total{dependency!~"database|ollama|websocket_hub"}[5m])
+            rate(nemesis_system_degradation_total{dependency!~"database|ollama|websocket_hub|osm"}[5m])
           ) > 0
         for: 15m
         labels:
@@ -662,3 +710,48 @@ groups:
             expiry sweep is not running. The tenant can see and end the session
             themselves; this is for us.
           runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/compromised-operator-session.md
+
+  # ------------------------------------------------------------------------
+  # Phase 14 — department workflow
+  #
+  # One rule, and it is info rather than a page. There is no outage behind it
+  # and §6.5 forbids this surface from concluding anything: a concentration is
+  # a measurement whose inputs have to be read before it means anything, and
+  # the contractor's own view of their record ships in Phase 17.
+  # ------------------------------------------------------------------------
+  - name: nemesis-work-order-workflow
+    rules:
+      # The histogram, not the distribution report: this says "the ranking is
+      # being reached past" without naming a firm, which is the right division
+      # of labour — a per-contractor time series would be unbounded in the one
+      # dimension a tenant grows, and the report answers the who properly, from
+      # the log, with the rank attached.
+      #
+      # A quarter is a deliberately loose threshold. A department with two
+      # certified bidders legitimately picks the second one often, so a tighter
+      # bound would fire on a thin market every month and teach everyone to
+      # ignore it.
+      - alert: NemesisContractorRankingReachedPast
+        expr: >-
+          (
+            sum(increase(nemesis_contractor_selection_rank_count[7d]))
+            - sum(increase(nemesis_contractor_selection_rank_bucket{le="1.0"}[7d]))
+          )
+          / clamp_min(sum(increase(nemesis_contractor_selection_rank_count[7d])), 1)
+          > 0.25
+        for: 1h
+        labels:
+          severity: info
+          blueprint: "15.3"
+        annotations:
+          summary: >-
+            A fraction of {{ $value | printf "%.2f" }} of this week's contractor
+            assignments went to a firm the ranking did not put first
+          description: >-
+            Not a finding, and not an outage. A department head may have a reason
+            the ranking cannot see, and a district with two certified bidders
+            reaches past the top of the list honestly. What it means is that the
+            assignment-distribution report is now worth reading: it has the
+            per-firm shares, the concentration index and the passed-over counts,
+            read from the event log so reassignments are included.
+          runbook_url: https://github.com/pranavpanchal1326/Nemesis/blob/main/docs/runbooks/assignment-concentration.md

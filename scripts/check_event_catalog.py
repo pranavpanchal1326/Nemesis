@@ -24,6 +24,8 @@ import re
 import sys
 from pathlib import Path
 
+from _interpreter import require
+
 ROOT = Path(__file__).resolve().parent.parent
 BLUEPRINT = ROOT / "NEMESIS-Blueprint-v2.md"
 CATALOG = ROOT / "backend" / "nemesis" / "events" / "catalog.py"
@@ -103,6 +105,7 @@ def _string_pairs(node: ast.Dict) -> dict[str, str]:
 
 
 def main() -> int:
+    require("event catalog")
     catalogued = blueprint_event_types()
     registered, deferred, renamed = catalog_contents()
 

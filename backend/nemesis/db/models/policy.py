@@ -88,6 +88,12 @@ POLICY_KINDS: tuple[str, ...] = (
     # change as labelled data accumulates, which is precisely the profile of a
     # thing that must be approved rather than deployed.
     "perception_calibration",
+    # Phase 14. The §15.3 contractor ranking's weights, its concentration
+    # threshold and its exclusions: a formula that decides which firm gets paid
+    # public money, which is as clear a case for draft → review → approve as
+    # this list holds. Paid again, and the price is now five constraints rather
+    # than four, because Phase 7 and Phase 8 added tables that key on the kind.
+    "assignment_policy",
 )
 
 

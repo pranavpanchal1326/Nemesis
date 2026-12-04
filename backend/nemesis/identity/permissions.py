@@ -174,6 +174,12 @@ KIND_ORGANISATION: Final = "organisation"
 KIND_CONTRACTOR: Final = "contractor_org"
 KIND_USER: Final = "user"
 KIND_SIMULATION: Final = "simulation"
+#: Phase 14. The unit of department work. Scoped by department, zone, taxonomy,
+#: contractor **and** ``self`` — a work order is the one resource in this system
+#: that every scope kind has something to say about, which is why §15.1's "the
+#: queue is role-scoped automatically" is a real claim rather than a filter the
+#: UI applies.
+KIND_WORK_ORDER: Final = "work_order"
 KIND_INTEGRATION: Final = "integration"
 KIND_TENANT: Final = "tenant"
 
@@ -206,6 +212,65 @@ PERMISSIONS: Final[dict[str, Permission]] = _declare(
         name="review:decide",
         description="Record the judgement on a flagged complaint",
         resource_kind=KIND_REVIEW_ITEM,
+        audited=True,
+    ),
+    # --- department workflow (Phase 14) ------------------------------------
+    Permission(
+        name="work_orders:read",
+        description=(
+            "Read the triage queue and a work order's full evidence trail — assignment, "
+            "budget, milestones, SLA and the events behind each"
+        ),
+        resource_kind=KIND_WORK_ORDER,
+    ),
+    Permission(
+        name="work_orders:transition",
+        description=(
+            "Move a work order through the §9.2 state machine: start, submit for "
+            "verification, return for rework, close, dispute, reopen"
+        ),
+        resource_kind=KIND_WORK_ORDER,
+        audited=True,
+    ),
+    Permission(
+        name="work_orders:assign",
+        description=(
+            "Assign work to staff or to a contractor. Separate from work_orders:transition "
+            "because §15.3 assignment is the decision §17 audits for favouritism, and a "
+            "crew lead who may start and finish a job is not automatically the person who "
+            "decides which firm gets it"
+        ),
+        resource_kind=KIND_WORK_ORDER,
+        audited=True,
+    ),
+    Permission(
+        name="work_orders:budget",
+        description=(
+            "Enter a rate-card budget against a work order and record what was spent. "
+            "Separate from assignment for the reason that separation exists everywhere "
+            "money does: dispatching work and costing it are different authorities"
+        ),
+        resource_kind=KIND_WORK_ORDER,
+        audited=True,
+    ),
+    Permission(
+        name="work_orders:evidence",
+        description=(
+            "Attach milestone evidence to a work order. Held by field staff and by "
+            "contractor sub-users, which is why it is scopable to `self` and to a "
+            "contractor organisation rather than only to a department"
+        ),
+        resource_kind=KIND_WORK_ORDER,
+        audited=True,
+    ),
+    Permission(
+        name="work_orders:release_funds",
+        description=(
+            "Record a fund-release decision against evidenced work. **SIMULATED** (§44): "
+            "no code path in this system disburses, and the event that records the "
+            "decision is called fund_release_simulated for that reason"
+        ),
+        resource_kind=KIND_WORK_ORDER,
         audited=True,
     ),
     # --- control plane: what a complaint means -----------------------------
@@ -397,6 +462,7 @@ __all__ = [
     "KIND_TAXONOMY",
     "KIND_TENANT",
     "KIND_USER",
+    "KIND_WORK_ORDER",
     "PERMISSIONS",
     "PLATFORM_PERMISSIONS",
     "SCOPE_CONTRACTOR",

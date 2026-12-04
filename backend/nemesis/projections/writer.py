@@ -128,9 +128,35 @@ def _work_order_values(
         "assigned_to_id": _as_uuid(state.get("assignee_id")),
         "status": state["status"],
         "sla_deadline": _as_datetime(state.get("sla_deadline"), field="sla_deadline"),
+        "sla_response_deadline": _as_datetime(
+            state.get("sla_response_deadline"), field="sla_response_deadline"
+        ),
+        "sla_escalate_at": _as_datetime(state.get("sla_escalate_at"), field="sla_escalate_at"),
+        "sla_escalated_at": _as_datetime(state.get("sla_escalated_at"), field="sla_escalated_at"),
         "sla_policy_version": state.get("sla_policy_version"),
         "ssim_score": state.get("ssim_score"),
         "milestone_stage": state.get("milestone_stage"),
+        # Phase 14. Money arrives from the log as an exact decimal *string* and
+        # goes into a ``NUMERIC`` column; psycopg adapts the string without a
+        # float ever existing, which is the whole point of carrying it that way.
+        "budgeted_cost": state.get("budgeted_cost"),
+        "actual_cost": state.get("actual_cost"),
+        "budget_currency": state.get("budget_currency"),
+        "rate_card_version": state.get("rate_card_version"),
+        "budget_lines": state.get("budget_lines", []),
+        "spend_lines": state.get("spend_lines", []),
+        "spend_deviation_fraction": state.get("spend_deviation_fraction"),
+        "spend_within_tolerance": state.get("spend_within_tolerance"),
+        "invoice_ref": state.get("invoice_ref"),
+        "funding_source": state.get("funding_source"),
+        "fiscal_year": state.get("fiscal_year"),
+        "milestones": state.get("milestones", []),
+        "fund_released": state.get("fund_released", False),
+        "fund_release_amount": state.get("fund_release_amount"),
+        "fund_released_at": _as_datetime(state.get("fund_released_at"), field="fund_released_at"),
+        "last_action": state.get("last_action"),
+        "last_action_reason": state.get("last_action_reason"),
+        "last_action_at": _as_datetime(state.get("last_action_at"), field="last_action_at"),
         "version": result.sequence,
     }
 

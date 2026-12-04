@@ -17,10 +17,11 @@ significantly for the first item you touch.
 
 ## Priority 0 — do these first
 
-### B-10.1 · Build the photograph corpus · **XL** · unblocks G1, Phase 10, Phase 11 · **[serves FE]**
+### B-10.1 · Build the photograph corpus · **XL** · unblocks G1, Phase 11 · **[serves FE]**
 
-The single highest-value item in this backlog. Two phases now depend on it, a
-third is about to, and **Track E's Phase 20 gate now does too.**
+Still the single highest-value item in this backlog, and **no longer a blocker
+for Phase 10's gate** — see B-10.2, which closed it geometrically instead. The
+image modality is still entirely unmeasured.
 
 The frontend's landing film asserts that its merge scene renders nothing until a
 real `cluster_match_found` arrives — and the case that would watch one arrive
@@ -31,34 +32,92 @@ See [`reports/story-merge-gate.md`](reports/story-merge-gate.md); the frontend
 needs a handful of images from this corpus, not the whole of it, so a partial
 delivery is genuinely useful here.
 
-The image modality has never been measured. CLIP prompt sets ship unvalidated,
-dedup's `image_weight` has never been exercised, and Phase 10's gate fails
-specifically because text alone cannot separate two potholes thirty metres apart.
+CLIP prompt sets ship unvalidated and dedup's `image_weight` has never been
+exercised. What the text modality cannot do is separate two defects of one
+category *inside* the fitted radius — two potholes a metre apart rather than
+thirty — and no radius can, because they are at the same place. That is the case
+the image modality is for, and the corpus is the only way to measure it.
 
 **Do**
 - Source a licence-clean set of photographed civic defects. Options, in order of preference: (a) an open municipal dataset with a redistributable licence; (b) a commissioned shoot in one city with model releases; (c) a partner municipality's archive under a data agreement. **Record the licence in the corpus file.**
 - Do not render synthetic street scenes. That measures the renderer, and the repository has already declined this once for exactly that reason.
-- Label two ways, because two phases need different things: **category** (extends `perception/corpora/municipality-v1.json`, for Phase 9's F1) and **incident identity** (extends `dedup/corpora/municipality-dedup-v1.json`, for Phase 10's precision/recall).
-- **Add a calibration / held-out split to the dedup corpus.** Its absence is why no remedy could be adopted in Phase 10 — see `reports/dedup-precision-recall.md`. Follow the pattern `perception/corpus.py` already implements.
+- Label two ways, because two phases need different things: **category** (extends `perception/corpora/municipality-v1.json`, for Phase 9's F1) and **incident identity** (extends `dedup/corpora/municipality-dedup-v2.json`, for Phase 10's precision/recall).
+- ~~Add a calibration / held-out split to the dedup corpus.~~ **Done** in `municipality-dedup-v2`: the split unit is a *group*, stratified by (hardness, category). Photographed incidents join an existing group or add a new one, and the loader refuses a stratum with fewer than two groups — so a handful of photographs can be added without re-cutting the split.
 - Re-run `nem f1` and `nem dedup-eval`; publish both.
 
 **Done when** the image modality has a published per-category F1, dedup precision/recall is measured with image embeddings live, and both reports state their corpus licence.
 
 ---
 
-### B-10.2 · Re-tune the point-defect dedup radius · **S** · blocked by B-10.1
+### B-10.2 · Re-tune the point-defect dedup radius · **S** · ✅ **done**
 
-The baseline `DedupBand` gives every category a 50 m radius. A pothole is a metre
-across; fifty metres of road holds many of them, and within-incident jitter in
-the current corpus never exceeds 12 m.
+Closed in Phase 10's second pass, and it is what met the gate. Five compact
+defects carry a fitted radius — `exposed_cable` 16 m, `streetlight_out` 18 m,
+`garbage_pile` 19 m, `open_manhole` 19.5 m, `pothole` 20 m — fitted on the
+calibration half of `municipality-dedup-v2` and measured on the held-out half:
+precision 1.000, recall 0.765, **zero false merges**. No threshold moved. Four of
+the nine categories are deliberately *not* fitted and keep the 50 m default,
+because the calibration half carries no same-category near-pair for them.
 
-**Do**
-- Fit a per-category radius on the *calibration* split only, then re-measure on held-out.
-- Update `policy/baselines.py`. It is an exempt module in `check_domain_literals.py` precisely because it holds baseline documents a tenant may override.
-- Re-run `nem gate-phase10`.
+It did **not** go where this item said it should. `policy/baselines.py` is seeded
+to every tenant, so a `pothole` band there is refused for campus and
+industrial-park tenants by `policy.service._validate_references` — correctly. The
+radii live in `control_plane/templates/municipality.json` instead, beside the
+taxonomy whose keys they name; see **B-10.3**, now closed, and ADR-0069.
 
-**Do not** start this before B-10.1 delivers a split. Tuning against the only
-measurement available publishes a number about the tuning.
+---
+
+### B-10.3 · Give tenant templates their own policy documents · **M** · ✅ **done**
+
+`provisioning.py` had carried a comment since Phase 5 saying "the baselines name
+none, but a template that carries its own policy documents will". Phase 10 is
+where that became true, and it is now implemented — ADR-0069.
+
+`TenantTemplate.policies` carries `{kind, reason, body}` documents, validated at
+template load through `policy.documents.validate_body` and seeded by
+`seed_baselines(overrides=...)` through the same draft → submit → approve →
+activate lifecycle as a baseline, with the template's own `reason` on the
+document instead of `SEEDED_REASON`. The platform baseline is category-free
+again and a test keeps it that way; the `seed_baselines` narrowing that B-10.2
+had added is gone. `nem dedup-eval` now provisions a real municipality tenant
+through `control_plane.provision` and rolls the transaction back, so it measures
+what a municipality customer is actually governed by — and the hand-written
+teardown it used to need, which left rows behind on any failure between the
+commit and the delete, went with it. Gate numbers are unchanged.
+
+**The layering turned out to be a non-issue.** This item claimed `control_plane`
+could not import `policy.documents` back. It can: neither `control_plane/__init__`
+nor `schemas` imports anything from `policy`, so there is no cycle to break. Both
+import orders are now asserted in a subprocess rather than left to luck.
+
+**Not done, and deliberately out of scope:** a shared "policy pack" two templates
+can both reference, and per-tenant parameterised bodies. Neither has a second
+caller yet; ADR-0069's "revisit when" records the signals.
+
+---
+
+### B-C1 · `.env.example` could not start the application · ✅ **done**
+
+**Found by the stack failing to restart, not by any check.** Every service
+refused to boot with `SettingsError: error parsing value for field
+"cors_allow_origins" from source "EnvSettingsSource"`. The committed
+`.env.example` ships `NEMESIS_CORS_ALLOW_ORIGINS=http://localhost:3000`, and
+`pydantic-settings` reads a `tuple[str, ...]` from the environment as **JSON** —
+so the documented value was a parse error and an operator following
+`GETTING-STARTED.md` hit a crash naming a field they had set exactly as told.
+
+`check_env_parity.py` passed throughout: it compares *key names* against the
+`Settings` fields and never tries to load them. Key-level parity is precisely
+the check that stays green while the file cannot boot.
+
+**Fixed** with `Annotated[..., NoDecode]` on all six sequence-typed settings plus
+a shared parser that accepts a bare value, a comma-separated list, or JSON — a
+`mode="before"` validator alone does *not* work, because the decode happens in
+`EnvSettingsSource` before field validation runs. `tests/test_config_env_parsing.py`
+loads the committed file and asserts it constructs `Settings`; `docker-compose.yml`
+mounts `.env.example` read-only into the api container so that test can see the
+file it is about. Verified by running the new test against the pre-fix config and
+watching it fail.
 
 ---
 
@@ -81,21 +140,37 @@ Bystanders in the background of a street photograph are not being blurred.
 
 ### Phase 12 · Severity, routing & SLA engine · **XL** · no image dependency
 
-**Start here if B-10.1 is blocked on sourcing.** Phases 6 and 7 govern a severity
-rubric that *nothing evaluates* — a tenant can approve a policy that changes no
-behaviour at all. This is the largest gap between claim and reality in the system.
+**Closed.** Every row below is shipped and `nem gate-phase12` passes 4/4 against
+the running stack, plus a fifth section that verifies B-12.4's ship line by node
+id and reads the cache warmer out of the running image. B-12.4 was the last row
+and it needed the sourcing decision this register asked for: the source is
+Overpass, the licence is ODbL (attribution is a Phase 18 surface obligation —
+see the carry below), and the `Dependency` member, the runbook
+(`runbooks/osm-enrichment-degraded.md`) and the two alerts all landed with it.
+ADR-0070 records the two decisions that were not obvious: the cache is read-only
+from the pipeline and filled by a Beat sweep, and it carries no `tenant_id`.
+
+**One thing is carried out of this phase rather than silently absorbed.** OSM
+data is ODbL, which obliges attribution wherever the derived data is shown. The
+severity score is now partly derived from OSM, so **the public surfaces that
+display a severity owe an "© OpenStreetMap contributors" credit** — that is a
+Phase 18 string and a Phase 19 map-attribution concern, not a backend one, and it
+is listed here because an obligation nobody wrote down is an obligation nobody
+meets. Nothing in the backend ships OSM geometry to a client, so there is no
+attribution surface in this track to add one to.
 
 | Item | Effort | Notes |
 |---|---|---|
-| **B-12.1** Rubric evaluation stage | M | `policy.resolver.score_severity` already exists and is tested. Write the `severity_scoring` stage provider, emit `severity_scored` (already registered), write `severity_breakdown` + `severity_policy_version`. |
-| **B-12.2** Score reproducibility property test | S | Gate clause: any scored complaint reproduces its score from its logged breakdown alone. `hypothesis` over random inputs. |
-| **B-12.3** Policy-version immutability test | S | Gate clause: a policy version change never mutates previously scored complaints. |
-| **B-12.4** OSM road-class + POI enrichment | L | Locally cached with a cold-start fallback. **New external dependency ⇒ needs a `Dependency` enum member, a runbook, and an alert** (`metrics.py` already notes OSM is not a member yet). |
-| **B-12.5** Cluster-density re-scoring (§12.5) | M | Re-score when report count crosses a threshold. **Implement as an explicit rule and label it as a rule** — the plan is emphatic that this must never be blurred into the agent claim. |
-| **B-12.6** Routing rule evaluation | M | Against the Phase 5 organisation model. Emit `work_order_created` with `routing_rule_id` so misrouting is diagnosable. |
-| **B-12.7** Calendar/season-aware SLA (§13.4) | L | `control_plane/calendars.py` exists. Compute deadlines against tenant calendars. |
-| **B-12.8** Beat-driven SLA sweeper + auto-escalation | M | Gate clause: escalation fires within one sweep interval of the deadline, clock-controlled. Use a controllable clock, not `sleep`. |
-| **B-12.9** Gate script `gate_phase12.py` + `nem gate-phase12` | S | Follow `gate_phase10.py`. |
+| ~~**B-12.1** Rubric evaluation stage~~ ✅ | M | Shipped. `nemesis/severity/` — `measure` gathers what this build can measure, `score` composes the rubric with §12.5's rule, `stage` is the provider. `severity_scored` needed a **v2 with an upcaster**: v1 recorded `components` and `weights` only, so any complaint in a category with a floor or multiplier logged a breakdown that did not add up to its own score. |
+| ~~**B-12.2** Score reproducibility property test~~ ✅ | S | **Gate clause 1 met.** `score.reproduce` recomputes from a mapping and reads no rubric, settings or database — the word in the clause is *alone*. 500 generated rubrics per run. |
+| ~~**B-12.3** Policy-version immutability test~~ ✅ | S | **Gate clause 2 met.** Retunes a rubric through the full approval lifecycle and asserts the earlier complaint is unchanged in the projection *and* in a fresh replay — the replay is what would catch a projector re-deriving severity from today's document. Paired with a test that the retune does change the *next* complaint, so immutability cannot pass by scoring having stopped working. |
+| ~~**B-12.4** OSM road-class + POI enrichment~~ ✅ | L | Shipped. `nemesis/enrichment/` — `scales` is the arithmetic (OSM's `highway` taxonomy ranked 0-10, metres turned into proximity, the slippy-tile grid), `cache` is the read path the pipeline touches and **contains no HTTP client**, `osm` returns the two components or says which of five reasons it could not, `overpass` is the client, `warm` is the Beat sweep that fills squares one at a time. Three tables, **no `tenant_id`** — public geography, argued in ADR-0070 and *checked* by listing the package in `check_tenant_scoping.py`. `Dependency.OSM`, `runbooks/osm-enrichment-degraded.md`, and two alerts scoped to the *failure* reasons rather than to the dependency: alerting on `dependency="osm"` would page continuously for a week on every new deployment, because `tile_cold` is the designed cold-start path. **Nothing that decides a score is configurable** — the scale and both radii are constants, `OsmSettings` is endpoint, timeouts, tile size and retry budget. |
+| **B-12.5** Cluster-density re-scoring (§12.5) | ~~M~~ S left | Half shipped. `ClusterDensityRule` is on the rubric document (threshold, window, multiplier, `enabled`, off by default) and fires at scoring time, labelled `reason="cluster_density"` on the event and counted by a metric that is deliberately not shared with any agent metric. **What is left is the trigger — see B-12.10.** |
+| ~~**B-12.6** Routing rule evaluation~~ ✅ | M | Shipped. `nemesis/routing/` — `facts` gathers the fact mapping, `work_orders` owns the one-live-job-per-incident rule, `stage` is the provider. `work_order_created` carries `routing_rule_id` and the log carries *every* rule that matched, not only the winner. **Also closes a Phase 4 carry-forward**: `zone_code` is now resolved by `ST_Covers` against the stored boundary rather than by string-matching a ward label. |
+| ~~**B-12.7** Calendar/season-aware SLA (§13.4)~~ ✅ | ~~L~~ | Shipped, and much smaller than L because Phase 5 had already built the arithmetic: `resolve_deadline` walks the working week with holidays, seasonal multipliers and DST. `nemesis/sla/compute.py` resolves *which* row and *which* calendar and calls that walk **three** times — the third for §27.2's warning instant, because `escalate_at_fraction` is a fraction of *working* time and interpolating between start and deadline is wrong by whatever non-working time falls in the window. |
+| ~~**B-12.8** Beat-driven SLA sweeper + auto-escalation~~ ✅ | M | Shipped. `nemesis/sla/sweep.py` takes `now` as an argument — nothing sleeps — and runs every 60s on the `io` queue. One indexed scan over a *partial* index built for its predicate. `approaching` and `breached` are separate kinds because they are different things to be woken by. Runbook: `runbooks/sla-escalation.md`. |
+| ~~**B-12.9** Gate script `gate_phase12.py` + `nem gate-phase12`~~ ✅ | S | Shipped and passing 4/4. Each clause names **exact test node ids**, not a `-k` pattern: a pattern that matches nothing after a rename passes silently, which would be a receipt for work nobody is checking. Verified by pointing a clause at a renamed test and watching the gate fail. It also reads the beat schedule out of the running image, because "within one sweep interval" is a claim about a number no test can see. It now also runs B-12.4's ship-line tests by node id under their own heading and reads the warmer out of the running image — a ship line that holds a phase open should be executed, not asserted in a planning document. The pass output names what the gate still does **not** cover: `visual_damage` is a proxy, and an uncached area legitimately scores on two components. |
+| ~~**B-12.10** Re-score a cluster's earlier members when it turns dense~~ ✅ | M | Shipped. `nemesis/severity/rescore.py` is a Beat sweep (5 min, `io` queue) with a key of its own — `severity:rescore:density:{complaint_id}` — because the orchestrator keys stage idempotency on `pipeline:{stage}:{complaint_id}` and a second severity scoring of one complaint is unappendable by construction. **One density re-score per complaint, ever**: the multiplier is a step rather than a function of the count, so a key carrying the count would append identical events as the cluster grew. The key is the correctness guard; the rubric/window/breakdown filtering before it is only there to avoid attempting no-op writes. |
 
 **Gate:** score reproducible from its own breakdown; policy change never rewrites
 history; escalation fires within one sweep; holiday and monsoon windows
@@ -155,23 +230,37 @@ Everything in Track D, Phase 25, Phase 26 and Phase 27 was behind this.
 
 ---
 
-### Phase 14 · Department workflow & work orders · **L** · **[serves FE]**
+### Phase 14 · Department workflow & work orders · ✅ **done** · gate 3/3 · **[serves FE]**
 
-Backend scope: state machine, assignment, budget, evidence. The kanban is the
-project owner's.
+Shipped. `nem gate-phase14` drills all three clauses against a running stack.
+The kanban itself is the project owner's; everything it reads from exists.
+
+| Item | Effort | Outcome |
+|---|---|---|
+| **B-14.1** Triage queue, role-scoped, SLA+severity ordered | M | ✅ `workflow/queue.py`. The scope is a SQL condition, so it bounds the `COUNT(*)` as well as the page. Three sort clauses, NULLS LAST in both directions, and the card carries the *cluster's* severity and report count rather than one reporter's. |
+| **B-14.2** Assignment with workload/rating-ranked contractor selection | M | ✅ `workflow/assignment.py`. Certification walks the taxonomy tree, so a firm certified on `roads` can take `roads/pothole`; an uncategorised incident certifies nobody. The rank is the server's and a client cannot send one. Two hypothesis properties: the score is in [0,1] for every reachable policy, and it falls as workload rises. |
+| **B-14.3** Rate-card budget entry | M | ✅ `workflow/budget.py`, against the effective-dated card, with the card's stamp recorded on the allocation. `Decimal` end to end, decimal strings on the wire, ROUND_HALF_UP at exactly two places, and the **tightest** line's tolerance decides the entry. |
+| **B-14.4** Milestone evidence workflow | M | ✅ `workflow/milestones.py`. A quarantined media hash cannot be attached, only a redacted one. Fund release is SIMULATED in the data model, the event name, the response and the UI contract — and a test walks the package's AST to assert no disbursement path exists. |
+| **B-14.5** Bulk operations and saved views | M | ✅ Partial success per row, a refusal appending nothing, duplicates collapsed. Saved views validate every filter key against the queue's own signature, and are **not** event-sourced (ADR-0073). |
+| **B-14.7** The §15.3/§17 distribution report | M | ✅ `workflow/distribution.py`, not in the original ship lines and needed by the gate's second clause. Read from the event log, so reassignments survive; shares, an HHI against the policy threshold, and a passed-over count. Tenant-wide and says so (ADR-0075). |
+
+**What Phase 14 left for somebody else**
 
 | Item | Effort | Notes |
 |---|---|---|
-| **B-14.1** Triage queue, role-scoped, SLA+severity ordered | M | |
-| **B-14.2** Assignment with workload/rating-ranked contractor selection | M | Distribution must be auditable so silent favouritism is detectable. |
-| **B-14.3** Rate-card budget entry | M | Against the effective-dated card from Phase 6. |
-| **B-14.4** Milestone evidence workflow | M | **Fund release is SIMULATED — label it in the data model, the API response, and the UI contract.** |
-| **B-14.5** Bulk operations and saved views | M | |
-| **B-14.6** Cluster-to-cluster merge (closes **G6**) | M | The action a reviewer resolving an ambiguous dedup needs. Writes `ComplaintCluster.superseded_by_id`, which Phase 10 filters on and nothing writes. |
+| **B-14.6** Cluster-to-cluster merge (closes **G6**) | M | **Not built.** Still the action a reviewer resolving an ambiguous dedup needs; `ComplaintCluster.superseded_by_id` is filtered on in `dedup/candidates.py` and written by nothing, which `dedup/merge.py` says in its own docstring. It was listed under Phase 14 because work orders are what a merge has to reconcile — two clusters with two open work orders is the case — and that reconciliation is Phase 15's closure loop. It does not block the kanban. |
+| **B-14.8** Bind the five new events to console surfaces | M | **[serves FE]** `work_order_transitioned`, `work_order_assigned` v2, `budget_allocated`, `milestone_evidence_uploaded` and `fund_release_simulated` are registered, projected and shaped for the wire; no screen binds any of them, so the board moves on an API read rather than on an envelope. All five are in `check_surface_traceability.py`'s `UNSURFACED` with that reason. |
+| **B-14.9** A configurable milestone stage set | S | `MilestoneStage` is a code enum. A department whose work has four stages rather than three cannot say so, and the honest home for it is a Phase 6 policy document rather than a column. Nothing is blocked; the stages ship as the common case. |
+| **B-14.10** A department head cannot delete a shared view they do not own | S | Deletion is owner-only, which is right for a private bookmark and wrong for a departmental one: a shared view whose author has left cannot be removed by the department that depends on it. Asserted as a known limit in `tests/test_workflow_views.py` rather than left to be discovered. |
+| **B-14.11** A first-class projection-rebuild command | S | `docs/runbooks/work-order-projection-drift.md`'s mitigation is a three-line Python snippet pasted into the api container, because there is no `projections rebuild` entry point. The replay path is the real mechanism and the snippet is honest, but three lines of Python at 2am is the wrong ergonomics for the one procedure that touches evidence. |
+| **B-14.12** Continuous projection-drift detection | M | The only detection path today is a 409 on the detail route (a row with no chain at all) plus the nightly chain sweep. A *drifted status* on an intact chain is found by a human noticing the board looks wrong. Phase 23 owns the sweep; until then the runbook's *Symptoms* list is the control. |
+| **B-14.13** Guard tests for the remaining statement shapes | S | ADR-0074 fixed the tenant guard's blind spot for `Select._setup_joins` and added the join arm. CTEs whose predicate lives in the CTE body, `UNION` arms and `exists()` subqueries are untested, and the failure mode is the expensive one: a *false positive* that gets an exemption written on a statement that never needed one. |
 
-**Gate:** evidence trail correctly scoped to every role that can see it;
-contractor distribution auditable; **every transition is an event, no status
-directly editable**.
+**Gate:** ✅ all three. Evidence trail scoped route-by-route to three roles with
+the counts included; contractor distribution auditable, proved by seeding the
+pattern and requiring the report to catch it, with a negative control; every
+transition an event, enforced at runtime by the state machine and statically by
+`scripts/check_work_order_status.py`, which the gate seeds with a violation.
 
 ---
 
@@ -328,9 +417,9 @@ passing test.
 B-10.1 (photo corpus) ──┬─→ B-10.2 (radius) ─→ Phase 10 gate closed
                         └─→ Phase 11 (evaluation sets)
 
-Phase 12 ─┬─→ Phase 14 ─→ Phase 15 ─→ Phase 17
-          └─→ Phase 23
-Phase 13 ✅ ─┴─→ Phase 14, 27 (and Track E, which shipped ahead of it)
+Phase 12 ✅ ─┬─→ Phase 14 ✅ ─→ Phase 15 ─→ Phase 17
+             └─→ Phase 23
+Phase 13 ✅ ─┴─→ Phase 14 ✅, 27 (and Track E, which shipped ahead of it)
 
 Phase 10 + 12 ─→ Phase 16 ─→ (repays the Phase 10 ambiguous-band substitution)
 Phase 23 ─→ Phase 24

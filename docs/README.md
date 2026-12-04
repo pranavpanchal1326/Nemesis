@@ -30,7 +30,7 @@ minutes there saves a week here.
 
 | Directory | Contents |
 |---|---|
-| **[adr/](adr/)** | 58 architecture decision records. Read the relevant one before changing a design. Check the highest number before claiming a new one. |
+| **[adr/](adr/)** | 75 architecture decision records. Read the relevant one before changing a design. Check the highest number before claiming a new one. |
 | **[runbooks/](runbooks/)** | 27 pages, one per failure scenario and per external dependency. What to do at 2am. |
 | **[incidents/](incidents/)** | Severity definitions, the post-mortem template, and the tracked action register. |
 | **[rfc/](rfc/)** | The RFC process, for anything that crosses tracks. |

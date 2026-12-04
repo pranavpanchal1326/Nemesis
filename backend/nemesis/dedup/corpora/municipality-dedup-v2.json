@@ -1,0 +1,875 @@
+{
+  "corpus_id": "municipality-dedup-v2",
+  "template": "municipality",
+  "authored": "2026-11-25",
+  "supersedes": "municipality-dedup-v1",
+  "licence": "Authored by the NEMESIS team for this repository and distributed under the repository's own licence. No third-party text, imagery or municipal record is reproduced. There are no photographs in this corpus: the image modality is still unmeasured, and B-10.1 is where that is fixed.",
+  "description": "Labelled duplicate and distinct report pairs for the `municipality` tenant template, expressed as incidents with multiple citizen reports, grouped into localities and split into a calibration half and a held-out half. Two reports of the same incident are a true duplicate; two reports of different incidents are truly distinct, however close together they sit. Authored in citizen voice, deliberately without reference to each other's wording: the point of a dedup corpus is that two people describe one problem differently, so a corpus whose duplicates are paraphrases of one sentence measures paraphrase detection instead.",
+  "geography": "Coordinates are real Pune locality positions. Within an incident, `offset_meters` is the distance between two citizens reporting the same defect and stays inside 12 m, which is the scale of consumer-handset GPS error in a street with buildings on both sides. Between two incidents of one category, the separation is 26-35 m, which is the scale of real spacing between consecutive point defects: sewer chambers on one run, lamp posts on one arterial, bins on one block. Both figures are authored rather than surveyed, and the limits section of the published report says so, because a radius fitted against them is fitted against an authored quantity.",
+  "split": "The unit is the GROUP, not the incident and not the report. A group is a set of incidents close enough to be candidates for one another, and splitting one across the two halves would leave the hard case on neither side. Groups are stratified by (hardness, primary_category) so every kind of hard case appears on both sides, and ordered inside a stratum by a hash of the corpus id and the group id, so the assignment is reproducible from this file alone with no seed.",
+  "hardness": {
+    "near_pair": "Two incidents of the SAME category 26-35 m apart. The case v1 failed on, and the only case a per-category radius can address.",
+    "cross_category": "Two incidents of DIFFERENT categories at one spot. Separated by the category predicate, so these contribute no evidence to a radius fit.",
+    "reopened": "One defect repaired and failing again outside the time window, labelled as two incidents by policy. Separated by the time predicate.",
+    "isolated": "An incident with no same-category neighbour. Present so the corpus is not made entirely of hard cases."
+  },
+  "groups": [
+    {
+      "id": "fc-jm-road",
+      "hardness": "near_pair",
+      "primary_category": "pothole",
+      "note": "Two separate potholes about 30 m apart on one college-gate stretch. Carried forward from municipality-dedup-v1 unchanged, including its coordinates: it is the pair the v1 measurement failed on, and altering it would make the two published numbers incomparable.",
+      "incidents": [
+        {
+          "id": "pothole-fc-road",
+          "category": "pothole",
+          "latitude": 18.5234,
+          "longitude": 73.8412,
+          "note": "One large pothole outside the college gate. Four citizens, four framings.",
+          "reports": [
+            {
+              "id": "pothole-fc-road-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "Huge pothole right outside the college gate on FC Road, two-wheelers are swerving into oncoming traffic to avoid it."
+            },
+            {
+              "id": "pothole-fc-road-r2",
+              "locale": "en",
+              "offset_hours": 3,
+              "offset_meters": 6,
+              "text": "There is a deep crater in the road surface near the college entrance. My scooter's front wheel went into it and I nearly fell."
+            },
+            {
+              "id": "pothole-fc-road-r3",
+              "locale": "hi",
+              "offset_hours": 9,
+              "offset_meters": 4,
+              "text": "कॉलेज गेट के सामने सड़क पर बहुत बड़ा गड्ढा है, दोपहिया वाहन रोज़ फिसल रहे हैं।"
+            },
+            {
+              "id": "pothole-fc-road-r4",
+              "locale": "en",
+              "offset_hours": 26,
+              "offset_meters": 9,
+              "text": "The road has broken open outside the college. It has been like this for a week and after last night's rain it is now full of water and impossible to judge the depth."
+            }
+          ]
+        },
+        {
+          "id": "pothole-jm-road",
+          "category": "pothole",
+          "latitude": 18.52344,
+          "longitude": 73.84148,
+          "note": "A SEPARATE pothole about 30 m from the FC Road one. Same category, same street, same week — the hardest true-distinct case in the corpus, and the one a naive geospatial rule merges.",
+          "reports": [
+            {
+              "id": "pothole-jm-road-r1",
+              "locale": "en",
+              "offset_hours": 5,
+              "offset_meters": 0,
+              "text": "Small but very sharp edged pothole at the junction where the side lane meets the main road, cars hit it hard when turning left."
+            },
+            {
+              "id": "pothole-jm-road-r2",
+              "locale": "en",
+              "offset_hours": 20,
+              "offset_meters": 5,
+              "text": "At the left turn onto the service lane there is a broken patch with an exposed edge of concrete. It has already torn one tyre that I know of."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "karve-road",
+      "hardness": "near_pair",
+      "primary_category": "pothole",
+      "note": "A second pothole near-pair, so the pothole radius can be fitted on one half of the split and measured on the other.",
+      "incidents": [
+        {
+          "id": "pothole-karve-gate",
+          "category": "pothole",
+          "latitude": 18.5074,
+          "longitude": 73.8225,
+          "note": "A sunken patch outside a housing society gate. Three reports.",
+          "reports": [
+            {
+              "id": "pothole-karve-gate-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "The road has sunk in a wide dish right where cars turn into our society gate, and every autorickshaw scrapes its underside going over it."
+            },
+            {
+              "id": "pothole-karve-gate-r2",
+              "locale": "mr",
+              "offset_hours": 7,
+              "offset_meters": 7,
+              "text": "सोसायटीच्या गेटसमोर रस्ता खचला आहे, रिक्षा आणि गाड्या रोज खालून घासतात."
+            },
+            {
+              "id": "pothole-karve-gate-r3",
+              "locale": "en",
+              "offset_hours": 19,
+              "offset_meters": 5,
+              "text": "Deep depression in the tar outside the society entrance. It holds water for two days after any rain so you cannot tell how deep it is."
+            }
+          ]
+        },
+        {
+          "id": "pothole-karve-bridge",
+          "category": "pothole",
+          "latitude": 18.5074,
+          "longitude": 73.8228126,
+          "note": "A different pothole 33 m along the same kerb, at the bridge approach. Adjacent point defects on one carriageway are the common case, not an exotic one — a city repairs them as two work orders.",
+          "reports": [
+            {
+              "id": "pothole-karve-bridge-r1",
+              "locale": "en",
+              "offset_hours": 11,
+              "offset_meters": 0,
+              "text": "There is a nasty hole in the left lane just before the bridge where the surface has been patched over and over and come apart again."
+            },
+            {
+              "id": "pothole-karve-bridge-r2",
+              "locale": "en",
+              "offset_hours": 28,
+              "offset_meters": 4,
+              "text": "Approaching the bridge the tar has crumbled into a pit with a raised lip on one side, and it throws the handlebars every time."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shivajinagar-manhole",
+      "hardness": "near_pair",
+      "primary_category": "open_manhole",
+      "note": "Two uncovered shafts on one stretch, 27 m apart — roughly the spacing of consecutive chambers on a municipal sewer run.",
+      "incidents": [
+        {
+          "id": "manhole-shivajinagar",
+          "category": "open_manhole",
+          "latitude": 18.5301,
+          "longitude": 73.8514,
+          "note": "Missing cover. Two reports, several hours apart. Carried forward from v1.",
+          "reports": [
+            {
+              "id": "manhole-shivajinagar-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "The manhole cover at the edge of the carriageway is missing entirely and the shaft is wide open with nothing around it."
+            },
+            {
+              "id": "manhole-shivajinagar-r2",
+              "locale": "en",
+              "offset_hours": 6,
+              "offset_meters": 4,
+              "text": "There is an uncovered drain opening in the road here. Someone has put a branch in it as a warning but at night you would not see it at all."
+            }
+          ]
+        },
+        {
+          "id": "manhole-shivajinagar-lane",
+          "category": "open_manhole",
+          "latitude": 18.5301,
+          "longitude": 73.8516558,
+          "note": "The next chamber along the same run, also open. A distinct defect: two covers, two replacements.",
+          "reports": [
+            {
+              "id": "manhole-shivajinagar-lane-r1",
+              "locale": "hi",
+              "offset_hours": 13,
+              "offset_meters": 0,
+              "text": "गली के मोड़ पर एक और मैनहोल का ढक्कन टूटा हुआ है और गड्ढा खुला पड़ा है।"
+            },
+            {
+              "id": "manhole-shivajinagar-lane-r2",
+              "locale": "en",
+              "offset_hours": 31,
+              "offset_meters": 6,
+              "text": "Second open chamber near the turning, the slab over it has cracked through and half of it has fallen inside."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aundh-manhole",
+      "hardness": "near_pair",
+      "primary_category": "open_manhole",
+      "note": "The second open-manhole near-pair, 34 m apart.",
+      "incidents": [
+        {
+          "id": "manhole-aundh-market",
+          "category": "open_manhole",
+          "latitude": 18.5595,
+          "longitude": 73.8077,
+          "note": "An open shaft at the market edge.",
+          "reports": [
+            {
+              "id": "manhole-aundh-market-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "Outside the market the drain cover has gone and there is an open hole about two feet across with vegetable crates stacked round it."
+            },
+            {
+              "id": "manhole-aundh-market-r2",
+              "locale": "mr",
+              "offset_hours": 9,
+              "offset_meters": 5,
+              "text": "मंडईबाहेरील गटाराचे झाकण गायब आहे, उघडे भगदाड आहे आणि रात्री काहीच दिसत नाही."
+            }
+          ]
+        },
+        {
+          "id": "manhole-aundh-service",
+          "category": "open_manhole",
+          "latitude": 18.5595,
+          "longitude": 73.8080222,
+          "note": "A different uncovered chamber on the service road behind the market.",
+          "reports": [
+            {
+              "id": "manhole-aundh-service-r1",
+              "locale": "en",
+              "offset_hours": 15,
+              "offset_meters": 0,
+              "text": "On the service road the manhole is open and the iron ring around it is standing up above the tar, so even in daylight it catches wheels."
+            },
+            {
+              "id": "manhole-aundh-service-r2",
+              "locale": "en",
+              "offset_hours": 33,
+              "offset_meters": 3,
+              "text": "Uncovered sewer opening on the back lane. A child could fall straight into it and there is no barricade of any kind."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "baner-streetlight",
+      "hardness": "near_pair",
+      "primary_category": "streetlight_out",
+      "note": "Two dead lamps 31 m apart, which is about one pole spacing on an arterial road. Carried forward incident plus a neighbour.",
+      "incidents": [
+        {
+          "id": "streetlight-baner",
+          "category": "streetlight_out",
+          "latitude": 18.5598,
+          "longitude": 73.7765,
+          "note": "A dark stretch. Two reports, one of which mentions a safety concern. Carried forward from v1.",
+          "reports": [
+            {
+              "id": "streetlight-baner-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "The street lamps along this stretch have been dead for over a week, the whole lane is pitch dark after eight in the evening."
+            },
+            {
+              "id": "streetlight-baner-r2",
+              "locale": "en",
+              "offset_hours": 11,
+              "offset_meters": 12,
+              "text": "No lighting at all on this road at night. Women walking back from the bus stop have to use phone torches and it feels unsafe."
+            }
+          ]
+        },
+        {
+          "id": "streetlight-baner-lane",
+          "category": "streetlight_out",
+          "latitude": 18.5598,
+          "longitude": 73.7767938,
+          "note": "The pole at the lane mouth, a separate fitting on a separate circuit.",
+          "reports": [
+            {
+              "id": "streetlight-baner-lane-r1",
+              "locale": "en",
+              "offset_hours": 17,
+              "offset_meters": 0,
+              "text": "The single lamp at the mouth of our lane is out. The main road is lit but the moment you turn in it is completely black."
+            },
+            {
+              "id": "streetlight-baner-lane-r2",
+              "locale": "en",
+              "offset_hours": 36,
+              "offset_meters": 7,
+              "text": "Lamp on the corner pole has not come on for four nights. The fitting flickers for a second when the others switch on and then dies."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kothrud-streetlight",
+      "hardness": "near_pair",
+      "primary_category": "streetlight_out",
+      "note": "The second streetlight near-pair, 28 m apart.",
+      "incidents": [
+        {
+          "id": "streetlight-kothrud-main",
+          "category": "streetlight_out",
+          "latitude": 18.5101,
+          "longitude": 73.8102,
+          "note": "A failed lamp on the main road.",
+          "reports": [
+            {
+              "id": "streetlight-kothrud-main-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "Street light outside the chemist has been off for ten days and that whole section of pavement is unusable after dark."
+            },
+            {
+              "id": "streetlight-kothrud-main-r2",
+              "locale": "hi",
+              "offset_hours": 12,
+              "offset_meters": 8,
+              "text": "दवा की दुकान के सामने वाली स्ट्रीट लाइट कई दिनों से बंद है, रात में कुछ दिखाई नहीं देता।"
+            }
+          ]
+        },
+        {
+          "id": "streetlight-kothrud-cross",
+          "category": "streetlight_out",
+          "latitude": 18.5101,
+          "longitude": 73.8104652,
+          "note": "A different dead lamp at the crossing, 28 m away.",
+          "reports": [
+            {
+              "id": "streetlight-kothrud-cross-r1",
+              "locale": "en",
+              "offset_hours": 21,
+              "offset_meters": 0,
+              "text": "The light over the pedestrian crossing is dead, so people step out onto the road where drivers cannot see them at all."
+            },
+            {
+              "id": "streetlight-kothrud-cross-r2",
+              "locale": "en",
+              "offset_hours": 40,
+              "offset_meters": 5,
+              "text": "Lamp at the zebra crossing is not working. Two other poles near it are fine, so it is that one fitting rather than the whole line."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "camp-cable",
+      "hardness": "near_pair",
+      "primary_category": "exposed_cable",
+      "note": "Two separate lengths of exposed wiring 26 m apart on one footpath.",
+      "incidents": [
+        {
+          "id": "cable-camp",
+          "category": "exposed_cable",
+          "latitude": 18.5149,
+          "longitude": 73.8782,
+          "note": "Live wiring at head height. Carried forward from v1.",
+          "reports": [
+            {
+              "id": "cable-camp-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "Electrical cables are hanging loose from the pole at head height right above where people walk, and the insulation is split."
+            },
+            {
+              "id": "cable-camp-r2",
+              "locale": "mr",
+              "offset_hours": 16,
+              "offset_meters": 6,
+              "text": "खांबावरून वीजेच्या तारा लोंबकळत आहेत आणि त्या माणसाच्या डोक्याच्या उंचीवर आहेत, खूप धोकादायक आहे."
+            }
+          ]
+        },
+        {
+          "id": "cable-camp-pole",
+          "category": "exposed_cable",
+          "latitude": 18.5149,
+          "longitude": 73.8784463,
+          "note": "A different junction box further along the same footpath, hanging open with its conductors showing.",
+          "reports": [
+            {
+              "id": "cable-camp-pole-r1",
+              "locale": "en",
+              "offset_hours": 22,
+              "offset_meters": 0,
+              "text": "The grey junction box on the next pole is hanging open and you can see the bare copper inside it from the pavement."
+            },
+            {
+              "id": "cable-camp-pole-r2",
+              "locale": "en",
+              "offset_hours": 44,
+              "offset_meters": 4,
+              "text": "Open electrical box at waist height beside the tea stall. The cover is lying on the ground next to it and the wires inside are taped, not capped."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hadapsar-cable",
+      "hardness": "near_pair",
+      "primary_category": "exposed_cable",
+      "note": "The second exposed-cable near-pair, 32 m apart.",
+      "incidents": [
+        {
+          "id": "cable-hadapsar-depot",
+          "category": "exposed_cable",
+          "latitude": 18.4998,
+          "longitude": 73.9301,
+          "note": "A drooping service line outside the depot.",
+          "reports": [
+            {
+              "id": "cable-hadapsar-depot-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "A thick cable has come away from its bracket outside the depot gate and it now hangs low enough that lorries brush it going in."
+            },
+            {
+              "id": "cable-hadapsar-depot-r2",
+              "locale": "en",
+              "offset_hours": 14,
+              "offset_meters": 5,
+              "text": "Power line sagging across the depot entrance. When it is windy it swings down to roughly head height over the footpath."
+            }
+          ]
+        },
+        {
+          "id": "cable-hadapsar-lane",
+          "category": "exposed_cable",
+          "latitude": 18.4998,
+          "longitude": 73.9304031,
+          "note": "A separate spliced joint on the lane behind, wrapped in cloth.",
+          "reports": [
+            {
+              "id": "cable-hadapsar-lane-r1",
+              "locale": "hi",
+              "offset_hours": 25,
+              "offset_meters": 0,
+              "text": "पीछे की गली में बिजली के तार का जोड़ कपड़े से बाँधा गया है और बारिश में उससे चिंगारी निकलती है।"
+            },
+            {
+              "id": "cable-hadapsar-lane-r2",
+              "locale": "en",
+              "offset_hours": 47,
+              "offset_meters": 7,
+              "text": "In the back lane two cables have been joined with tape and rag instead of a proper connector, and it sparks when it gets wet."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "model-colony-garbage",
+      "hardness": "near_pair",
+      "primary_category": "garbage_pile",
+      "note": "Two uncollected heaps 35 m apart. Carried-forward incident plus a neighbour.",
+      "incidents": [
+        {
+          "id": "garbage-model-colony",
+          "category": "garbage_pile",
+          "latitude": 18.5312,
+          "longitude": 73.8369,
+          "note": "Uncollected refuse at a corner. Three reports across two days. Carried forward from v1.",
+          "reports": [
+            {
+              "id": "garbage-model-colony-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "Garbage has not been collected from the corner bin for four days and it is now spilling across the footpath."
+            },
+            {
+              "id": "garbage-model-colony-r2",
+              "locale": "mr",
+              "offset_hours": 14,
+              "offset_meters": 7,
+              "text": "कोपऱ्यावरील कचरा कुंडी भरून वाहत आहे, कचरा रस्त्यावर पसरला आहे आणि दुर्गंधी येत आहे."
+            },
+            {
+              "id": "garbage-model-colony-r3",
+              "locale": "en",
+              "offset_hours": 30,
+              "offset_meters": 3,
+              "text": "The rubbish heap by the corner shop keeps growing, stray dogs are pulling it into the street every night and nobody has come to clear it."
+            }
+          ]
+        },
+        {
+          "id": "garbage-model-colony-lane",
+          "category": "garbage_pile",
+          "latitude": 18.5312,
+          "longitude": 73.8372316,
+          "note": "A separate dumping spot at the far end of the same block, on a different collection round.",
+          "reports": [
+            {
+              "id": "garbage-model-colony-lane-r1",
+              "locale": "en",
+              "offset_hours": 18,
+              "offset_meters": 0,
+              "text": "People have started tipping construction rubble and household waste on the empty plot at the end of the block and it is spreading onto the road."
+            },
+            {
+              "id": "garbage-model-colony-lane-r2",
+              "locale": "en",
+              "offset_hours": 39,
+              "offset_meters": 6,
+              "text": "There is a second dump growing beside the vacant plot, mostly broken tiles and sacks, and the collection van drives straight past it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deccan-garbage",
+      "hardness": "near_pair",
+      "primary_category": "garbage_pile",
+      "note": "The second garbage near-pair, 30 m apart.",
+      "incidents": [
+        {
+          "id": "garbage-deccan-stand",
+          "category": "garbage_pile",
+          "latitude": 18.5171,
+          "longitude": 73.8408,
+          "note": "Overflowing bin at the bus stand.",
+          "reports": [
+            {
+              "id": "garbage-deccan-stand-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "The bin at the bus stand is overflowing and passengers waiting there are standing in the middle of the rubbish."
+            },
+            {
+              "id": "garbage-deccan-stand-r2",
+              "locale": "en",
+              "offset_hours": 10,
+              "offset_meters": 8,
+              "text": "Waste container by the shelter has not been emptied all week. It smells so strongly that people wait further down the road instead."
+            }
+          ]
+        },
+        {
+          "id": "garbage-deccan-market",
+          "category": "garbage_pile",
+          "latitude": 18.5171,
+          "longitude": 73.8410842,
+          "note": "Market waste tipped at the kerb 30 m away — a different heap with a different cause.",
+          "reports": [
+            {
+              "id": "garbage-deccan-market-r1",
+              "locale": "hi",
+              "offset_hours": 16,
+              "offset_meters": 0,
+              "text": "बाज़ार के पीछे सब्ज़ी का कचरा सड़क किनारे फेंका जा रहा है और वहाँ मक्खियाँ भिनभिना रही हैं।"
+            },
+            {
+              "id": "garbage-deccan-market-r2",
+              "locale": "en",
+              "offset_hours": 34,
+              "offset_meters": 5,
+              "text": "Vegetable waste from the market stalls is being swept into a pile at the kerb every evening and left there overnight."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kothrud-junction",
+      "hardness": "cross_category",
+      "primary_category": "water_leak",
+      "note": "A burst main and a flooded junction at the same corner. Carried forward from v1 unchanged. The category predicate, not the radius, is what keeps these apart — which is why this group contributes nothing to a radius fit.",
+      "incidents": [
+        {
+          "id": "water-leak-kothrud",
+          "category": "water_leak",
+          "latitude": 18.5073,
+          "longitude": 73.8076,
+          "note": "A burst main. Three reports.",
+          "reports": [
+            {
+              "id": "water-leak-kothrud-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "A water pipe has burst near the corner and clean drinking water has been running down the road since morning."
+            },
+            {
+              "id": "water-leak-kothrud-r2",
+              "locale": "hi",
+              "offset_hours": 4,
+              "offset_meters": 8,
+              "text": "पानी की मुख्य पाइपलाइन फट गई है और साफ़ पानी लगातार सड़क पर बह रहा है, बहुत बर्बादी हो रही है।"
+            },
+            {
+              "id": "water-leak-kothrud-r3",
+              "locale": "en",
+              "offset_hours": 22,
+              "offset_meters": 5,
+              "text": "Still leaking. There is a constant stream of water from under the road surface and the tar around it has started to sink."
+            }
+          ]
+        },
+        {
+          "id": "waterlogging-kothrud",
+          "category": "waterlogging",
+          "latitude": 18.50734,
+          "longitude": 73.80788,
+          "note": "Standing rainwater roughly 30 m from the burst main. Distinct incident, adjacent category, adjacent location — this is the pair that tests whether the engine can tell a leak from a flood.",
+          "reports": [
+            {
+              "id": "waterlogging-kothrud-r1",
+              "locale": "en",
+              "offset_hours": 8,
+              "offset_meters": 0,
+              "text": "After last night's rain the entire junction is under knee deep water and there is no drainage outlet anywhere near it."
+            },
+            {
+              "id": "waterlogging-kothrud-r2",
+              "locale": "en",
+              "offset_hours": 9,
+              "offset_meters": 11,
+              "text": "The low section of the road floods every single time it rains, buses push waves of dirty water onto the footpath and pedestrians cannot cross."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swargate-junction",
+      "hardness": "cross_category",
+      "primary_category": "water_leak",
+      "note": "The second leak-versus-flood pair, so the cross-category case appears on both sides of the split.",
+      "incidents": [
+        {
+          "id": "water-leak-swargate",
+          "category": "water_leak",
+          "latitude": 18.5018,
+          "longitude": 73.8587,
+          "note": "A leaking valve chamber.",
+          "reports": [
+            {
+              "id": "water-leak-swargate-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "Water is seeping up through the road from the valve chamber near the signal and it runs continuously even when it has not rained."
+            },
+            {
+              "id": "water-leak-swargate-r2",
+              "locale": "mr",
+              "offset_hours": 6,
+              "offset_meters": 6,
+              "text": "सिग्नलजवळच्या व्हॉल्व्ह चेंबरमधून सतत पाणी झिरपत आहे, पाऊस नसतानाही रस्ता ओला असतो."
+            }
+          ]
+        },
+        {
+          "id": "waterlogging-swargate",
+          "category": "waterlogging",
+          "latitude": 18.5018,
+          "longitude": 73.8589652,
+          "note": "Rainwater that collects at the dip 28 m away. A drainage problem, not a pipe problem.",
+          "reports": [
+            {
+              "id": "waterlogging-swargate-r1",
+              "locale": "en",
+              "offset_hours": 30,
+              "offset_meters": 0,
+              "text": "The dip in the road past the signal fills up completely in a shower and stays flooded for hours because the gully is choked."
+            },
+            {
+              "id": "waterlogging-swargate-r2",
+              "locale": "en",
+              "offset_hours": 31,
+              "offset_meters": 9,
+              "text": "Rainwater collects ankle deep at this stretch every monsoon. It is not a leak, nothing drains away because the outlet is blocked with silt."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deccan-footpath",
+      "hardness": "isolated",
+      "primary_category": "footpath_damage",
+      "note": "An incident with no same-category neighbour anywhere near it. Present so the corpus is not made entirely of hard cases, and so a category with no near-pair evidence is visibly left at the default radius.",
+      "incidents": [
+        {
+          "id": "footpath-deccan",
+          "category": "footpath_damage",
+          "latitude": 18.5164,
+          "longitude": 73.8441,
+          "note": "Broken paving. Carried forward from v1.",
+          "reports": [
+            {
+              "id": "footpath-deccan-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "The paving slabs on the footpath have lifted and cracked apart, elderly people are stepping into the road to get past them."
+            },
+            {
+              "id": "footpath-deccan-r2",
+              "locale": "en",
+              "offset_hours": 13,
+              "offset_meters": 7,
+              "text": "Pedestrian walkway here is completely broken up, the tiles are loose and one of them tipped up and cut my foot."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "viman-footpath",
+      "hardness": "isolated",
+      "primary_category": "footpath_damage",
+      "note": "The second isolated footpath incident.",
+      "incidents": [
+        {
+          "id": "footpath-viman",
+          "category": "footpath_damage",
+          "latitude": 18.5679,
+          "longitude": 73.9143,
+          "note": "A collapsed footpath edge over a storm drain.",
+          "reports": [
+            {
+              "id": "footpath-viman-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "The edge of the footpath over the storm drain has given way and there is a drop of about a foot straight down into it."
+            },
+            {
+              "id": "footpath-viman-r2",
+              "locale": "en",
+              "offset_hours": 20,
+              "offset_meters": 6,
+              "text": "Part of the walkway has caved in where it crosses the nala. People are walking on the carriageway to avoid the hole."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hadapsar-corner",
+      "hardness": "reopened",
+      "primary_category": "pothole",
+      "note": "A pothole reported, repaired, and reported again months later, beside a single-report incident of another category. The second pothole report falls outside the first's time window, so the TIME predicate is what separates them — a fixed defect that reopens is a new work order, not an addition to a closed one. That is a policy decision rather than a physical fact, and it is labelled as two incidents because that is what the policy says they are. v1 carried only one of the two reports, so the case its note described was never actually exercised.",
+      "incidents": [
+        {
+          "id": "dead-animal-hadapsar",
+          "category": "dead_animal",
+          "latitude": 18.5002,
+          "longitude": 73.9258,
+          "note": "Single-report incident. Present so the corpus contains incidents that should never merge with anything. Carried forward from v1.",
+          "reports": [
+            {
+              "id": "dead-animal-hadapsar-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "There is a dead stray dog on the roadside near the compound wall and it has been lying there since yesterday."
+            }
+          ]
+        },
+        {
+          "id": "pothole-hadapsar-stale",
+          "category": "pothole",
+          "latitude": 18.50024,
+          "longitude": 73.9259,
+          "note": "The original pothole at the junction. Carried forward from v1.",
+          "reports": [
+            {
+              "id": "pothole-hadapsar-stale-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "Broken road surface at the junction near the compound wall, the edge has crumbled away into loose gravel."
+            }
+          ]
+        },
+        {
+          "id": "pothole-hadapsar-reopened",
+          "category": "pothole",
+          "latitude": 18.50024,
+          "longitude": 73.9259,
+          "note": "The same patch of road failing again four months later, at effectively the same coordinates. Distinct by policy, and only the time window can say so.",
+          "reports": [
+            {
+              "id": "pothole-hadapsar-reopened-r1",
+              "locale": "en",
+              "offset_hours": 2880,
+              "offset_meters": 0,
+              "text": "The patch they laid at this junction has broken up again and the hole is back, bigger than before and with loose stones all round it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wakad-corner",
+      "hardness": "reopened",
+      "primary_category": "pothole",
+      "note": "The second reopened-pothole group, so the time-window case appears on both sides of the split.",
+      "incidents": [
+        {
+          "id": "dead-animal-wakad",
+          "category": "dead_animal",
+          "latitude": 18.5975,
+          "longitude": 73.7619,
+          "note": "A single-report incident of another category at the same corner.",
+          "reports": [
+            {
+              "id": "dead-animal-wakad-r1",
+              "locale": "en",
+              "offset_hours": 0,
+              "offset_meters": 0,
+              "text": "A dead cat has been lying at the edge of the service road near the petrol pump for two days and nobody has removed it."
+            }
+          ]
+        },
+        {
+          "id": "pothole-wakad-stale",
+          "category": "pothole",
+          "latitude": 18.5975,
+          "longitude": 73.7620137,
+          "note": "The original pothole by the fuel station entrance.",
+          "reports": [
+            {
+              "id": "pothole-wakad-stale-r1",
+              "locale": "en",
+              "offset_hours": 1,
+              "offset_meters": 0,
+              "text": "There is a wide hole at the entrance to the petrol pump where the road meets the ramp, and it has worn right down to the stones."
+            }
+          ]
+        },
+        {
+          "id": "pothole-wakad-reopened",
+          "category": "pothole",
+          "latitude": 18.5975,
+          "longitude": 73.7620137,
+          "note": "The same spot failed again five months on. Distinct by policy.",
+          "reports": [
+            {
+              "id": "pothole-wakad-reopened-r1",
+              "locale": "en",
+              "offset_hours": 3600,
+              "offset_meters": 0,
+              "text": "The repair at the fuel station entrance has not lasted. The surface has sunk and cracked open along the same line as last time."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

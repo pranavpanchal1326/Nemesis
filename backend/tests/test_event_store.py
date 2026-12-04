@@ -111,7 +111,14 @@ async def test_stored_payload_recanonicalises_identically(
     complaint_id = uuid.uuid4()
     payload = {
         "score": 7.0,  # whole-numbered float: comes back as an int
-        "components": {"visual_damage": 0.30000000000000004, "road_class": 1e-7},
+        # Keys deliberately out of alphabetical order in both maps, with float
+        # values at the awkward end of the representation — that is what this
+        # test is about. The two maps name the *same* components because
+        # `SeverityScoredV2` requires it (a breakdown whose components and
+        # weights describe different sets cannot reproduce its own score), which
+        # is incidental here and was not true when this test was written against
+        # v1.
+        "components": {"z_last": 0.30000000000000004, "a_first": 1e-7},
         "weights": {"z_last": 0.5, "a_first": 0.5},
         "policy_version": "severity_rubric_v1",
     }

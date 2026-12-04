@@ -51,12 +51,37 @@ class SeverityBreakdown(BaseModel):
     object because Phase 12's gate requires a scored complaint to reproduce its
     score from its own breakdown — which needs both the inputs and what each was
     multiplied by.
+
+    **And it needs the three adjustments as well, which is why they are here.**
+    The score is ``max(sum(c*w) * multiplier_applied,
+    floor_applied) * density_multiplier``. With only the two maps a citizen holding this payload
+    could add up the weighted sum and find it did not equal the score they were
+    shown, with nothing on the page to explain the gap — the exact opposite of
+    what §13.1 exists to do. Every field below defaults, so a breakdown stored
+    before Phase 12 still parses and still reproduces: the defaults are the
+    identity values of the formula.
+
+    ``missing_components`` is the one field that is not arithmetic. It names the
+    components nothing could measure, which took the rubric's
+    ``missing_component_score`` — because a defaulted 5.0 and a measured 5.0 are
+    the same float, and "we could not look" is a different sentence from "we
+    looked and it was average".
     """
 
     model_config = ConfigDict(frozen=True)
 
     components: dict[str, float] = Field(default_factory=dict)
     weights: dict[str, float] = Field(default_factory=dict)
+    #: Repeated from ``severity_score`` so this object can be checked on its
+    #: own, which is what an explainability payload is for.
+    score: float | None = None
+    multiplier_applied: float = 1.0
+    floor_applied: float = 0.0
+    density_multiplier: float = 1.0
+    missing_components: list[str] = Field(default_factory=list)
+    #: What produced this score — ``initial`` or ``cluster_density``. §12.5
+    #: requires the density re-score be identifiable as the rule it is.
+    reason: str | None = None
 
 
 class ComplaintResponse(BaseModel):
