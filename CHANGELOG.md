@@ -16,6 +16,7 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **closure:** implement Phase 15 closure loop and evidence verification
 - **workflow:** implement Phase 12 severity/routing/SLA and Phase 14 department workflow
 - **identity:** implement Phase 13 identity, authorization and audited support access
 - **console:** gate the console behind an operator session until Phase 13
@@ -50,6 +51,7 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
+- **changelog:** regenerate from commits
 - relocate product preview images to assets/ and fix README rendering
 - update frontend blueprint, execution plan, and token schema
 - add handover guide, backlog, upgrades roadmap, and renumber ADR-0036
