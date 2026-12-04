@@ -98,8 +98,8 @@ appeal path §17 requires in the same phase.
 
 | Metric | Value |
 |---|---|
-| Tests | **1870 passed**, 3 skipped |
-| Coverage | **86.70%** against an 85% floor |
+| Tests | **1979 passed**, 2 skipped (1981 collected) |
+| Coverage | **87.00%** against an 85% floor |
 | `ruff` / `ruff format` / `mypy --strict` | clean, 243 source modules |
 | CI checkers (14) | all clean — **on Python 3.12**; see the note below |
 | Migrations | 14, up/down reversible, `alembic check` clean |
