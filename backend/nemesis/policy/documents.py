@@ -38,6 +38,7 @@ from typing import Annotated, Any, Final, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from nemesis.control_plane.schemas import LocaleTag, OrgCode, TaxonomyKey
+from nemesis.domain.lifecycle import NotificationChannel
 from nemesis.policy.errors import ExpressionError, PolicyValidationError
 from nemesis.policy.expressions import ROUTING_FACTS, compile_condition
 
@@ -72,6 +73,28 @@ class PolicyKind(StrEnum):
     #: accumulates (§13.3), so they are exactly the kind of value that must be
     #: approvable, effective-dated, and backtestable rather than deployed.
     PERCEPTION_CALIBRATION = "perception_calibration"
+    #: Phase 14. How §15.3 ranks contractors for assignment, and the
+    #: concentration threshold §17's favouritism surface warns at. Governed
+    #: rather than constant because the two cases are genuinely different
+    #: markets: a city with ninety registered firms and ratings accumulated over
+    #: years wants rating to dominate, and a campus with four maintenance
+    #: contractors and no rating history has nothing for that weight to read.
+    #: A formula compiled into ``workflow.assignment`` would make "rank by
+    #: availability until we have ratings" a release.
+    ASSIGNMENT_POLICY = "assignment_policy"
+    #: Phase 15. §21.2's closure loop — what counts as a verified repair,
+    #: how long a citizen has to confirm it, and what silence means.
+    #: Governed rather than constant because every number in it is a
+    #: *municipal judgement* rather than a property of the algorithm: a
+    #: campus whose maintenance team photographs a corridor from a fixed
+    #: doorway needs a different structural-change threshold from a city
+    #: whose crews photograph a road from wherever the truck stopped, and a
+    #: 48-hour confirmation window assumes a citizen who looks at a phone
+    #: daily. The threshold is also the one number in this product that
+    #: decides whether a repair *counts*, which makes it exactly the kind of
+    #: value §7's lifecycle exists to make approvable, effective-dated and
+    #: backtestable rather than deployed.
+    CLOSURE_POLICY = "closure_policy"
 
 
 class PolicyStatus(StrEnum):
@@ -172,6 +195,44 @@ class NodeSeverityOverride(PolicyBody):
     bypasses_scoring: bool = False
 
 
+class ClusterDensityRule(PolicyBody):
+    """§12.5's re-score trigger. **A rule, and it must be called one.**
+
+    §12.5 offers two ways to build this step: a genuine LLM synthesis over
+    aggregated evidence with a logged justification, which would be fair to call
+    a second agentic behaviour, or *"a hardcoded ``if count > 5`` rule"*. It then
+    says, in as many words, that if you build the second you must describe it as
+    exactly that and not blur it into the Investigation Agent claim.
+
+    This is the second. It is arithmetic over a report count and a time window,
+    there is no synthesis and no justification string, and the event it produces
+    carries ``reason="cluster_density"`` so the distinction survives in the log
+    rather than living only in a slide. Phase 16 owns the Investigation Agent;
+    when it exists, it will be a different code path emitting different evidence,
+    and the two claims will still be separable.
+
+    **Why it is a policy document and not a constant.** The threshold is the kind
+    of number an operations lead argues about after a monsoon — five reports in
+    six hours is busy for a residential lane and a quiet morning on an arterial.
+    Phase 6's whole point is that such a number is revisable without a deploy and
+    that every score records which revision produced it.
+    """
+
+    #: Independent reports in the window that trigger a re-score. §12.5's
+    #: example is five.
+    report_count_threshold: Annotated[int, Field(gt=1, le=1000)] = 5
+    #: The window those reports must fall inside. §12.5's example is six hours.
+    window_hours: Annotated[int, Field(gt=0, le=8760)] = 6
+    #: What the score is multiplied by once the threshold is crossed. At or
+    #: above 1.0 by construction: this rule exists to escalate a defect many
+    #: people are reporting, and a value below one would quietly *demote* the
+    #: busiest complaints in the queue while reading like an escalation.
+    multiplier: Annotated[float, Field(ge=1.0, le=5.0)] = 1.25
+    #: Off by default. The rule changes scores that have already been published
+    #: to citizens, so a tenant opts into it rather than discovering it.
+    enabled: bool = False
+
+
 class SeverityRubric(PolicyBody):
     """§13.5's rubric, as an approved document rather than six env vars.
 
@@ -189,6 +250,11 @@ class SeverityRubric(PolicyBody):
     #: defaulting to zero silently biases every degraded complaint downward,
     #: which §24.2 would then show as a quiet severity drift during an outage.
     missing_component_score: Score = 5.0
+    #: §12.5's cluster-density re-score. Lives on the rubric rather than beside
+    #: it because it multiplies this rubric's output, and a tenant reading "why
+    #: did my score change" needs both halves in one approved document with one
+    #: revision id.
+    cluster_density: ClusterDensityRule = Field(default_factory=ClusterDensityRule)
 
     @model_validator(mode="after")
     def _weights_sum_to_one(self) -> SeverityRubric:
@@ -716,6 +782,214 @@ class RateCard(PolicyBody):
 
 
 # ---------------------------------------------------------------------------
+# Assignment policy (§15.3, §17) — Phase 14
+# ---------------------------------------------------------------------------
+
+
+class AssignmentPolicy(PolicyBody):
+    """How contractors are ranked for assignment, and when concentration warns.
+
+    **The weights must sum to one**, like a severity rubric's, and for the same
+    reason: a score whose components sum to 1.3 is still an order, but it is no
+    longer a number anybody can reason about against a threshold, and the next
+    person to add a component will not notice they have rescaled every historic
+    score.
+
+    **``max_open_work_orders`` is a normaliser, not a hard cap.** A contractor
+    at or above it scores zero on the workload half and still appears in the
+    ranking, flagged. Refusing to rank them would mean a department with one
+    certified firm and a busy week could not dispatch at all — the system would
+    stop the work rather than show an officer a trade-off they are employed to
+    make.
+
+    **``require_valid_certification`` defaults to true, and switching it off is
+    a real decision a tenant may need.** A campus whose contractors are
+    certified by a process outside this system has no certification rows to
+    match, and a product that refused to assign would be unusable there. When
+    it is false, the ranking still reports ``certified: false`` per candidate,
+    so the absence is visible rather than assumed away.
+    """
+
+    #: Weight on available capacity — how little the firm is already holding.
+    workload_weight: Weight = 0.4
+    #: Weight on the Phase 17 computed rating. A candidate with no rating is
+    #: ranked on capacity alone and says so; see ``workflow.assignment``.
+    rating_weight: Weight = 0.6
+    #: Live work orders at which a contractor is treated as full.
+    max_open_work_orders: Annotated[int, Field(ge=1, le=10000)] = 10
+    require_valid_certification: bool = True
+
+    #: Herfindahl-Hirschman index at or above which the distribution report
+    #: raises a concentration warning. 0.25 is the competition-regulator
+    #: convention for a highly concentrated market (equivalent to an HHI of
+    #: 2500 on the 0 to 10000 scale), chosen so the number can be argued about in
+    #: language that exists outside this product.
+    concentration_warning_index: Probability = 0.25
+    #: The window the report measures over. Ninety days rather than a year: a
+    #: pattern that started last quarter is the one worth catching, and a
+    #: twelve-month window dilutes it to invisibility.
+    concentration_window_days: Annotated[int, Field(ge=7, le=1095)] = 90
+
+    @model_validator(mode="after")
+    def _weights_sum_to_one(self) -> AssignmentPolicy:
+        total = self.workload_weight + self.rating_weight
+        if abs(total - 1.0) > _WEIGHT_SUM_TOLERANCE:
+            raise ValueError(
+                f"workload_weight + rating_weight must sum to 1.0, not {total:.6f}. A "
+                f"ranking whose components do not sum to one is still an order and is no "
+                f"longer a score anybody can compare against a threshold."
+            )
+        return self
+
+
+# ---------------------------------------------------------------------------
+# Closure policy (§21.2, §21.3) — Phase 15
+# ---------------------------------------------------------------------------
+
+
+class ClosurePolicy(PolicyBody):
+    """§21.2's closure loop, as numbers a city owns.
+
+    **``ssim_threshold`` is the number that decides whether a repair counts**,
+    and it is a *minimum* on how much the scene changed, not a maximum on how
+    much it differs. SSIM runs from -1 to 1 and a score of 1.0 means the two
+    photographs are structurally identical — so the check passes when the score
+    is **at or below** the threshold. That inversion is the single most
+    misreadable thing in this document and it is why the field is named for the
+    similarity it measures rather than for the "delta" the phase gate calls it:
+    a field called ``min_change`` would be compared with ``>=`` by the first
+    person to touch it, and the closure loop would start accepting photographs
+    of unrepaired roads.
+
+    **The perceptual-hash floor is a separate field from the SSIM threshold
+    because the two catch opposite things.** A crew that submits the "before"
+    photograph again scores a *perfect* similarity, which an SSIM threshold
+    alone would read as "no change, refused" — correct, but for the wrong
+    reason, and one JPEG re-encode away from scoring 0.98 and passing nothing
+    while a genuinely unrepaired road scores 0.97 and fails. The dHash distance
+    answers "is this the same photograph", the SSIM score answers "did the scene
+    change", and §15's resubmission guard needs the first question asked
+    explicitly. See ``closure.imaging``, and ``min_perceptual_distance`` below
+    on how coarse the first question's answer turned out to be — it is a
+    near-duplicate veto, not a second opinion on whether the road changed.
+
+    **``auto_confirm_unconfirmed`` defaults to true and the honesty is in the
+    name.** §21.2 requires silence to resolve to "auto-confirmed
+    (unconfirmed)" with a visible note distinguishing it from a real
+    confirmation, which is what ``citizen_confirmed.auto_confirmed`` carries.
+    Switching it off is a real choice: a tenant that would rather leave a job
+    open forever than record an unconfirmed closure can, and then the work order
+    sits in ``pending_verification`` until somebody closes it by hand — which is
+    visible in the queue rather than quietly counted as success.
+    """
+
+    #: Structural similarity at or **below** which the scene is accepted as
+    #: changed. 0.90 rather than something lower because two photographs of the
+    #: same street taken minutes apart from slightly different positions already
+    #: score around 0.93-0.97: a threshold of 0.7 would accept a step backwards
+    #: and a re-aimed camera as a repair. Read the class docstring on the
+    #: direction of the comparison before changing it.
+    ssim_threshold: Annotated[float, Field(ge=-1.0, le=1.0)] = 0.90
+
+    #: dHash Hamming distance the "after" photograph must be **at least** from
+    #: the "before" one.
+    #:
+    #: **3, and the first value written here was 6, which rejected genuine
+    #: repairs.** The reasoning for 6 was that it should sit below
+    #: ``PerceptualHashPolicy``'s near-duplicate ceiling of 8 but far enough
+    #: above zero that "a re-encode of the same file" could not clear it. The
+    #: first measurement contradicted the second half of that sentence and the
+    #: conclusion with it. Distances over the synthetic pair in
+    #: ``tests/closure_fixtures.py``:
+    #:
+    #: ===================================== ========
+    #: the "after" photograph                distance
+    #: ===================================== ========
+    #: the same file re-encoded, q30 to q95         0
+    #: the same file rescaled, 0.5x to 1.5x         0
+    #: the same file cropped by a 4px border        2
+    #: a filled pothole over ~5% of the frame       4
+    #: ===================================== ========
+    #:
+    #: A 64-bit dHash is computed from a 9x8 greyscale, so a pothole at that
+    #: scale spans about two cells and flips four gradient comparisons. There is
+    #: no floor that both admits that repair and sits "far above zero": the
+    #: separating band is 2 to 4, and 6 is on the wrong side of it. A re-encode,
+    #: meanwhile, moves nothing at all — which is the property the guard is for.
+    #:
+    #: **So the hash is a near-duplicate veto and not a change detector**, and
+    #: this field should be read as "how different must two files be before we
+    #: stop calling them the same photograph". The evidence that a *scene*
+    #: changed is ``ssim_threshold``, where the same pair separates 0.418 from
+    #: 1.000 with a margin this measure does not have. A repair materially
+    #: smaller than 5% of the frame does not move the hash at all, and nothing
+    #: here pretends otherwise: that case is caught by the SSIM comparison, the
+    #: citizen's confirmation, and §6.5's dispute path.
+    #:
+    #: ``test_closure_imaging.py`` holds the table, so a floor raised back into
+    #: the band fails a test rather than quietly refusing a city's repairs.
+    min_perceptual_distance: Annotated[int, Field(ge=0, le=32)] = 3
+
+    #: §21.2's window, in hours. 48 is the blueprint's figure.
+    confirmation_window_hours: Annotated[int, Field(ge=1, le=720)] = 48
+
+    #: What silence means. See the class docstring.
+    auto_confirm_unconfirmed: bool = True
+
+    #: §21.1's fallback chain, in order, as the channels this deployment has.
+    #: A tuple rather than three booleans because the *order* is the policy: a
+    #: tenant that has no push subscriptions and does not want a dead first hop
+    #: in every delivery record removes the entry rather than setting a flag
+    #: whose effect on ordering nobody can see.
+    notification_channels: tuple[NotificationChannel, ...] = (
+        NotificationChannel.PUSH,
+        NotificationChannel.SMS,
+        NotificationChannel.IN_APP,
+    )
+
+    #: Whether a citizen's dispute reopens the work order automatically. On by
+    #: default: §3.1's fourth step is *"citizen has no mechanism to dispute"*,
+    #: and a dispute that only files a complaint about the complaint is that
+    #: step with extra screens. A tenant may still turn it off, in which case a
+    #: dispute is recorded and escalated and a human decides — which is a
+    #: defensible process and a slower one.
+    dispute_reopens_work_order: bool = True
+
+    #: Consecutive photo-verified closures a reporter's device needs before
+    #: §21.3's streak is shown at all. Two rather than one, because a streak of
+    #: one is not a streak and displaying it makes the mechanic read as a
+    #: participation badge rather than as evidence that reports get fixed.
+    streak_display_minimum: Annotated[int, Field(ge=1, le=100)] = 2
+
+    @model_validator(mode="after")
+    def _channels_are_distinct_and_present(self) -> ClosurePolicy:
+        if not self.notification_channels:
+            raise ValueError(
+                "notification_channels is empty, which would mean a verified closure "
+                "notifies nobody and then auto-confirms on a window the citizen was "
+                "never told about. §21.1 ends the chain at the in-app log precisely "
+                "because that hop always works; remove the others instead."
+            )
+        seen = [channel.value for channel in self.notification_channels]
+        duplicates = sorted({value for value in seen if seen.count(value) > 1})
+        if duplicates:
+            raise ValueError(
+                f"notification_channels lists {', '.join(duplicates)} more than once. "
+                f"The chain stops at the first channel that accepts, so a repeat is "
+                f"either dead or a retry policy written in the wrong place."
+            )
+        if self.notification_channels[-1] is not NotificationChannel.IN_APP:
+            raise ValueError(
+                f"the chain must end at {NotificationChannel.IN_APP.value!r}: it is the "
+                f"only hop that cannot fail, because it is a row the citizen's next "
+                f"visit reads rather than a message this deployment has to deliver. A "
+                f"chain ending at push or SMS has a failure mode where nobody is told "
+                f"and the window runs anyway."
+            )
+        return self
+
+
+# ---------------------------------------------------------------------------
 # Trust thresholds (§11.1, §11.3, §22.4) — Phase 8
 # ---------------------------------------------------------------------------
 
@@ -1043,6 +1317,8 @@ BODY_MODELS: Final[dict[PolicyKind, type[PolicyBody]]] = {
     PolicyKind.RATE_CARD: RateCard,
     PolicyKind.TRUST_THRESHOLDS: TrustThresholds,
     PolicyKind.PERCEPTION_CALIBRATION: PerceptionCalibration,
+    PolicyKind.ASSIGNMENT_POLICY: AssignmentPolicy,
+    PolicyKind.CLOSURE_POLICY: ClosurePolicy,
 }
 
 
@@ -1080,13 +1356,17 @@ def validate_body(kind: PolicyKind, body: Any) -> PolicyBody:
 __all__ = [
     "BODY_MODELS",
     "DECIDING_STATUSES",
+    "AssignmentPolicy",
     "CategoryCalibration",
+    "ClosurePolicy",
+    "ClusterDensityRule",
     "DedupBand",
     "DedupThresholds",
     "ExifPolicy",
     "GeoClusterPolicy",
     "MediaRetentionPolicy",
     "NodeSeverityOverride",
+    "NotificationChannel",
     "PerceptionCalibration",
     "PerceptualHashPolicy",
     "PolicyBody",

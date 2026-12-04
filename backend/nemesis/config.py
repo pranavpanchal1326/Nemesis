@@ -10,12 +10,13 @@ delimiter (e.g. ``NEMESIS_DEDUP__MERGE_THRESHOLD=0.88``).
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from nemesis import __version__
 
@@ -102,6 +103,59 @@ class SeveritySettings(BaseModel):
         return self
 
 
+def _sequence_from_env(value: Any) -> Any:
+    """Accept a comma-separated string for a sequence-typed setting.
+
+    **Why this exists: the committed ``.env.example`` could not start the app.**
+    ``pydantic-settings`` treats a complex annotation — ``tuple[str, ...]`` here
+    — as *JSON* when it reads the environment. So the documented
+    ``NEMESIS_CORS_ALLOW_ORIGINS=http://localhost:3000`` raised
+    ``SettingsError: error parsing value for field "cors_allow_origins"`` and
+    every service refused to boot, while
+    ``NEMESIS_CORS_ALLOW_ORIGINS=["http://..."]`` would have worked. An operator
+    following ``GETTING-STARTED.md`` hit a startup crash whose message named a
+    field they had set exactly as the example told them to.
+
+    **And a ``mode="before"`` validator is not enough on its own**, which is
+    worth recording because it is the obvious fix and it does not work: the JSON
+    decode happens in ``EnvSettingsSource`` while the environment is being read,
+    *before* field validation runs, so the validator never sees the value. The
+    fields therefore carry ``Annotated[..., NoDecode]`` to turn that decode off,
+    and this function is what then interprets the raw string.
+
+    Requiring JSON in an env file was the alternative and it is the wrong one: no
+    other variable in this file is JSON, nothing in the documentation says it
+    should be, and a list of origins is the most ordinary thing an operator
+    edits. So a bare or comma-separated value is accepted here and normalised
+    before validation.
+
+    A JSON list is still accepted, and is parsed **here** rather than passed
+    through: ``NoDecode`` turns the source's own decode off, so handing pydantic
+    the raw ``'["https://a"]'`` would fail as "string is not a valid tuple". An
+    existing deployment that worked the original problem out and set JSON must
+    keep working — the fix must not become a second migration for the people who
+    hit the first one.
+    """
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if not text:
+        # An explicitly empty variable means an empty list, not a list
+        # containing one empty string — which for an origin allowlist would be
+        # an entry that matches nothing and reads like a misconfiguration.
+        return ()
+    if text.startswith("["):
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            # Malformed JSON falls through to the comma split rather than
+            # raising here. The field's own validation then produces the error,
+            # which names the field and the expected type — a better message
+            # than a JSONDecodeError about a column offset.
+            pass
+    return tuple(part.strip() for part in text.split(",") if part.strip())
+
+
 class IdentitySettings(BaseModel):
     """Sessions, tokens and sign-in policy (Phase 13).
 
@@ -140,7 +194,7 @@ class IdentitySettings(BaseModel):
     #: sign-in. Empty by default: a deployment that has not configured OIDC
     #: cannot start a flow, which is the correct default-deny rather than a
     #: localhost entry that follows the stack into production.
-    oidc_redirect_uris: tuple[str, ...] = ()
+    oidc_redirect_uris: Annotated[tuple[str, ...], NoDecode] = ()
 
     #: Write ``last_seen_at`` at most this often per session. A write per request
     #: on the hottest path in the system buys millisecond precision on a column
@@ -152,6 +206,12 @@ class IdentitySettings(BaseModel):
     #: first experience than a 403 with no explanation, and the decision log
     #: makes the cause visible either way.
     refuse_signin_without_grants: bool = False
+
+    @field_validator("oidc_redirect_uris", mode="before")
+    @classmethod
+    def _accept_csv(cls, value: Any) -> Any:
+        """A comma-separated env value, not JSON. See ``_sequence_from_env``."""
+        return _sequence_from_env(value)
 
 
 class OtelSettings(BaseModel):
@@ -188,7 +248,11 @@ class ModelSettings(BaseModel):
     whisper_model: str = "small"
     whisper_compute_type: str = "int8"
 
-    whisper_prefetch_languages: tuple[str, ...] = ("hi", "mr", "en")
+    whisper_prefetch_languages: Annotated[tuple[str, ...], NoDecode] = (
+        "hi",
+        "mr",
+        "en",
+    )
     """Which languages the offline model cache is *warmed* for — not which
     languages the system supports.
 
@@ -220,6 +284,12 @@ class ModelSettings(BaseModel):
 
     torch_num_threads: int = Field(default=4, ge=1)
     """Capped below core count so ML inference cannot starve Postgres/Redis."""
+
+    @field_validator("whisper_prefetch_languages", mode="before")
+    @classmethod
+    def _accept_csv(cls, value: Any) -> Any:
+        """A comma-separated env value, not JSON. See ``_sequence_from_env``."""
+        return _sequence_from_env(value)
 
 
 class FeatureFlagSettings(BaseModel):
@@ -260,8 +330,12 @@ class IngestSettings(BaseModel):
     #: do not add up to a memory problem on a 16 GB laptop.
     stream_chunk_bytes: int = Field(default=64 * 1024, gt=0)
 
-    allowed_image_types: tuple[str, ...] = ("image/jpeg", "image/png", "image/webp")
-    allowed_audio_types: tuple[str, ...] = (
+    allowed_image_types: Annotated[tuple[str, ...], NoDecode] = (
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+    )
+    allowed_audio_types: Annotated[tuple[str, ...], NoDecode] = (
         "audio/mpeg",
         "audio/ogg",
         "audio/wav",
@@ -274,6 +348,12 @@ class IngestSettings(BaseModel):
     #: to the client, so the number a citizen sees is the number the SLA table
     #: states rather than an independently invented estimate.
     estimated_processing_seconds: int = Field(default=8, gt=0)
+
+    @field_validator("allowed_image_types", "allowed_audio_types", mode="before")
+    @classmethod
+    def _accept_csv(cls, value: Any) -> Any:
+        """A comma-separated env value, not JSON. See ``_sequence_from_env``."""
+        return _sequence_from_env(value)
 
 
 class RateLimitTier(BaseModel):
@@ -389,7 +469,7 @@ class WebhookSettings(BaseModel):
     #: spanning ~10 hours. The first retry is fast because most failures are a
     #: momentary blip; the tail is slow because an endpoint still refusing after
     #: two hours is not going to be fixed by asking again in thirty seconds.
-    backoff_schedule_seconds: tuple[int, ...] = (
+    backoff_schedule_seconds: Annotated[tuple[int, ...], NoDecode] = (
         10,
         30,
         120,
@@ -429,6 +509,12 @@ class WebhookSettings(BaseModel):
     #: the log forever, and this table records only whether it reached an HTTP
     #: endpoint.
     retention_days: int = Field(default=30, gt=0)
+
+    @field_validator("backoff_schedule_seconds", mode="before")
+    @classmethod
+    def _accept_csv(cls, value: Any) -> Any:
+        """A comma-separated env value, not JSON. See ``_sequence_from_env``."""
+        return _sequence_from_env(value)
 
 
 class PerceptionSettings(BaseModel):
@@ -503,6 +589,88 @@ class OllamaSettings(BaseModel):
     connect_timeout_seconds: float = Field(default=5.0, gt=0)
 
 
+class OsmSettings(BaseModel):
+    """The OpenStreetMap enrichment cache (B-12.4, Blueprint §13.1).
+
+    **Everything here is operational, and nothing here changes a score.** That
+    split is deliberate and it is the same one ``severity.stage`` already makes
+    when it reads ``_CLUSTER_COUNT_CAP`` from a model default rather than from
+    live settings: a value that influences a severity score must not be an
+    environment variable, or the same complaint scores differently on two
+    workers and the recorded ``policy_version`` explains neither number. The
+    road-class scale and the POI radius are therefore **not** here — they live
+    in ``enrichment.scales`` as documented constants. What is here is where to
+    fetch from, how long to wait, how big a square to fetch, and when to stop
+    retrying, none of which a score depends on.
+
+    **``enabled`` gates the outbound half only.** Reading the cache is free and
+    always on; turning this off stops the warmer from making requests, which
+    leaves the enrichment permanently degraded and *says so* on every score. It
+    exists because a deployment with no egress, or one that would rather load a
+    regional extract by other means, must be able to run the pipeline without
+    a background task failing every five minutes.
+    """
+
+    enabled: bool = True
+
+    #: Overpass is the read API for OSM. The public instance is run by
+    #: volunteers under a fair-use policy, which is why `warm_batch_size`
+    #: defaults to one square per tick and why `tile_ttl_days` is measured in
+    #: weeks: a deployment of any size should point this at its own instance.
+    overpass_url: str = "https://overpass-api.de/api/interpreter"
+
+    #: Overpass commonly takes tens of seconds for a cold query and answers with
+    #: a 429 or a queue notice when busy. The timeout is therefore generous — it
+    #: is a background task and nothing waits on it — while the *connect*
+    #: timeout stays short, because an unreachable host should be recorded as a
+    #: failure quickly rather than occupying the task for a minute.
+    request_timeout_seconds: float = Field(default=60.0, gt=0)
+    connect_timeout_seconds: float = Field(default=5.0, gt=0)
+
+    #: Slippy-tile zoom for the cache grid. 14 is about 2.4 km on a side at the
+    #: equator and about 2.0 km at Pune's latitude — small enough that one fetch
+    #: is a modest query and that an unmapped square is genuinely unmapped,
+    #: large enough that a ward is tens of tiles rather than thousands. Bounded
+    #: below 10 because a zoom-8 square is 150 km wide and Overpass would refuse
+    #: it, and above 18 because the per-tile overhead would dominate.
+    tile_zoom: int = Field(default=14, ge=10, le=18)
+
+    #: How long a fetched square is trusted. OSM changes continuously but the
+    #: things being measured — a road's class, whether there is a school — move
+    #: on the timescale of municipal works, not of edits. Thirty days keeps the
+    #: refresh load proportionate to that.
+    tile_ttl_days: int = Field(default=30, gt=0)
+
+    #: Attempts before a square is left `failed` and stops being retried. A
+    #: permanently failing tile is almost always a malformed query or a boundary
+    #: problem rather than a blip, and retrying it on every tick turns one bad
+    #: square into sustained load against a service that asked us not to.
+    max_fetch_attempts: int = Field(default=3, gt=0)
+
+    #: Squares fetched per warmer tick. One, deliberately: see `overpass_url`.
+    warm_batch_size: int = Field(default=1, gt=0)
+
+    #: The ``amenity`` values fetched as sensitive places. §13.1 calls for
+    #: "a school, hospital, or other place where harm is more likely", which is
+    #: a judgement that differs between a municipality and an industrial park —
+    #: so it is configuration rather than a literal in the domain packages.
+    poi_amenities: Annotated[tuple[str, ...], NoDecode] = (
+        "school",
+        "kindergarten",
+        "college",
+        "university",
+        "hospital",
+        "clinic",
+        "doctors",
+    )
+
+    @field_validator("poi_amenities", mode="before")
+    @classmethod
+    def _accept_csv(cls, value: Any) -> Any:
+        """A comma-separated env value, not JSON. See ``_sequence_from_env``."""
+        return _sequence_from_env(value)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="NEMESIS_",
@@ -530,7 +698,7 @@ class Settings(BaseSettings):
 
     # Permissive default for local browser clients; a pilot deployment must set
     # an explicit origin list. Validated below so production cannot ship "*".
-    cors_allow_origins: tuple[str, ...] = ("http://localhost:3000",)
+    cors_allow_origins: Annotated[tuple[str, ...], NoDecode] = ("http://localhost:3000",)
 
     # --- datastores --------------------------------------------------------
     database_url: str = "postgresql+asyncpg://nemesis:nemesis@postgres:5432/nemesis"
@@ -595,9 +763,16 @@ class Settings(BaseSettings):
     models: ModelSettings = ModelSettings()
     perception: PerceptionSettings = PerceptionSettings()
     ollama: OllamaSettings = OllamaSettings()
+    osm: OsmSettings = OsmSettings()
     identity: IdentitySettings = IdentitySettings()
     otel: OtelSettings = OtelSettings()
     flags: FeatureFlagSettings = FeatureFlagSettings()
+
+    @field_validator("cors_allow_origins", mode="before")
+    @classmethod
+    def _accept_csv(cls, value: Any) -> Any:
+        """A comma-separated env value, not JSON. See ``_sequence_from_env``."""
+        return _sequence_from_env(value)
 
     @model_validator(mode="after")
     def _production_safety(self) -> Settings:

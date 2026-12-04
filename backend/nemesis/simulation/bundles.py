@@ -83,6 +83,8 @@ async def live_bundle(session: AsyncSession, *, tenant_id: uuid.UUID) -> PolicyB
         rate_card=await resolver.rate_card(session, tenant_id=tenant_id),
         trust_thresholds=await resolver.trust_thresholds(session, tenant_id=tenant_id),
         perception_calibration=await resolver.perception_calibration(session, tenant_id=tenant_id),
+        assignment_policy=await resolver.assignment_policy(session, tenant_id=tenant_id),
+        closure_policy=await resolver.closure_policy(session, tenant_id=tenant_id),
     )
 
 
@@ -188,6 +190,8 @@ def _assemble(resolved: dict[PolicyKind, Resolved[PolicyBody] | None]) -> Policy
         perception_calibration=resolved[  # type: ignore[arg-type]
             PolicyKind.PERCEPTION_CALIBRATION
         ],
+        assignment_policy=resolved[PolicyKind.ASSIGNMENT_POLICY],  # type: ignore[arg-type]
+        closure_policy=resolved[PolicyKind.CLOSURE_POLICY],  # type: ignore[arg-type]
     )
 
 

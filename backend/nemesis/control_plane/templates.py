@@ -24,9 +24,9 @@ from __future__ import annotations
 import json
 from functools import cache
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic import ValidationError as PydanticValidationError
 
 from nemesis.control_plane.errors import NotFoundError, ValidationError
@@ -41,8 +41,53 @@ from nemesis.control_plane.schemas import (
     ZoneSpec,
 )
 
+# `policy.documents` imports three annotated key types from `control_plane.schemas`,
+# so this looks like it should close an import cycle and does not: neither
+# `control_plane/__init__` nor `schemas` imports anything from `policy`, and
+# `provisioning` has imported `policy.service` since Phase 6. Verified in both
+# import orders by `test_control_plane_templates`, because "it happens to work"
+# is not a property to leave unasserted.
+from nemesis.policy.documents import PolicyKind, validate_body
+from nemesis.policy.errors import PolicyValidationError
+
 TEMPLATE_DIR: Final = Path(__file__).resolve().parent / "templates"
 TEMPLATE_SUFFIX: Final = ".json"
+
+
+class PolicyDocumentSpec(ControlPlaneModel):
+    """One §6 policy document carried by a template rather than by the baseline.
+
+    **Why a template needs these, and the platform baseline must not have them.**
+    ``policy/baselines.py`` is seeded to *every* tenant, so anything in it has to
+    be true of a campus, an industrial park and a city alike — which is why its
+    safety ruleset is restricted to hazards that are hazards everywhere and names
+    no category. Phase 10 fitted a tighter dedup radius for compact point defects
+    and had nowhere to put it: the *statement* is general, but the keys
+    (``pothole``, ``open_manhole``) are a municipality's taxonomy. Put in the
+    baseline they are refused for every other template by
+    ``policy.service._validate_references``, which is right to refuse them — an
+    entry that never resolves reads on screen exactly like one that works.
+
+    So they live here, next to the taxonomy whose keys they name.
+    ``provisioning.py`` has carried a comment anticipating exactly this since
+    Phase 5: "the baselines name none, but a template that carries its own policy
+    documents will".
+
+    ``body`` is validated at template load through ``policy.documents.validate_body``
+    — the same entry point the API and the provisioner use — so a malformed band
+    fails when the library is loaded, which ``all_templates()`` makes a CI failure
+    rather than a surprise at the first onboarding that reaches for it.
+    """
+
+    #: A ``PolicyKind`` value. Held as a string here and resolved by the loader,
+    #: so a template naming an unknown kind produces a message listing the real
+    #: ones instead of a Pydantic enum error quoting the whole enum.
+    kind: str = Field(min_length=1, max_length=64)
+    body: dict[str, Any] = Field(min_length=1)
+    #: Why this template overrides the baseline for this kind. Required, and it
+    #: is written onto the seeded document's ``change_reason`` — a tenant's
+    #: policy history should say where a non-default document came from.
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class TenantTemplate(ControlPlaneModel):
@@ -65,6 +110,23 @@ class TenantTemplate(ControlPlaneModel):
     shifts: list[ShiftSpec] = Field(default_factory=list)
     prompt_sets: list[PromptSetSpec] = Field(default_factory=list)
     translations: list[TranslationBundle] = Field(default_factory=list)
+
+    #: Policy documents this template seeds *instead of* the platform baseline
+    #: for those kinds. See ``PolicyDocumentSpec`` on why a template needs them
+    #: at all and why the baseline must not carry them.
+    policies: list[PolicyDocumentSpec] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _one_document_per_kind(self) -> TenantTemplate:
+        kinds = [item.kind for item in self.policies]
+        duplicates = sorted({kind for kind in kinds if kinds.count(kind) > 1})
+        if duplicates:
+            raise ValueError(
+                f"template declares more than one {', '.join(duplicates)} document. "
+                f"Provisioning seeds one document per kind, so the second would either "
+                f"be dropped or silently win depending on list order"
+            )
+        return self
 
 
 def available() -> list[str]:
@@ -105,7 +167,50 @@ def load(name: str) -> TenantTemplate:
             f"agree — the filename is what a caller asks for and the declared name "
             f"is what gets recorded on the tenant."
         )
+
+    _validate_policies(name, template)
     return template
+
+
+def policy_documents(template: TenantTemplate) -> dict[PolicyKind, Any]:
+    """The template's policy documents, parsed, keyed by kind.
+
+    Returned as bodies rather than raw dicts so provisioning hands validated
+    objects to ``seed_baselines`` and there is no second parse — and therefore no
+    second chance for the two parses to disagree.
+    """
+    return {
+        PolicyKind(item.kind): validate_body(PolicyKind(item.kind), item.body)
+        for item in template.policies
+    }
+
+
+def policy_reasons(template: TenantTemplate) -> dict[PolicyKind, str]:
+    """Why each overriding document exists, for its ``change_reason``."""
+    return {PolicyKind(item.kind): item.reason for item in template.policies}
+
+
+def _validate_policies(name: str, template: TenantTemplate) -> None:
+    """Fail template load on an unknown kind or an invalid body.
+
+    At load rather than at provisioning, for the reason the module docstring
+    gives: ``all_templates()`` loads every template in the test suite, so a
+    broken document fails CI instead of the first onboarding that reaches for it.
+    """
+    for item in template.policies:
+        try:
+            kind = PolicyKind(item.kind)
+        except ValueError as exc:
+            raise ValidationError(
+                f"template {name!r} declares a policy of kind {item.kind!r}, which is "
+                f"not one of {', '.join(sorted(member.value for member in PolicyKind))}"
+            ) from exc
+        try:
+            validate_body(kind, item.body)
+        except PolicyValidationError as exc:
+            raise ValidationError(
+                f"template {name!r} carries an invalid {kind.value} document: {exc}"
+            ) from exc
 
 
 def all_templates() -> list[TenantTemplate]:

@@ -104,12 +104,28 @@ groups:
       # deliberately includes auto-confirmed-unconfirmed closures: counting only
       # active confirmations in both halves would report 100% forever and
       # flatter exactly the number §21.2 exists to keep honest.
+      #
+      # **And that is precisely what it did until Phase 15 shipped.** This rule
+      # was written against the event stream, where `citizen_confirmed` is ONE
+      # type carrying `auto_confirmed` as a *payload field* — there is no
+      # `closure_auto_confirmed` event and there never was; it is a log key and a
+      # projected column. So the numerator and the denominator selected the same
+      # series and the ratio read 1.0 for any traffic at all, which is the exact
+      # flattery the comment above claims to have avoided. Nothing fired because
+      # nothing appended the event; Phase 15 would have made it report a healthy
+      # 100% while every closure auto-confirmed.
+      #
+      # Computed from `nemesis_closure_confirmations_total` instead, whose
+      # `outcome` label separates `confirmed` from `auto_confirmed` by design —
+      # §44 expressed as a label set rather than inferred from a payload a
+      # counter never sees. `disputed` is excluded from both halves: a dispute is
+      # an answer, not a closure, and it has its own reading.
       - record: nemesis:kpi_closure_confirmation_ratio
         expr: >-
-          sum(rate(nemesis_pipeline_events_total{event_type="citizen_confirmed"}[6h]))
+          sum(rate(nemesis_closure_confirmations_total{outcome="confirmed"}[6h]))
           /
           clamp_min(
-            sum(rate(nemesis_pipeline_events_total{event_type=~"citizen_confirmed|closure_auto_confirmed"}[6h])),
+            sum(rate(nemesis_closure_confirmations_total{outcome=~"confirmed|auto_confirmed"}[6h])),
             0.0001
           )
 

@@ -119,6 +119,23 @@ The concrete signal that should reopen this decision.
 | [0059](0059-the-product-has-two-front-doors-and-every-surface-links-back.md) | The product has two front doors, and every surface links back to one | Accepted | PROD |
 | [0060](0060-an-unreachable-api-is-an-answer-not-an-exception.md) | An unreachable API is an answer, not an exception | Accepted | PROD · SRE |
 | [0061](0061-a-run-is-printed-at-an-exposure-and-the-story-run-needs-one.md) | A run is printed at an exposure, and the story run needs one | Accepted | DESIGN · PROD |
+| [0062](0062-the-console-is-gated-by-an-operator-session-until-phase-13.md) | The console is gated by an operator session until Phase 13 | Accepted | PROD · SEC |
+| [0063](0063-the-access-token-is-a-strict-single-algorithm-jwt-we-implement.md) | The access token is a strict single-algorithm JWT we implement | Accepted | SEC |
+| [0064](0064-the-id-token-is-trusted-for-its-channel-not-its-signature.md) | The ID token is trusted for its channel, not its signature | Accepted | SEC |
+| [0065](0065-a-local-password-is-scrypt-from-the-standard-library.md) | A local password is scrypt from the standard library | Accepted | SEC |
+| [0066](0066-a-session-is-read-on-every-request-and-the-shared-token-is-deprecated.md) | A session is read on every request, and the shared token is deprecated | Accepted | SEC · PLT |
+| [0067](0067-impersonation-is-read-only-and-lands-in-the-tenants-own-chain.md) | Impersonation is read-only, and lands in the tenant's own chain | Accepted | SEC · BIZ |
+| [0068](0068-the-dedup-corpus-splits-by-group-not-by-incident.md) | The dedup corpus splits by group, not by incident | Accepted | DATA |
+| [0069](0069-a-policy-document-that-names-a-category-belongs-to-the-template.md) | A policy document that names a category belongs to the template | Accepted | DATA |
+| [0070](0070-the-osm-cache-is-shared-across-tenants-and-filled-off-the-critical-path.md) | The OSM cache is shared across tenants and filled off the critical path | Accepted | DATA · PLT |
+| [0071](0071-one-transition-event-not-one-per-action.md) | One transition event, not one per action | Accepted | DESIGN · PROD |
+| [0072](0072-a-released-event-schema-is-widened-by-a-version-not-an-edit.md) | A released event schema is widened by a version, not an edit | Accepted | DATA · PROD |
+| [0073](0073-a-saved-view-is-not-event-sourced.md) | A saved view is not event-sourced | Accepted | DESIGN · SEC |
+| [0074](0074-the-tenant-guard-reads-a-selects-pending-join-conditions.md) | The tenant guard reads a Select's pending join conditions | Accepted | SEC · PLT |
+| [0075](0075-the-distribution-report-is-tenant-wide-and-says-so.md) | The distribution report is tenant-wide, and says so | Accepted | BIZ · SEC |
+| [0076](0076-the-ssim-delta-is-a-regional-minimum-computed-in-house.md) | The SSIM delta is a regional minimum, computed in house | Accepted | PLT · PROD |
+| [0077](0077-a-citizen-notification-is-not-event-sourced.md) | A citizen notification is not event-sourced | Accepted | PLT · SEC |
+| [0078](0078-the-reporting-device-is-the-citizens-only-identity.md) | The reporting device is the citizen's only identity | Accepted | SEC · PROD |
 
 ## Reserved numbers
 

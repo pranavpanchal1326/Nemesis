@@ -14,6 +14,7 @@ from fastapi import APIRouter
 
 from nemesis.api.v1.access import router as access_router
 from nemesis.api.v1.auth import router as auth_router
+from nemesis.api.v1.closures import router as closures_router
 from nemesis.api.v1.complaints import router as complaints_router
 from nemesis.api.v1.control_plane import router as control_plane_router
 from nemesis.api.v1.developers import portal_router
@@ -25,6 +26,7 @@ from nemesis.api.v1.public import router as public_router
 from nemesis.api.v1.realtime import router as realtime_router
 from nemesis.api.v1.review import router as review_router
 from nemesis.api.v1.simulations import router as simulations_router
+from nemesis.api.v1.work_orders import router as work_orders_router
 
 #: Mounted by the application factory. The realtime router carries no prefix —
 #: §26.3 fixes the WebSocket path at /ws/pipeline-events, outside the versioned
@@ -71,7 +73,22 @@ api_v1.include_router(places_router)
 # both and the token path logs a deprecation when used.
 api_v1.include_router(auth_router)
 api_v1.include_router(access_router)
+# Phase 14. Beside the review queue rather than under /control-plane, and the
+# same split for the same reason: working a department's queue is operational,
+# and configuring the department is control-plane. The two have different
+# permissions attached, which is what makes the prefix more than cosmetic.
+api_v1.include_router(work_orders_router)
 api_v1.include_router(integrations_router)
 api_v1.include_router(developers_router)
+# Phase 15. The citizen's side of §21.2, and the **only unauthenticated write
+# routes in the product other than complaint submission**. Mounted after the
+# authenticated routers for the reason the public router's note above gives: a
+# path collision must resolve in favour of the authenticated route rather than
+# silently exposing it. Not folded into `public_router` because these are
+# per-device reads and writes rather than the aggregate, GPS-coarsened,
+# PII-scrubbed surface that router exists to serve — mixing them would put a
+# device-scoped write behind a module whose whole argument is that it publishes
+# nothing attributable.
+api_v1.include_router(closures_router)
 
 __all__ = ["api_v1", "portal_router", "realtime_router"]

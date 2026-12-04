@@ -29,6 +29,24 @@ the code is wrong gets skipped on the day it matters.
    unenforced: a handler could declare ``review:read`` and then return any row
    the caller named.
 
+   **Rule 3 follows one level of indirection, and verifies it rather than
+   trusting it.** A router with eight routes that each load a row, describe it
+   and decide would be eight copies of the same six lines, and the copy somebody
+   writes in a hurry is the one that loads the row and forgets the decision — so
+   ``api.v1.work_orders`` has a ``_load_authorized`` helper. This check
+   therefore counts a call to a helper *defined in the same module* that itself
+   calls ``authorize`` or ``visible``. One level only, and the helper's own body
+   is read: a name that sounds like it authorises but does not is still a
+   finding, which is the property that makes the indirection safe to allow.
+
+   **Rule 3 has an exemption table, with a reason per route.** Exactly one route
+   in this repository declares a scopable permission and deliberately answers
+   tenant-wide — the §15.3 assignment-distribution report, whose whole purpose is
+   a pattern that is invisible if you already have to know which ward to look
+   in. It is listed in ``TENANT_WIDE_READS`` below with its argument, so "this
+   one is broader than its permission suggests" is a reviewed line rather than a
+   quietly missing call.
+
    Rule 3 does not apply to ``requires_or_control_plane_token``: that path can
    arrive with no principal at all (the deprecated Phase 5 shared secret), so
    there is nothing to narrow against. The dual path is itself the finding —
@@ -44,6 +62,8 @@ import ast
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+from _interpreter import require
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
@@ -81,6 +101,24 @@ PERMISSIONLESS_CALLS = frozenset({"public", "authenticated", "machine"})
 #: I touch this row"; ``visible`` answers "which rows exist for me". Both are
 #: ``identity.decisions``; a handler that calls neither has not narrowed.
 NARROWING_CALLS = frozenset({"authorize", "visible", "apply_complaint_visibility"})
+
+#: Routes that declare a scopable permission and answer tenant-wide on purpose,
+#: with the reason. Keyed ``module::function`` so the entry cannot drift onto a
+#: different route by being renamed, and read in review — the same discipline
+#: ``check_surface_traceability.UNSURFACED`` uses.
+#:
+#: A new line here needs the argument for why a narrower answer would be the
+#: wrong product, not why narrowing was inconvenient.
+TENANT_WIDE_READS: dict[str, str] = {
+    "v1/work_orders.py::assignment_distribution": (
+        "the §15.3/§17 favouritism surface. The report is read from the event log, "
+        "where an assignment carries the assignee and the rank and not the department "
+        "— and a concentration pattern you can only see if you already know which ward "
+        "to look in is not an audit. It exposes contractor names and assignment counts "
+        "tenant-wide and no citizen data; docs/PHASES.md carries it as Phase 14's open "
+        "clause, with Phase 23's warehouse as the place a per-department cut belongs"
+    ),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,10 +213,44 @@ def _declarations(decorator: ast.Call) -> list[tuple[str, str | None]]:
     return found
 
 
-def _handler_narrows(handler: ast.AsyncFunctionDef | ast.FunctionDef) -> bool:
+def _calls(handler: ast.AsyncFunctionDef | ast.FunctionDef) -> set[str]:
+    """Every callee name in a function body, however it was spelled."""
+    return {_callee(node) for node in ast.walk(handler) if isinstance(node, ast.Call)}
+
+
+def _module_functions(tree: ast.Module) -> dict[str, ast.AsyncFunctionDef | ast.FunctionDef]:
+    """Top-level functions of one module, by name.
+
+    Top-level only. A nested closure cannot be the shared helper this is for,
+    and walking into one would let a function defined *inside a handler* vouch
+    for that handler — which is circular.
+    """
+    return {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef)
+    }
+
+
+def _handler_narrows(
+    handler: ast.AsyncFunctionDef | ast.FunctionDef,
+    *,
+    helpers: dict[str, ast.AsyncFunctionDef | ast.FunctionDef],
+) -> bool:
+    """Whether the handler narrows, directly or through one verified helper.
+
+    See rule 3 in the module docstring. The helper's own body is read, so the
+    chain is proved rather than assumed from a name — and the recursion is one
+    level deep deliberately: a helper that calls a helper that calls a helper is
+    an authorization path nobody can follow in review, which is the thing this
+    check exists to prevent.
+    """
+    called = _calls(handler)
+    if called & NARROWING_CALLS:
+        return True
     return any(
-        isinstance(node, ast.Call) and _callee(node) in NARROWING_CALLS
-        for node in ast.walk(handler)
+        name in helpers and (_calls(helpers[name]) & NARROWING_CALLS)
+        for name in called
     )
 
 
@@ -193,6 +265,7 @@ def scan_file(path: Path, *, registry: dict[str, str | None]) -> tuple[list[Find
     findings: list[Finding] = []
     routes = 0
     deprecated = 0
+    helpers = _module_functions(tree)
 
     for node in ast.walk(tree):
         if not isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef):
@@ -258,7 +331,10 @@ def scan_file(path: Path, *, registry: dict[str, str | None]) -> tuple[list[Find
             if call_name == "requires_or_control_plane_token":
                 deprecated += 1
                 continue
-            if registry[permission] is not None and not _handler_narrows(node):
+            exemption_key = f"{path.relative_to(API).as_posix()}::{node.name}"
+            if exemption_key in TENANT_WIDE_READS:
+                continue
+            if registry[permission] is not None and not _handler_narrows(node, helpers=helpers):
                 findings.append(
                     Finding(
                         path,
@@ -274,6 +350,7 @@ def scan_file(path: Path, *, registry: dict[str, str | None]) -> tuple[list[Find
 
 
 def main() -> int:
+    require("endpoint permissions")
     registry = declared_permissions()
     if not registry:
         print(

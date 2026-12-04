@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from nemesis.db.base import Base
 from nemesis.db.models.calendar import BusinessCalendar, CalendarException
+from nemesis.db.models.closure import CitizenNotification, ClosureConfirmation
 from nemesis.db.models.complaint import Complaint, ComplaintCluster
 from nemesis.db.models.event import (
     ArchivedPartition,
@@ -51,6 +52,7 @@ from nemesis.db.models.organisation import (
     User,
     Zone,
 )
+from nemesis.db.models.osm import OsmPoi, OsmRoad, OsmTile
 from nemesis.db.models.outbox import OutboxMessage, PipelineDeadLetter
 from nemesis.db.models.policy import PolicyVersion
 from nemesis.db.models.simulation import (
@@ -67,7 +69,7 @@ from nemesis.db.models.trust import (
     ReviewQueueItem,
     SubmissionMedia,
 )
-from nemesis.db.models.work_order import BudgetAllocation, WorkOrder
+from nemesis.db.models.work_order import BudgetAllocation, WorkOrder, WorkOrderSavedView
 from nemesis.tenancy.registry import TENANT_COLUMN, register_tenant_scoped_table
 
 for _table in Base.metadata.tables.values():
@@ -82,6 +84,8 @@ __all__ = [
     "BudgetAllocation",
     "BusinessCalendar",
     "CalendarException",
+    "CitizenNotification",
+    "ClosureConfirmation",
     "Complaint",
     "ComplaintCluster",
     "Contractor",
@@ -97,6 +101,9 @@ __all__ = [
     "IdentityProvider",
     "ImpersonationSession",
     "OidcAuthRequest",
+    "OsmPoi",
+    "OsmRoad",
+    "OsmTile",
     "OutboxMessage",
     "PipelineDeadLetter",
     "PolicyCertificate",
@@ -120,5 +127,6 @@ __all__ = [
     "WebhookDelivery",
     "WebhookEndpoint",
     "WorkOrder",
+    "WorkOrderSavedView",
     "Zone",
 ]

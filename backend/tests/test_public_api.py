@@ -278,6 +278,55 @@ async def test_an_empty_ward_is_not_suppressed(
     assert body["resolution_rate"] is None
 
 
+async def test_a_closure_nobody_answered_is_counted_separately_in_public(
+    api_client: AsyncClient, migrated_engine: AsyncEngine, tenant_id: uuid.UUID
+) -> None:
+    """§44 on the public surface, from the flag rather than from a proxy.
+
+    This figure counted "closures with no recorded SSIM verification" until
+    Phase 15 shipped the projector, and that approximation went the *flattering*
+    way round once verification existed: a job verified and then auto-confirmed
+    had an SSIM score, so it stopped being counted. The predicate is now
+    ``work_orders.auto_confirmed IS TRUE``, whose three states are the
+    distinction itself — and the pair below is what separates the two readings,
+    because both work orders here carry a passing verification.
+    """
+    await _seed(migrated_engine, tenant_id, complaints=9)
+    cluster_id = uuid.uuid4()
+    async with migrated_engine.begin() as conn:
+        await conn.execute(
+            sql_text(
+                "INSERT INTO complaint_clusters (id, tenant_id, centroid, first_reported, "
+                "last_reported) VALUES (:id, :tenant, "
+                "ST_GeogFromText('SRID=4326;POINT(73.8 18.5)'), now(), now())"
+            ).bindparams(id=cluster_id, tenant=tenant_id)
+        )
+        await conn.execute(
+            sql_text(
+                "INSERT INTO complaints (tenant_id, status, category, ward, location, "
+                "reported_at, cluster_id) VALUES (:tenant, 'resolved', "
+                "'pothole_or_road_damage', 'W-01', "
+                "ST_GeogFromText('SRID=4326;POINT(73.8567 18.5204)'), now(), :cluster)"
+            ).bindparams(tenant=tenant_id, cluster=cluster_id)
+        )
+        for auto_confirmed in (True, False):
+            await conn.execute(
+                sql_text(
+                    "INSERT INTO work_orders (tenant_id, complaint_cluster_id, status, "
+                    "ssim_passed, ssim_score, auto_confirmed) "
+                    "VALUES (:tenant, :cluster, 'closed', true, 0.41, :auto)"
+                ).bindparams(tenant=tenant_id, cluster=cluster_id, auto=auto_confirmed)
+            )
+
+    body = (await api_client.get("/api/v1/public/pilot-city/ward/W-01/summary")).json()
+
+    # One of the two, not both and not neither: the citizen-confirmed closure is
+    # a resolution a person agreed to, and folding it in here would make a
+    # department that closes everything on a timer indistinguishable from one
+    # that fixes things.
+    assert body["auto_confirmed_resolutions"] == 1
+
+
 # ---------------------------------------------------------------------------
 
 

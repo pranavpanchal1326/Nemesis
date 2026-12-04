@@ -43,6 +43,8 @@ from typing import Any, Final
 
 from nemesis.control_plane.calendars import WorkingWeek, resolve_deadline
 from nemesis.policy.documents import (
+    AssignmentPolicy,
+    ClosurePolicy,
     DedupThresholds,
     PerceptionCalibration,
     PolicyKind,
@@ -157,6 +159,21 @@ class PolicyBundle:
     rate_card: Resolved[RateCard] | None = None
     trust_thresholds: Resolved[TrustThresholds] | None = None
     perception_calibration: Resolved[PerceptionCalibration] | None = None
+    #: Phase 14's §15.3 ranking formula. Carried for its stamp and **not read
+    #: by ``decide``** — the same distinction ``trust_thresholds`` makes above.
+    #: A backtest reconstructs complaints, and an assignment is a decision a
+    #: department head makes about a work order *after* one; the corpus has no
+    #: contractor workload at the moment of the choice, so a ``decide`` that
+    #: pretended to re-rank would be inventing the inputs. It is in the bundle
+    #: so ``stamps()`` names the configuration that was actually in force.
+    assignment_policy: Resolved[AssignmentPolicy] | None = None
+    #: Phase 15's §21.2 closure thresholds. Carried for its stamp and **not
+    #: read by ``decide``**, for the reason ``assignment_policy`` gives in
+    #: longer form: a backtest reconstructs what the pipeline decided about
+    #: an incoming report, and a closure is judged from two photographs that
+    #: did not exist when the report arrived. A ``decide`` that re-ran the
+    #: SSIM comparison would be scoring images the corpus does not contain.
+    closure_policy: Resolved[ClosurePolicy] | None = None
 
     def stamps(self) -> dict[str, str]:
         """Which revision of each kind this bundle carries.
@@ -181,6 +198,10 @@ class PolicyBundle:
             stamps[PolicyKind.TRUST_THRESHOLDS.value] = self.trust_thresholds.stamp
         if self.perception_calibration is not None:
             stamps[PolicyKind.PERCEPTION_CALIBRATION.value] = self.perception_calibration.stamp
+        if self.assignment_policy is not None:
+            stamps[PolicyKind.ASSIGNMENT_POLICY.value] = self.assignment_policy.stamp
+        if self.closure_policy is not None:
+            stamps[PolicyKind.CLOSURE_POLICY.value] = self.closure_policy.stamp
         return stamps
 
     def resolved_for(self, kind: PolicyKind) -> Resolved[Any] | None:
@@ -189,6 +210,13 @@ class PolicyBundle:
         A mapping rather than ``getattr(self, kind.value)``: the attribute names
         happen to match the enum values today, and a lookup that depends on that
         coincidence breaks silently the first time one is renamed.
+
+        **It must name every member of ``PolicyKind``**, because
+        ``bundles.replace_kind`` iterates the enum and calls this for each one.
+        A governed kind added without a line here is a ``KeyError`` that takes
+        out the whole simulation surface for every tenant, which is how Phase 14
+        found it. ``test_simulation_bundles.py`` asserts the completeness
+        directly, so the next kind fails there rather than in a backtest.
         """
         return {
             PolicyKind.SEVERITY_RUBRIC: self.severity_rubric,
@@ -199,6 +227,8 @@ class PolicyBundle:
             PolicyKind.RATE_CARD: self.rate_card,
             PolicyKind.TRUST_THRESHOLDS: self.trust_thresholds,
             PolicyKind.PERCEPTION_CALIBRATION: self.perception_calibration,
+            PolicyKind.ASSIGNMENT_POLICY: self.assignment_policy,
+            PolicyKind.CLOSURE_POLICY: self.closure_policy,
         }[kind]
 
 

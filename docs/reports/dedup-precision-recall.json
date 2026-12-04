@@ -1,58 +1,133 @@
 {
   "corpus": {
-    "hash": "8fdea61e9ede",
-    "id": "municipality-dedup-v1",
-    "incidents": 11,
-    "reports": 24
+    "groups": 16,
+    "hash": "0decfaf04615",
+    "id": "municipality-dedup-v2",
+    "incidents": 16,
+    "reports": 33,
+    "whole_incidents": 32,
+    "whole_reports": 63
   },
   "counts": {
     "false_negatives": 4,
-    "false_positives": 4,
+    "false_positives": 0,
     "investigated": 4,
-    "true_negatives": 10,
-    "true_positives": 6
+    "true_negatives": 16,
+    "true_positives": 13
   },
   "encoder": "sentence_transformers:intfloat/multilingual-e5-small",
-  "f1": 0.6,
-  "false_merges": [
-    {
-      "merged_with": [
-        "pothole-fc-road-r1",
-        "pothole-fc-road-r2"
-      ],
-      "report": "pothole-jm-road-r1"
+  "f1": 0.8667,
+  "false_merges": [],
+  "fit": {
+    "baseline_matches_fit": true,
+    "categories": [
+      {
+        "between_meters": null,
+        "category": "dead_animal",
+        "incidents": 1,
+        "radius_meters": null,
+        "reason": "no second incident of this category falls inside the time window anywhere in the calibration half, so there is no separation to fit against and the default radius stands",
+        "reports": 1,
+        "within_meters": 0.0
+      },
+      {
+        "between_meters": 26.0,
+        "category": "exposed_cable",
+        "incidents": 2,
+        "radius_meters": 16.0,
+        "reason": "duplicates reach 6 m from their cluster and the nearest distinct incident sits at 26 m, so 16 m is the midpoint",
+        "reports": 4,
+        "within_meters": 6.0
+      },
+      {
+        "between_meters": null,
+        "category": "footpath_damage",
+        "incidents": 1,
+        "radius_meters": null,
+        "reason": "no second incident of this category falls inside the time window anywhere in the calibration half, so there is no separation to fit against and the default radius stands",
+        "reports": 2,
+        "within_meters": 7.0
+      },
+      {
+        "between_meters": 30.0,
+        "category": "garbage_pile",
+        "incidents": 2,
+        "radius_meters": 19.0,
+        "reason": "duplicates reach 8 m from their cluster and the nearest distinct incident sits at 30 m, so 19 m is the midpoint",
+        "reports": 4,
+        "within_meters": 8.0
+      },
+      {
+        "between_meters": 34.0,
+        "category": "open_manhole",
+        "incidents": 2,
+        "radius_meters": 19.5,
+        "reason": "duplicates reach 5 m from their cluster and the nearest distinct incident sits at 34 m, so 20 m is the midpoint",
+        "reports": 4,
+        "within_meters": 5.0
+      },
+      {
+        "between_meters": 33.0,
+        "category": "pothole",
+        "incidents": 4,
+        "radius_meters": 20.0,
+        "reason": "duplicates reach 7 m from their cluster and the nearest distinct incident sits at 33 m, so 20 m is the midpoint",
+        "reports": 7,
+        "within_meters": 7.0
+      },
+      {
+        "between_meters": 28.0,
+        "category": "streetlight_out",
+        "incidents": 2,
+        "radius_meters": 18.0,
+        "reason": "duplicates reach 8 m from their cluster and the nearest distinct incident sits at 28 m, so 18 m is the midpoint",
+        "reports": 4,
+        "within_meters": 8.0
+      },
+      {
+        "between_meters": null,
+        "category": "water_leak",
+        "incidents": 1,
+        "radius_meters": null,
+        "reason": "no second incident of this category falls inside the time window anywhere in the calibration half, so there is no separation to fit against and the default radius stands",
+        "reports": 2,
+        "within_meters": 6.0
+      },
+      {
+        "between_meters": null,
+        "category": "waterlogging",
+        "incidents": 1,
+        "radius_meters": null,
+        "reason": "no second incident of this category falls inside the time window anywhere in the calibration half, so there is no separation to fit against and the default radius stands",
+        "reports": 2,
+        "within_meters": 9.0
+      }
+    ],
+    "fitted_on": "calibration",
+    "radii_fitted": {
+      "exposed_cable": 16.0,
+      "garbage_pile": 19.0,
+      "open_manhole": 19.5,
+      "pothole": 20.0,
+      "streetlight_out": 18.0
     },
-    {
-      "merged_with": [
-        "pothole-jm-road-r1"
-      ],
-      "report": "pothole-fc-road-r3"
-    },
-    {
-      "merged_with": [
-        "pothole-fc-road-r1",
-        "pothole-fc-road-r2",
-        "pothole-fc-road-r3"
-      ],
-      "report": "pothole-jm-road-r2"
-    },
-    {
-      "merged_with": [
-        "pothole-jm-road-r1",
-        "pothole-jm-road-r2"
-      ],
-      "report": "pothole-fc-road-r4"
+    "radii_shipped": {
+      "exposed_cable": 16.0,
+      "garbage_pile": 19.0,
+      "open_manhole": 19.5,
+      "pothole": 20.0,
+      "streetlight_out": 18.0
     }
-  ],
-  "generated_at": "2026-08-24T07:16:34.131222+00:00",
+  },
+  "generated_at": "2026-11-24T21:27:54.355115+00:00",
   "judgements": [
     {
       "candidates": 0,
       "confidence": 0.0,
       "correct": true,
-      "incident": "cable-camp",
+      "incident": "cable-hadapsar-depot",
       "outcome": "distinct",
-      "report": "cable-camp-r1"
+      "report": "cable-hadapsar-depot-r1"
     },
     {
       "candidates": 0,
@@ -66,9 +141,9 @@
       "candidates": 0,
       "confidence": 0.0,
       "correct": true,
-      "incident": "footpath-deccan",
+      "incident": "footpath-viman",
       "outcome": "distinct",
-      "report": "footpath-deccan-r1"
+      "report": "footpath-viman-r1"
     },
     {
       "candidates": 0,
@@ -135,11 +210,11 @@
       "report": "water-leak-kothrud-r2"
     },
     {
-      "candidates": 1,
-      "confidence": 0.8672,
-      "correct": false,
+      "candidates": 0,
+      "confidence": 0.0,
+      "correct": true,
       "incident": "pothole-jm-road",
-      "outcome": "merge",
+      "outcome": "distinct",
       "report": "pothole-jm-road-r1"
     },
     {
@@ -161,7 +236,7 @@
     {
       "candidates": 1,
       "confidence": 0.8777,
-      "correct": false,
+      "correct": true,
       "incident": "pothole-fc-road",
       "outcome": "merge",
       "report": "pothole-fc-road-r3"
@@ -183,12 +258,20 @@
       "report": "streetlight-baner-r2"
     },
     {
-      "candidates": 1,
-      "confidence": 0.8765,
+      "candidates": 0,
+      "confidence": 0.0,
       "correct": true,
-      "incident": "footpath-deccan",
+      "incident": "manhole-shivajinagar-lane",
+      "outcome": "distinct",
+      "report": "manhole-shivajinagar-lane-r1"
+    },
+    {
+      "candidates": 1,
+      "confidence": 0.8561,
+      "correct": true,
+      "incident": "cable-hadapsar-depot",
       "outcome": "merge",
-      "report": "footpath-deccan-r2"
+      "report": "cable-hadapsar-depot-r2"
     },
     {
       "candidates": 1,
@@ -199,17 +282,33 @@
       "report": "garbage-model-colony-r2"
     },
     {
+      "candidates": 0,
+      "confidence": 0.0,
+      "correct": true,
+      "incident": "streetlight-baner-lane",
+      "outcome": "distinct",
+      "report": "streetlight-baner-lane-r1"
+    },
+    {
+      "candidates": 0,
+      "confidence": 0.0,
+      "correct": true,
+      "incident": "garbage-model-colony-lane",
+      "outcome": "distinct",
+      "report": "garbage-model-colony-lane-r1"
+    },
+    {
       "candidates": 1,
-      "confidence": 0.8216,
+      "confidence": 0.8334,
       "correct": false,
-      "incident": "cable-camp",
+      "incident": "footpath-viman",
       "outcome": "investigate",
-      "report": "cable-camp-r2"
+      "report": "footpath-viman-r2"
     },
     {
       "candidates": 1,
       "confidence": 0.8661,
-      "correct": false,
+      "correct": true,
       "incident": "pothole-jm-road",
       "outcome": "merge",
       "report": "pothole-jm-road-r2"
@@ -223,9 +322,17 @@
       "report": "water-leak-kothrud-r3"
     },
     {
+      "candidates": 0,
+      "confidence": 0.0,
+      "correct": true,
+      "incident": "cable-hadapsar-lane",
+      "outcome": "distinct",
+      "report": "cable-hadapsar-lane-r1"
+    },
+    {
       "candidates": 1,
       "confidence": 0.8835,
-      "correct": false,
+      "correct": true,
       "incident": "pothole-fc-road",
       "outcome": "merge",
       "report": "pothole-fc-road-r4"
@@ -237,15 +344,120 @@
       "incident": "garbage-model-colony",
       "outcome": "investigate",
       "report": "garbage-model-colony-r3"
+    },
+    {
+      "candidates": 1,
+      "confidence": 0.867,
+      "correct": true,
+      "incident": "manhole-shivajinagar-lane",
+      "outcome": "merge",
+      "report": "manhole-shivajinagar-lane-r2"
+    },
+    {
+      "candidates": 1,
+      "confidence": 0.8715,
+      "correct": true,
+      "incident": "streetlight-baner-lane",
+      "outcome": "merge",
+      "report": "streetlight-baner-lane-r2"
+    },
+    {
+      "candidates": 1,
+      "confidence": 0.8535,
+      "correct": true,
+      "incident": "garbage-model-colony-lane",
+      "outcome": "merge",
+      "report": "garbage-model-colony-lane-r2"
+    },
+    {
+      "candidates": 1,
+      "confidence": 0.8687,
+      "correct": true,
+      "incident": "cable-hadapsar-lane",
+      "outcome": "merge",
+      "report": "cable-hadapsar-lane-r2"
+    },
+    {
+      "candidates": 0,
+      "confidence": 0.0,
+      "correct": true,
+      "incident": "pothole-hadapsar-reopened",
+      "outcome": "distinct",
+      "report": "pothole-hadapsar-reopened-r1"
     }
   ],
   "latency_ms": {
     "budget": 10000.0,
-    "n": 24,
-    "p95": 25.938987731933594
+    "n": 63,
+    "p95": 12.636899948120117
   },
+  "measured_on": "holdout",
   "phase": 10,
-  "policy_version": "baseline",
-  "precision": 0.6,
-  "recall": 0.6
+  "policy_version": "dedup_thresholds@1",
+  "precision": 1.0,
+  "recall": 0.7647,
+  "split": {
+    "calibration": {
+      "counts": {
+        "false_negatives": 6,
+        "false_positives": 0,
+        "investigated": 6,
+        "true_negatives": 16,
+        "true_positives": 8
+      },
+      "f1": 0.7273,
+      "false_merges": [],
+      "groups": [
+        "aundh-manhole",
+        "camp-cable",
+        "deccan-footpath",
+        "deccan-garbage",
+        "karve-road",
+        "kothrud-streetlight",
+        "swargate-junction",
+        "wakad-corner"
+      ],
+      "incidents": 16,
+      "precision": 1.0,
+      "recall": 0.5714,
+      "reports": 30
+    },
+    "calibration_fraction": 0.3333333333333333,
+    "holdout": {
+      "counts": {
+        "false_negatives": 4,
+        "false_positives": 0,
+        "investigated": 4,
+        "true_negatives": 16,
+        "true_positives": 13
+      },
+      "f1": 0.8667,
+      "false_merges": [],
+      "groups": [
+        "baner-streetlight",
+        "fc-jm-road",
+        "hadapsar-cable",
+        "hadapsar-corner",
+        "kothrud-junction",
+        "model-colony-garbage",
+        "shivajinagar-manhole",
+        "viman-footpath"
+      ],
+      "incidents": 16,
+      "precision": 1.0,
+      "recall": 0.7647,
+      "reports": 33
+    },
+    "strata": {
+      "cross_category/water_leak": 2,
+      "isolated/footpath_damage": 2,
+      "near_pair/exposed_cable": 2,
+      "near_pair/garbage_pile": 2,
+      "near_pair/open_manhole": 2,
+      "near_pair/pothole": 2,
+      "near_pair/streetlight_out": 2,
+      "reopened/pothole": 2
+    },
+    "unit": "group"
+  }
 }

@@ -405,14 +405,16 @@ async def _auto_confirmed_count(
     ]
     if since is not None:
         predicates.append(WorkOrder.created_at >= since)
-    # The auto-confirmation flag lives on the `citizen_confirmed` event, not on
-    # the work order row — Phase 15 owns the closure loop and the projector that
-    # would materialise it. Until then this counts closures with no recorded
-    # SSIM verification, which is the observable proxy: a closure that passed
-    # structural verification had a human path through it, and one that did not
-    # is exactly the case §44 wants kept visible. Narrower than the real
-    # question, stated rather than presented as the real question.
-    predicates.append(WorkOrder.ssim_score.is_(None))
+    # **Phase 15 made this exact, and it used to be a proxy.** Until the closure
+    # loop shipped, the auto-confirmation flag lived only on the
+    # `citizen_confirmed` event and this counted closures with no recorded SSIM
+    # verification — the observable approximation, stated as one. The projector
+    # now materialises `work_orders.auto_confirmed`, whose three states are the
+    # distinction itself: NULL is "not confirmed", `false` is "a citizen
+    # confirmed it", `true` is "nobody answered and the window closed". So the
+    # predicate is the flag, and `is_(True)` rather than a truthiness test
+    # because the third state is the one that must not be counted here.
+    predicates.append(WorkOrder.auto_confirmed.is_(True))
     return int(
         (
             await session.execute(select(func.count()).select_from(WorkOrder).where(*predicates))

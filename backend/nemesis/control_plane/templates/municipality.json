@@ -972,5 +972,69 @@
         "W-04": "वार्ड 4"
       }
     }
+  ],
+  "policies": [
+    {
+      "kind": "dedup_thresholds",
+      "reason": "Phase 10: Stage 1 radii fitted per category on the calibration half of municipality-dedup-v2 and measured on the held-out half. The default band is unchanged at 50 m and no threshold moved - only the radius differs, because the true-duplicate and false-merge confidence distributions interleave and no threshold separates them. Five compact defects are tightened; every other category keeps the default, because the calibration half carries no same-category near-pair for it.",
+      "body": {
+        "bands": [
+          {
+            "category": null,
+            "geo_radius_meters": 50.0,
+            "time_window_hours": 72,
+            "merge_threshold": 0.85,
+            "investigate_threshold": 0.65,
+            "image_weight": 0.6,
+            "text_weight": 0.4
+          },
+          {
+            "category": "exposed_cable",
+            "geo_radius_meters": 16.0,
+            "time_window_hours": 72,
+            "merge_threshold": 0.85,
+            "investigate_threshold": 0.65,
+            "image_weight": 0.6,
+            "text_weight": 0.4
+          },
+          {
+            "category": "garbage_pile",
+            "geo_radius_meters": 19.0,
+            "time_window_hours": 72,
+            "merge_threshold": 0.85,
+            "investigate_threshold": 0.65,
+            "image_weight": 0.6,
+            "text_weight": 0.4
+          },
+          {
+            "category": "open_manhole",
+            "geo_radius_meters": 19.5,
+            "time_window_hours": 72,
+            "merge_threshold": 0.85,
+            "investigate_threshold": 0.65,
+            "image_weight": 0.6,
+            "text_weight": 0.4
+          },
+          {
+            "category": "pothole",
+            "geo_radius_meters": 20.0,
+            "time_window_hours": 72,
+            "merge_threshold": 0.85,
+            "investigate_threshold": 0.65,
+            "image_weight": 0.6,
+            "text_weight": 0.4
+          },
+          {
+            "category": "streetlight_out",
+            "geo_radius_meters": 18.0,
+            "time_window_hours": 72,
+            "merge_threshold": 0.85,
+            "investigate_threshold": 0.65,
+            "image_weight": 0.6,
+            "text_weight": 0.4
+          }
+        ]
+      }
+    }
   ]
 }

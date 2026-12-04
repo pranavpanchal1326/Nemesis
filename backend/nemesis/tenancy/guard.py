@@ -95,6 +95,24 @@ def _before_execute(
     )
 
 
+def _pending_join_conditions(statement: Select[Any]) -> list[ClauseElement]:
+    """ON clauses a ``Select`` is still holding rather than having compiled.
+
+    Read through the public-ish ``_setup_joins`` tuple because there is no public
+    accessor; guarded with ``getattr`` so a SQLAlchemy release that renames it
+    makes the guard slightly less able to see predicates rather than making
+    every query raise ``AttributeError`` — and ``test_tenancy_guard`` asserts
+    the construction is still understood, so the rename is caught in CI instead
+    of in production.
+    """
+    found: list[ClauseElement] = []
+    for entry in getattr(statement, "_setup_joins", ()) or ():
+        onclause = entry[1] if len(entry) > 1 else None
+        if isinstance(onclause, ClauseElement):
+            found.append(onclause)
+    return found
+
+
 def _scoped_tables_referenced(clause: ClauseElement) -> set[str]:
     """Every tenant-scoped table anywhere in the statement.
 
@@ -117,6 +135,17 @@ def _tables_with_tenant_predicate(clause: ClauseElement) -> set[str]:
     column into the result set does not constrain anything, and counting it
     would make ``select(Complaint.tenant_id, Complaint.id)`` look scoped while
     returning every tenant's rows.
+
+    **A join's condition counts wherever SQLAlchemy is keeping it.** A statement
+    built as ``select(...).join(Other, cond)`` holds ``cond`` in the select's
+    pending-join list and does not materialise a ``Join`` object until it is
+    compiled, so walking the clause tree alone finds the ON clauses of
+    *explicitly constructed* joins and silently misses the ones written the
+    ordinary way. That asymmetry made the guard reject correctly scoped
+    statements — Phase 14's triage queue was the one that found it — which is
+    worse than a guard that is merely strict: a check with false positives gets
+    worked around, and the workaround is an exemption on a statement nobody
+    needed to exempt.
     """
     predicates: list[ClauseElement] = []
 
@@ -128,8 +157,10 @@ def _tables_with_tenant_predicate(clause: ClauseElement) -> set[str]:
         if isinstance(element, Join) and element.onclause is not None:
             predicates.append(element.onclause)
         # A subquery's own WHERE scopes the subquery's tables.
-        elif isinstance(element, Select) and element.whereclause is not None:
-            predicates.append(element.whereclause)
+        elif isinstance(element, Select):
+            if element.whereclause is not None:
+                predicates.append(element.whereclause)
+            predicates.extend(_pending_join_conditions(element))
 
     scoped: set[str] = set()
     for predicate in predicates:

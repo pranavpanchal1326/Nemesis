@@ -46,10 +46,14 @@ from nemesis.api.errors import (
 )
 from nemesis.api.identity_deps import public, requires_or_control_plane_token
 from nemesis.api.v1.control_plane import TokenDep, _require_token
+from nemesis.control_plane import templates
+from nemesis.control_plane.errors import NotFoundError as ControlPlaneNotFoundError
+from nemesis.control_plane.errors import ValidationError as ControlPlaneValidationError
 from nemesis.db.models.policy import PolicyVersion
-from nemesis.observability.logging import get_correlation_id
+from nemesis.db.models.tenant import Tenant
+from nemesis.observability.logging import get_correlation_id, get_logger
 from nemesis.policy import baselines, service
-from nemesis.policy.documents import PolicyKind, PolicyStatus
+from nemesis.policy.documents import PolicyBody, PolicyKind, PolicyStatus
 from nemesis.policy.errors import (
     PolicyCertificationError,
     PolicyConflictError,
@@ -60,6 +64,8 @@ from nemesis.policy.errors import (
 from nemesis.policy.expressions import ROUTING_FACTS
 from nemesis.policy.resolver import DEFAULT_RELOAD_SECONDS, RESOLVER
 from nemesis.tenancy.context import tenant_scope
+
+log = get_logger(__name__)
 
 router = APIRouter(prefix="/control-plane/policies", tags=["control-plane", "policy"])
 
@@ -417,6 +423,39 @@ async def get_version(
 # ---------------------------------------------------------------------------
 
 
+async def _template_policies(
+    session: AsyncSession, *, tenant_id: uuid.UUID
+) -> tuple[dict[PolicyKind, PolicyBody], dict[PolicyKind, str]]:
+    """The policy documents this tenant's own template carries, if any.
+
+    Returns empty pairs for a tenant provisioned without a template, for one
+    whose template carries no documents, and for one naming a template that is no
+    longer in the library. The last case is deliberately not an error: the
+    endpoint's job is to bring a tenant up to the platform baseline, and
+    refusing to do that because a template was retired would leave the tenant
+    with nothing rather than with less.
+    """
+    name = (
+        await session.execute(
+            select(Tenant.provisioned_from_template).where(Tenant.id == tenant_id)
+        )
+    ).scalar_one_or_none()
+    if not name:
+        return {}, {}
+    try:
+        template = templates.load(name)
+    except (ControlPlaneNotFoundError, ControlPlaneValidationError):
+        log.warning(
+            "policy_seed_template_unavailable",
+            tenant_id=str(tenant_id),
+            template=name,
+            reason="the tenant names a template that no longer loads; seeding the "
+            "platform baseline only",
+        )
+        return {}, {}
+    return templates.policy_documents(template), templates.policy_reasons(template)
+
+
 @router.post(
     "/seed-baselines",
     summary="Give a tenant the platform baseline documents",
@@ -434,11 +473,27 @@ async def seed_baselines(
     across a fleet twice is safe and it cannot clobber a tenant that has since
     tuned its own rubric. New tenants get this automatically at provisioning —
     this endpoint exists for the ones that predate the table.
+
+    **It applies the tenant's own template documents too, not just the platform
+    baseline.** Since ADR-0069 a template may carry policy documents of its own —
+    Phase 10's fitted per-category dedup radii are a municipality's — and
+    provisioning seeds them. A backfill that seeded only the baseline would hand
+    a legacy municipality tenant the category-free 50 m default while every
+    tenant onboarded after it got measured radii, which is the kind of
+    difference that is invisible until two tenants dedup differently and nobody
+    can say why. The template is read from the tenant's own
+    ``provisioned_from_template``, so this cannot apply a shape the tenant was
+    never provisioned from.
     """
     with tenant_scope(tenant.id):
         _require_token(settings, token)
+        overrides, reasons = await _template_policies(session, tenant_id=tenant.id)
         seeded = await service.seed_baselines(
-            session, tenant_id=tenant.id, correlation_id=get_correlation_id()
+            session,
+            tenant_id=tenant.id,
+            correlation_id=get_correlation_id(),
+            overrides=overrides,
+            override_reasons=reasons,
         )
     seeded_kinds = [PolicyKind(version.kind) for version in seeded]
     RESOLVER.invalidate(tenant_id=tenant.id)

@@ -29,6 +29,7 @@ from nemesis.policy import baselines
 from nemesis.policy import service as policy_service
 from nemesis.policy.documents import PolicyKind
 from nemesis.simulation import bundles, runs
+from nemesis.simulation.engine import PolicyBundle
 from nemesis.simulation.errors import SimulationNotFoundError
 from nemesis.tenancy.context import tenant_scope
 from tests.conftest import postgres_required
@@ -52,6 +53,51 @@ async def scoped(engine: AsyncEngine, tenant_id: uuid.UUID) -> AsyncIterator[Asy
 # ---------------------------------------------------------------------------
 # live_bundle
 # ---------------------------------------------------------------------------
+
+
+def test_the_bundle_names_every_governed_kind() -> None:
+    """A kind the bundle cannot resolve is a ``KeyError``, not a missing stamp.
+
+    ``bundles.replace_kind`` iterates ``PolicyKind`` and calls
+    ``PolicyBundle.resolved_for`` for every member, so a governed kind added to
+    the enum without a line in that mapping does not degrade — it raises, and it
+    raises on the path every backtest, every shadow observation and every
+    certificate goes through. **Every tenant loses the whole simulation surface
+    at once.**
+
+    That is exactly what Phase 14 did: ``assignment_policy`` reached
+    ``PolicyKind`` and ``SEEDED_KINDS`` with no entry here, and the failure
+    surfaced as twenty-one unrelated-looking test failures in four files. This
+    asserts the completeness directly, against the enum, so the next kind fails
+    in one obvious place.
+
+    No database — it is a property of the dataclass, and a test that needed one
+    would be slower and say less.
+    """
+    missing_fields = [
+        kind.value for kind in PolicyKind if kind.value not in PolicyBundle.__dataclass_fields__
+    ]
+    assert not missing_fields, (
+        f"PolicyBundle has no field for {missing_fields}; add one, extend stamps() "
+        f"and resolved_for(), and construct it in live_bundle, bundle_at and _assemble"
+    )
+
+    bundle = bundles._assemble(
+        {
+            kind: (bundles._baseline_resolved(kind) if baselines.has_baseline(kind) else None)
+            for kind in PolicyKind
+        }
+    )
+
+    # The mapping, not the attributes: resolved_for is what replace_kind calls,
+    # and a field can exist while the mapping has no line for it.
+    for kind in PolicyKind:
+        bundle.resolved_for(kind)
+
+    # And every baselined kind is named in the stamps, because a bundle that
+    # carries a document without stamping it describes a configuration that is
+    # not the one it ran under.
+    assert {kind.value for kind in baselines.SEEDED_KINDS} <= set(bundle.stamps())
 
 
 async def test_a_live_bundle_carries_every_kind_that_has_a_baseline(

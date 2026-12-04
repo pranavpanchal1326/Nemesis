@@ -702,6 +702,8 @@ async def seed_baselines(
     tenant_id: uuid.UUID,
     actor_id: uuid.UUID | None = None,
     correlation_id: str | None = None,
+    overrides: Mapping[PolicyKind, PolicyBody] | None = None,
+    override_reasons: Mapping[PolicyKind, str] | None = None,
 ) -> list[PolicyVersion]:
     """Give a tenant the platform baseline documents, live, in one transaction.
 
@@ -721,9 +723,26 @@ async def seed_baselines(
 
     The actor on a seeded document is whoever provisioned the tenant, which is
     honest: nobody reviewed these, and the ``change_reason`` says so.
+
+    **``overrides`` is how a tenant template supplies its own document for a
+    kind** — Phase 10's per-category dedup radii name municipality categories and
+    cannot live in a baseline that every template is seeded from. An override
+    replaces the baseline body for that kind and travels the same four-step
+    lifecycle, because the point of that lifecycle is that there is exactly one
+    way a document becomes live. It carries the template's own
+    ``override_reasons`` entry instead of ``SEEDED_REASON``, so a tenant's policy
+    history says where a non-default document came from rather than claiming
+    nobody chose it. A kind in ``overrides`` that is not in ``SEEDED_KINDS`` is
+    seeded too: a template may legitimately ship a kind the platform has no
+    baseline for, which is the case for routing rules.
     """
+    supplied = dict(overrides or {})
+    reasons = dict(override_reasons or {})
+    kinds = list(baselines.SEEDED_KINDS)
+    kinds.extend(kind for kind in supplied if kind not in kinds)
+
     seeded: list[PolicyVersion] = []
-    for kind in baselines.SEEDED_KINDS:
+    for kind in kinds:
         existing = await session.execute(
             select(func.count())
             .select_from(PolicyVersion)
@@ -732,13 +751,15 @@ async def seed_baselines(
         if int(existing.scalar() or 0) > 0:
             continue
 
-        body = baselines.baseline_body(kind).model_dump(mode="json")
+        override = supplied.get(kind)
+        body = (override or baselines.baseline_body(kind)).model_dump(mode="json")
+        reason = reasons.get(kind, baselines.SEEDED_REASON) if override else baselines.SEEDED_REASON
         version = await draft(
             session,
             tenant_id=tenant_id,
             kind=kind,
             body=body,
-            change_reason=baselines.SEEDED_REASON,
+            change_reason=reason,
             actor_id=actor_id,
             correlation_id=correlation_id,
         )
@@ -748,7 +769,7 @@ async def seed_baselines(
                 tenant_id=tenant_id,
                 kind=kind,
                 revision=version.revision,
-                reason=baselines.SEEDED_REASON,
+                reason=reason,
                 actor_id=actor_id,
                 correlation_id=correlation_id,
             )
@@ -757,7 +778,7 @@ async def seed_baselines(
             tenant_id=tenant_id,
             kind=kind,
             revision=version.revision,
-            reason=baselines.SEEDED_REASON,
+            reason=reason,
             actor_id=actor_id,
             correlation_id=correlation_id,
         )

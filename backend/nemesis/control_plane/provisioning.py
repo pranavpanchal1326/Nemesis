@@ -28,7 +28,7 @@ version, which is why both are recorded on the tenant *and* in the event.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Final
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -56,6 +56,7 @@ from nemesis.domain.constants import SYSTEM_TENANT_SLUG
 from nemesis.events.store import EventStore
 from nemesis.observability.logging import get_logger
 from nemesis.policy import service as policy_service
+from nemesis.policy.documents import PolicyBody, PolicyKind
 
 log = get_logger(__name__)
 
@@ -78,6 +79,12 @@ class _Plan:
     taxonomy: list[TaxonomyNodeSpec]
     prompt_sets: list[PromptSetSpec]
     translations: list[TranslationBundle]
+    #: Policy documents the template supplies instead of the platform baseline,
+    #: already parsed by the template loader. Empty for a template-less request:
+    #: the §6 API is how a caller authors a document, and accepting one inline
+    #: here would be a second, unreviewed path to a live policy.
+    policies: dict[PolicyKind, PolicyBody] = field(default_factory=dict)
+    policy_reasons: dict[PolicyKind, str] = field(default_factory=dict)
 
 
 async def provision(
@@ -152,8 +159,20 @@ async def provision(
     # kind of tenant is being provisioned. A tenant leaves this function
     # *governed*: the first complaint it accepts is scored by an approved rubric
     # with a version number, not by a fallback.
+    #
+    # Phase 10 is where the second half of that comment came true: the
+    # municipality template carries fitted per-category dedup radii, which cannot
+    # live in a baseline seeded to every template because they name a
+    # municipality's taxonomy. The ordering above is what makes them legal —
+    # `_validate_references` checks a band's category against rows this function
+    # has already written.
     seeded_policies = await policy_service.seed_baselines(
-        session, tenant_id=tenant_id, actor_id=actor_id, correlation_id=correlation_id
+        session,
+        tenant_id=tenant_id,
+        actor_id=actor_id,
+        correlation_id=correlation_id,
+        overrides=plan.policies,
+        override_reasons=plan.policy_reasons,
     )
 
     counts = {
@@ -243,6 +262,8 @@ def _merge(request: ProvisioningRequest) -> _Plan:
         taxonomy=[*template.taxonomy, *request.taxonomy],
         prompt_sets=[*template.prompt_sets, *request.prompt_sets],
         translations=[*template.translations, *request.translations],
+        policies=templates.policy_documents(template),
+        policy_reasons=templates.policy_reasons(template),
     )
 
 

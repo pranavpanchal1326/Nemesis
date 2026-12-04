@@ -136,6 +136,57 @@ def main() -> int:
         f"across {corpus['incidents']} incidents",
     )
 
+    # The three checks below are what make the two above mean anything. The
+    # per-category radii Stage 1 now runs on were fitted against this corpus, so
+    # a number measured on the half they were fitted on would be a number about
+    # the fit. None of this was needed while the gate was failing honestly on
+    # one undivided corpus; all of it is needed now that it passes.
+    if report.get("measured_on") != "holdout":
+        failures.append("the published number is not the held-out half")
+        fail(
+            "the published number is not the held-out half",
+            f"measured_on={report.get('measured_on')!r}; the radii were fitted against "
+            f"this corpus, so a number from the fitted half grades its own homework",
+        )
+    else:
+        split = report.get("split", {})
+        calibration = split.get("calibration", {})
+        ok(
+            "the published number is the half nothing was fitted against",
+            f"{len(split.get('holdout', {}).get('groups', []))} held-out group(s) "
+            f"against {len(calibration.get('groups', []))} calibration group(s), "
+            f"split by {split.get('unit')!r}",
+        )
+
+    fit = report.get("fit", {})
+    if not fit.get("baseline_matches_fit", False):
+        failures.append("the shipped radii no longer match the calibration fit")
+        fail(
+            "the shipped radii no longer match the calibration fit",
+            f"fitted {fit.get('radii_fitted')} vs shipped {fit.get('radii_shipped')}",
+        )
+    else:
+        ok(
+            "the shipped radii are the ones the calibration half fits",
+            f"{fit.get('radii_shipped')}",
+        )
+
+    # A false merge in the calibration half is still a false merge. Reading only
+    # the held-out count would let the gate pass while the engine was visibly
+    # wrong on the other half of the same corpus.
+    calibration_merges = report.get("split", {}).get("calibration", {}).get("false_merges", [])
+    if calibration_merges:
+        detail = "; ".join(
+            f"{entry['report']} <- {', '.join(entry['merged_with'])}"
+            for entry in calibration_merges
+        )
+        failures.append(f"{len(calibration_merges)} false merge(s) in the calibration half")
+        fail(
+            f"the calibration half has {len(calibration_merges)} false merge(s)", detail
+        )
+    else:
+        ok("the calibration half is also free of false merges")
+
     false_merges = report["false_merges"]
     if false_merges:
         detail = "; ".join(
@@ -203,12 +254,13 @@ def _verdict(failures: list[str]) -> int:
         )
         sys.stderr.write(
             "\n      The measurement is published in docs/reports/dedup-precision-recall.md\n"
-            "      together with its diagnosis: on this corpus the true-duplicate and\n"
-            "      false-merge confidence distributions interleave, so no merge threshold\n"
-            "      separates them and the shortfall is a property of the text modality\n"
-            "      rather than of the tuning. Adjusting a threshold against that same\n"
+            "      together with its diagnosis. Read the fitted-radii table and the split\n"
+            "      first: the per-category radii Stage 1 runs on are fitted on the\n"
+            "      calibration half and the published number is the held-out half, so a\n"
+            "      failure is either a real regression or a corpus edit that moved the fit\n"
+            "      out from under the baseline. Tightening a threshold against the same\n"
             "      corpus until this gate passes would publish a number about the\n"
-            "      adjustment, so it has not been done.\n"
+            "      tightening, and it must not be done.\n"
         )
         return 1
     ok("Phase 10 gate met", "every clause passed against the running stack.")

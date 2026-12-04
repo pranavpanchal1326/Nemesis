@@ -261,6 +261,38 @@ def _review_decided(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {"decision": payload.get("decision")}
 
 
+def _complaint_closure_recorded(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """§21.2's ending, to the person who reported it — including the honest one.
+
+    ``outcome`` and ``auto_confirmed`` together are §44's requirement at the one
+    surface where it matters most. A citizen reading "closed" has to be able to
+    see *which* closure this was: one they confirmed, or one that closed because
+    nobody answered inside the window. Publishing the first without the second
+    would make the system's own silence read as their agreement, which is §3.1's
+    mechanism with a progress bar on it.
+
+    ``ssim_score`` is published because the catalog carries it for exactly this
+    reader — *"what made you say this was fixed"* — and because the alternative
+    is a verdict with no number behind it, which is indistinguishable from an
+    assertion. It is not a gradient worth protecting the way
+    ``_perceptual_duplicate_detected``'s distance is: there is no re-upload to
+    perturb, the threshold is the tenant's published policy, and a citizen who
+    can see that their repair scored 0.41 against a 0.90 threshold is a citizen
+    who can argue with it.
+
+    ``work_order_id`` is withheld, and this is the one judgement call here.
+    Nothing on a complaint's own read path publishes it, and a handle to the
+    internal job — whose routes are all permissioned — is not a thing this
+    surface should be the first to hand out. The report's history is about the
+    report.
+    """
+    return {
+        "outcome": payload.get("outcome"),
+        "auto_confirmed": payload.get("auto_confirmed"),
+        "ssim_score": payload.get("ssim_score"),
+    }
+
+
 #: Event type → the shape its payload takes in a complaint's own history.
 #:
 #: **Absence is not permission.** A type on the complaint chain with no entry
@@ -282,6 +314,7 @@ _HISTORY_SHAPERS: Final[dict[str, HistoryShaper]] = {
     "abuse_pattern_flagged": _abuse_pattern_flagged,
     "review_queued": _review_queued,
     "review_decided": _review_decided,
+    "complaint_closure_recorded": _complaint_closure_recorded,
 }
 
 #: Fields that must never appear in a shaped history payload, whatever a future

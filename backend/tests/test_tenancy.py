@@ -14,11 +14,12 @@ import pytest
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from nemesis.db.models.complaint import Complaint
+from nemesis.db.models.complaint import Complaint, ComplaintCluster
 from nemesis.db.models.event import Event, EventChainHead
 from nemesis.db.models.tenant import Tenant
 from nemesis.domain.lifecycle import EntityType
 from nemesis.events.store import EventStore
+from nemesis.tenancy import guard
 from nemesis.tenancy.context import (
     TenantContextError,
     current_tenant_id,
@@ -152,6 +153,67 @@ async def test_unscoped_subquery_is_refused(session: AsyncSession, tenant_id: uu
 async def test_scoped_select_is_allowed(session: AsyncSession, tenant_id: uuid.UUID) -> None:
     result = await session.execute(select(Complaint).where(Complaint.tenant_id == tenant_id))
     assert result.scalars().all() == []
+
+
+async def test_a_join_scoped_in_its_on_clause_is_allowed(
+    session: AsyncSession, tenant_id: uuid.UUID
+) -> None:
+    """The ordinary way to write a join, with the predicate in the ON clause.
+
+    This is the construction the guard used to reject. ``select(...).join(X,
+    cond)`` keeps ``cond`` in the select's pending-join list and does not build
+    a ``Join`` object until compilation, so a guard that walked only the clause
+    tree saw an unscoped reference to ``X`` and raised — on a statement that was
+    correctly scoped. Phase 14's triage queue is where that surfaced.
+
+    A guard with false positives is worse than a strict one, because the way
+    round it is an exemption on a statement that never needed one.
+    """
+    result = await session.execute(
+        select(Complaint.id)
+        .join(
+            ComplaintCluster,
+            (ComplaintCluster.id == Complaint.cluster_id)
+            & (ComplaintCluster.tenant_id == tenant_id),
+        )
+        .where(Complaint.tenant_id == tenant_id)
+    )
+    assert result.all() == []
+
+
+async def test_a_join_with_no_tenant_predicate_anywhere_is_still_refused(
+    session: AsyncSession, tenant_id: uuid.UUID
+) -> None:
+    """The other half: reading the pending-join list must not weaken the check.
+
+    Same shape as the test above with the tenant predicate removed from the ON
+    clause. If this ever passes, the guard has stopped guarding joins rather
+    than started understanding them.
+    """
+    with pytest.raises(CrossTenantQueryError):
+        await session.execute(
+            select(Complaint.id)
+            .join(ComplaintCluster, ComplaintCluster.id == Complaint.cluster_id)
+            .where(Complaint.tenant_id == tenant_id)
+        )
+
+
+def test_the_guard_still_understands_how_a_select_holds_its_joins() -> None:
+    """``_setup_joins`` is private, so its disappearance has to be noticed here.
+
+    The guard reads it through ``getattr`` and degrades to seeing fewer
+    predicates rather than raising ``AttributeError`` on every query — which is
+    the safe failure, and exactly the kind of silent degradation that needs a
+    test of its own. A SQLAlchemy release that renames the attribute fails this
+    test instead of quietly reintroducing the false positives above.
+    """
+    statement = select(Complaint.id).join(
+        ComplaintCluster, ComplaintCluster.id == Complaint.cluster_id
+    )
+    assert guard._pending_join_conditions(statement), (
+        "a select built with .join() no longer exposes its ON clause where the "
+        "guard looks for it; see nemesis.tenancy.guard._pending_join_conditions"
+    )
 
 
 async def test_unscoped_tables_are_not_guarded(session: AsyncSession) -> None:

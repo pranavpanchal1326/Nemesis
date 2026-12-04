@@ -19,9 +19,15 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from nemesis.api.v1.control_plane import CONTROL_PLANE_TOKEN_HEADER
+from nemesis.control_plane import templates
+from nemesis.db.models.taxonomy import TaxonomyNode
+from nemesis.db.models.tenant import Tenant
 from nemesis.policy import baselines
+from nemesis.policy.documents import DedupThresholds, PolicyKind
 from tests.conftest import postgres_required
 
 pytestmark = [postgres_required, pytest.mark.integration]
@@ -332,6 +338,50 @@ async def test_seeding_twice_reports_what_it_skipped(
     second = await api_client.post(f"{POLICIES}/seed-baselines", headers=headers(tenant_id))
     assert second.json()["seeded_kinds"] == []
     assert len(second.json()["skipped_kinds"]) == len(baselines.SEEDED_KINDS)
+
+
+async def test_backfill_does_not_downgrade_a_templated_tenant(
+    api_client: AsyncClient, tenant_id: uuid.UUID, engine: AsyncEngine
+) -> None:
+    """A legacy municipality tenant must get the template's radii, not 50 m.
+
+    Since ADR-0069 the fitted per-category dedup radii live on the municipality
+    template rather than in the platform baseline. Provisioning applies them; a
+    backfill that seeded only the baseline would hand a tenant that predates
+    Phase 6 the category-free default while every tenant onboarded after it got
+    measured radii — a difference that stays invisible until two tenants dedup
+    differently and nobody can say why.
+    """
+    template = templates.load("municipality")
+    expected = templates.policy_documents(template)[PolicyKind.DEDUP_THRESHOLDS]
+    assert isinstance(expected, DedupThresholds)
+
+    async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+        # The tenant has to carry the taxonomy its bands name, or
+        # `_validate_references` refuses them — which is the whole reason they
+        # are not in the baseline.
+        for node in template.taxonomy:
+            session.add(
+                TaxonomyNode(
+                    tenant_id=tenant_id,
+                    key=node.key,
+                    path=node.key,
+                    depth=0,
+                    display_name=node.display_name,
+                )
+            )
+        await session.execute(
+            update(Tenant)
+            .where(Tenant.id == tenant_id)
+            .values(provisioned_from_template="municipality")
+        )
+        await session.commit()
+
+    await seed(api_client, tenant_id)
+
+    live = await api_client.get(f"{POLICIES}/dedup_thresholds/active", headers=headers(tenant_id))
+    assert live.status_code == 200, live.text
+    assert live.json()["body"] == expected.model_dump(mode="json")
 
 
 # ---------------------------------------------------------------------------

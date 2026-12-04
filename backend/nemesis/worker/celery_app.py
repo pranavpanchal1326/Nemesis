@@ -51,6 +51,18 @@ TASK_MODULES = (
     "nemesis.pipeline.integrity",
     "nemesis.pipeline.tasks",
     "nemesis.integrations.tasks",
+    # Phase 12. Listed here *and* scheduled below; the note above is about
+    # exactly this pair coming apart — a beat entry naming a task whose module is
+    # not imported registers nothing and says nothing.
+    "nemesis.sla.tasks",
+    "nemesis.severity.tasks",
+    # B-12.4. Same pairing as the two above: listed here *and* scheduled below.
+    "nemesis.enrichment.tasks",
+    # Phase 15. Two tasks: the §21.2 auto-confirm sweep (scheduled below) and
+    # the §21.1 notification chain, which is enqueued by the sweep rather than
+    # scheduled — a request handler cannot enqueue a task for a row that has not
+    # committed yet, so the sweep is what notices pending notifications.
+    "nemesis.closure.tasks",
 )
 
 celery_app = Celery(
@@ -147,6 +159,58 @@ celery_app.conf.beat_schedule = {
         "schedule": 86400.0,
         "options": {"queue": QUEUE_IO},
     },
+    # --- Phase 12 SLA (§27.2) ---------------------------------------------
+    "sweep-sla-escalations": {
+        "task": "nemesis.sla.sweep_escalations",
+        # Every minute. The gate clause is "escalation fires within one sweep
+        # interval of the deadline", so the interval *is* the promise: a slower
+        # schedule would widen the window in which a breached job is unalerted,
+        # and the sweep is one indexed scan over a partial index built for this
+        # predicate, so a minute costs almost nothing.
+        "schedule": 60.0,
+        "options": {"queue": QUEUE_IO},
+    },
+    "sweep-density-rescores": {
+        "task": "nemesis.severity.sweep_density_rescores",
+        # Every five minutes, not every minute like the SLA sweep. A breach is
+        # time-critical and has a gate clause about sweep intervals; a density
+        # re-score raises a severity that was already recorded, the rule is off
+        # by default, and three minutes of latency costs nothing. The interval
+        # keeps the per-tenant policy resolution proportionate.
+        "schedule": 300.0,
+        "options": {"queue": QUEUE_IO},
+    },
+    # --- Phase 15 closure loop (§21.2) -------------------------------------
+    "sweep-closure-confirmations": {
+        "task": "nemesis.closure.sweep_confirmations",
+        # Every five minutes, not every minute like the SLA sweep. The window
+        # this serves is measured in days — 48 hours by default — so a five
+        # minute granularity is three orders of magnitude finer than the
+        # promise, and the tick also resolves one policy document per tenant
+        # that has an expired window. The SLA sweep is a minute because its
+        # gate clause is about the sweep interval; this one's is not.
+        #
+        # It is also what picks up notifications the request path enqueued, so
+        # the interval is the worst-case delivery latency for a confirmation
+        # request. Immaterial against a 48-hour window, and the in-app row is
+        # readable the moment the closure commits regardless.
+        "schedule": 300.0,
+        "options": {"queue": QUEUE_IO},
+    },
+    # --- Phase 12 OSM enrichment (B-12.4) ----------------------------------
+    "warm-osm-cache": {
+        "task": "nemesis.enrichment.warm_osm_cache",
+        # Every five minutes, and it fetches one square per tick by default.
+        # Both numbers are about Overpass rather than about us: it is run by
+        # volunteers under a published fair-use policy, and this is a rate this
+        # system can defend. The cost of the slow fill is that a *new* area is
+        # unmeasured for up to one tick, which is the cold-start fallback
+        # B-12.4 specifies and which every score says out loud. A deployment
+        # that wants its city warm faster points `NEMESIS_OSM__OVERPASS_URL` at
+        # its own instance and raises `warm_batch_size`.
+        "schedule": 300.0,
+        "options": {"queue": QUEUE_IO},
+    },
     "purge-dispatched-outbox": {
         "task": "nemesis.integrity.purge_outbox",
         # Hourly. Dispatched outbox rows exist only to catch a reconnecting
@@ -230,6 +294,8 @@ def _install_stage_providers(**_: Any) -> None:
     from nemesis.dedup.providers import register_dedup_stages
     from nemesis.observability.logging import get_logger
     from nemesis.perception.providers import install_perception_workers
+    from nemesis.routing.providers import register_routing_stages
+    from nemesis.severity.providers import register_severity_stages
     from nemesis.trust.providers import install_trust_workers
 
     try:
@@ -245,6 +311,17 @@ def _install_stage_providers(**_: Any) -> None:
         # routing table a thing you have to cross-reference with a Dockerfile to
         # read.
         register_dedup_stages()
+        # Phase 12, for the same reason as Phase 10 above. It also closes the
+        # gap that made every scored complaint impossible until now: the stage
+        # was declared in `stages.py` with `HALTED_FOR_REVIEW` as its
+        # degradation path, so a build with no provider halted every report
+        # before routing — correct behaviour, and not a pipeline anybody can
+        # run end to end.
+        register_severity_stages()
+        # Phase 12's second half. `ROUTING` is the last stage in the graph and
+        # its degradation is `HALTED_FOR_REVIEW`, so a build without this
+        # provider halts every scored complaint before it reaches a department.
+        register_routing_stages()
     except Exception as exc:  # pragma: no cover — a broken import, not a data error
         # Logged and re-raised. A worker that comes up without its providers
         # accepts work it cannot do and degrades every complaint routed to it,

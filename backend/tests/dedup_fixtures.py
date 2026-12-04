@@ -26,6 +26,7 @@ from nemesis.db.models.complaint import (
     Complaint,
     ComplaintCluster,
 )
+from nemesis.dedup import corpus as corpus_module
 from nemesis.domain.lifecycle import ComplaintStatus
 
 BASE = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
@@ -79,6 +80,69 @@ def image_vector(seed: float, *, spread: float = 0.0) -> list[float]:
     return unit_vector(IMAGE_EMBEDDING_DIM, seed=seed, spread=spread)
 
 
+def two_incident_corpus(
+    *,
+    separation_m: float,
+    category: str = "pothole",
+    reports_each: int = 2,
+    jitter_m: float = 2.0,
+) -> corpus_module.Corpus:
+    """Two same-category incidents a stated distance apart, as a corpus.
+
+    Built here rather than taken from the shipped corpus because the tests that
+    need it are asserting what the *harness* does with a given geometry, and the
+    shipped corpus's geometry is now something the per-category radii are tuned
+    against. A test that wanted "two incidents inside one radius" and read it
+    off ``municipality-dedup-v2`` would silently stop testing that the day a
+    radius was re-fitted — which is exactly what happened to
+    ``test_an_encoder_that_cannot_tell_anything_apart_is_caught``.
+    """
+    incidents: list[corpus_module.Incident] = []
+    for index, name in enumerate(("near-a", "near-b")):
+        latitude, longitude = offset(PUNE_LAT, PUNE_LON, north_m=index * separation_m)
+        reports = tuple(
+            corpus_module.Report(
+                id=f"{name}-r{number + 1}",
+                incident_id=name,
+                group_id="near",
+                category=category,
+                locale="en",
+                text=f"{name} report {number + 1}",
+                latitude=latitude + (number * jitter_m) / _METRES_PER_DEGREE,
+                longitude=longitude,
+                reported_at=BASE + timedelta(hours=index + number),
+            )
+            for number in range(reports_each)
+        )
+        incidents.append(
+            corpus_module.Incident(
+                id=name,
+                group_id="near",
+                category=category,
+                latitude=latitude,
+                longitude=longitude,
+                note="",
+                reports=reports,
+            )
+        )
+    group = corpus_module.Group(
+        id="near",
+        hardness=corpus_module.Hardness.NEAR_PAIR,
+        primary_category=category,
+        note="",
+        incidents=tuple(incidents),
+    )
+    return corpus_module.Corpus(
+        corpus_id="two-incident-fixture",
+        template="municipality",
+        description="",
+        authored="2026-05-01",
+        licence="",
+        groups=(group,),
+        incidents=tuple(incidents),
+    )
+
+
 def _point(latitude: float, longitude: float) -> object:
     return func.ST_SetSRID(func.ST_MakePoint(longitude, latitude), 4326)
 
@@ -92,8 +156,22 @@ async def make_cluster(
     last_reported: datetime | None = None,
     report_count: int = 1,
     superseded_by: uuid.UUID | None = None,
+    cluster_id: uuid.UUID | None = None,
+    first_reported: datetime | None = None,
 ) -> uuid.UUID:
-    cluster_id = uuid.uuid4()
+    """A cluster row with a valid centroid.
+
+    ``cluster_id`` is accepted so a caller that already appended a
+    ``complaint_clustered`` event naming an id can create the row it refers to —
+    Phase 12's severity tests do, because the report count is read from this row
+    and the membership from the event, and the two have to agree.
+
+    ``first_reported`` defaults to ``last_reported`` so the common case stays a
+    one-argument call. Passing both is how §12.5's *"N reports within W hours"*
+    rule gets a span to measure: a cluster whose two timestamps are three weeks
+    apart is a trickle, not density.
+    """
+    cluster_id = cluster_id or uuid.uuid4()
     when = last_reported or BASE
     await session.execute(
         insert(ComplaintCluster).values(
@@ -101,7 +179,7 @@ async def make_cluster(
             tenant_id=tenant_id,
             centroid=_point(latitude, longitude),
             report_count=report_count,
-            first_reported=when,
+            first_reported=first_reported or when,
             last_reported=when,
             superseded_by_id=superseded_by,
             version=1,

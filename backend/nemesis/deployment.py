@@ -164,6 +164,22 @@ DEPLOYMENT_REQUIRED: tuple[RequiredSetting, ...] = (
         ),
     ),
     RequiredSetting(
+        env_var="NEMESIS_OSM__OVERPASS_URL",
+        setting_path="osm.overpass_url",
+        criticality=Criticality.POLICY,
+        local_default="https://overpass-api.de/api/interpreter",
+        why=(
+            "The local default is the *public* Overpass instance, run by "
+            "volunteers under a published fair-use policy. It is a working "
+            "value in a deployed environment, which is exactly what makes it a "
+            "policy variable rather than an endpoint one: nothing fails, the "
+            "cache warmer simply starts rate-limiting a shared community "
+            "service on somebody else's behalf, and the symptom is two §13.1 "
+            "components quietly staying absent (B-12.4). Any environment "
+            "warming more than a neighbourhood points this at its own instance."
+        ),
+    ),
+    RequiredSetting(
         env_var="NEMESIS_OTEL__ENABLED",
         setting_path="otel.enabled",
         criticality=Criticality.POLICY,

@@ -162,7 +162,24 @@ exclude = ["^alembic/versions/"]
 # every task body is still fully type-checked, and its arguments and return
 # type are still required. The alternative was a `# type: ignore[misc]` on
 # every task in the system, which trains people to add one without reading it.
-module = ["nemesis.pipeline.*", "nemesis.worker.*", "nemesis.integrations.tasks"]
+module = [
+    "nemesis.pipeline.*",
+    "nemesis.worker.*",
+    "nemesis.integrations.tasks",
+    # Phase 12. Scoped to the one module that carries a Celery decorator,
+    # not to the whole `nemesis.sla` package: `compute` and `sweep` hold the
+    # arithmetic and must stay fully strict.
+    "nemesis.sla.tasks",
+    "nemesis.severity.tasks",
+    # B-12.4, same scoping: `enrichment.scales`, `cache`, `osm`, `overpass` and
+    # `warm` stay fully strict; only the Beat binding carries a decorator.
+    "nemesis.enrichment.tasks",
+    # Phase 15, same scoping again: `closure.imaging`, `verification`,
+    # `confirmation`, `notifications`, `reports` and `streaks` hold the
+    # comparison and the state machine and stay fully strict; only the two
+    # Celery bindings carry a decorator.
+    "nemesis.closure.tasks",
+]
 disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]

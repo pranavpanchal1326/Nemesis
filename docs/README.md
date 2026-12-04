@@ -30,8 +30,8 @@ minutes there saves a week here.
 
 | Directory | Contents |
 |---|---|
-| **[adr/](adr/)** | 58 architecture decision records. Read the relevant one before changing a design. Check the highest number before claiming a new one. |
-| **[runbooks/](runbooks/)** | 27 pages, one per failure scenario and per external dependency. What to do at 2am. |
+| **[adr/](adr/)** | 78 architecture decision records. Read the relevant one before changing a design. Check the highest number before claiming a new one. |
+| **[runbooks/](runbooks/)** | 34 pages, one per failure scenario and per external dependency. What to do at 2am. |
 | **[incidents/](incidents/)** | Severity definitions, the post-mortem template, and the tracked action register. |
 | **[rfc/](rfc/)** | The RFC process, for anything that crosses tracks. |
 
@@ -58,7 +58,7 @@ what was refused, what is asserted instead, and what would close it.
 | Report | The clause |
 |---|---|
 | **[reports/story-merge-gate.md](reports/story-merge-gate.md)** | §E16 Act 6's live merge. The committed test photograph scores below the classifier's own floor and parks before deduplication, so no real `cluster_match_found` exists to render. |
-| **[reports/character-relief-gate.md](reports/character-relief-gate.md)** | §E8.1's *"`citizen_confirmed` fires `relief`"*. The event is registered, projected and shaped for the wire, and **nothing in this system appends it** — §E17.5's door is Phase 15. |
+| **[reports/character-relief-gate.md](reports/character-relief-gate.md)** | §E8.1's *"`citizen_confirmed` fires `relief`"*. **Phase 15 appends it**, so the finding's premise is closed and the binding is now buildable; the scene itself is still Track E's. Read it with ADR-0078 in hand — the loop has two endings, and firing `relief` on a closure nobody answered would render a timer as agreement. |
 | **[reports/positional-foley-gap.md](reports/positional-foley-gap.md)** | §E12's *"an operator can hear where the problems are"*. The mechanism is built and asserted; the only positioned data the frontend receives is wards, and a loop chosen from a ward's name would assert a fault nobody detected. |
 | **[reports/wcag-audit-gap.md](reports/wcag-audit-gap.md)** | Phase 18's *"WCAG 2.2 AA verified by audit, not only by automated scan"* (A15). The scan is clean and is about a third of the standard; **no person has audited this product.** All 56 AA criteria dispositioned, three expected failures flagged in advance. |
 | **[reports/usability-session-gap.md](reports/usability-session-gap.md)** | Phase 18's *"measured task-success rate from a usability session"* (A16). **Not run — no participant has ever touched this product.** Ten tasks with binary criteria, and deliberately no pass mark. |
