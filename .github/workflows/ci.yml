@@ -260,8 +260,13 @@ jobs:
           format: spdx-json
           artifact-name: sbom-${{ matrix.slug }}.spdx.json
 
+      # v7, not v5. v5 runs Grype 0.85.0, which reads the schema-5 database
+      # Anchore stopped publishing: its newest build is 2026-03-09, so for nine
+      # months this gate scanned against a frozen snapshot, passing images with
+      # anything disclosed since and failing them on records Debian had long
+      # since closed. v7 bundles a Grype that reads the live schema-6 database.
       - name: Scan for vulnerabilities
-        uses: anchore/scan-action@v5
+        uses: anchore/scan-action@v7
         id: scan
         with:
           image: ${{ matrix.tag }}
@@ -328,7 +333,7 @@ jobs:
       # reports into the security tab so a finding npm has not picked up yet is
       # still visible.
       - name: Scan the dependency tree
-        uses: anchore/scan-action@v5
+        uses: anchore/scan-action@v7
         id: scan
         with:
           path: frontend
