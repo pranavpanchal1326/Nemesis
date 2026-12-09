@@ -16,12 +16,12 @@ import { Money } from "@/console/roadmap/Money";
  */
 export default async function Page() {
   devOnly();
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("money");
   if (screen === undefined) throw new Error("unknown console screen: money");
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <Money strings={strings} locale={locale} />
       <RoadmapFooter screenId="money" strings={strings} tenant={publishedTenant() ?? null} />
     </ConsoleShell>

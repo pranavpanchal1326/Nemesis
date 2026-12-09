@@ -43,6 +43,18 @@ export interface Screen {
   readonly wiring: Wiring;
   /** The §E19 subsection this screen implements, quoted in its own source. */
   readonly traces: string;
+  /**
+   * The Phase 13 permission whose holder this screen is for, or `null` for a
+   * screen every signed-in person may open. ADR-0079.
+   *
+   * **For rendering, not for authorising.** It decides whether the rail shows
+   * the link and whether the shell renders the screen or a sentence saying the
+   * account lacks it. The backend refuses the screen's reads and writes on its
+   * own authority either way — and holding a permission *somewhere* (a ward
+   * grant) is enough to show the screen, because the screen's own list is then
+   * narrowed to that ward by the backend, counts included.
+   */
+  readonly permission: string | null;
 }
 
 export const SCREENS: readonly Screen[] = [
@@ -51,6 +63,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console",
     section: "command",
     wiring: { kind: "real" },
+    permission: null,
     traces: "§E19.1",
   },
   {
@@ -58,6 +71,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/review",
     section: "operate",
     wiring: { kind: "real" },
+    permission: "review:read",
     traces: "§E19.1, §E26, §E27",
   },
   {
@@ -65,6 +79,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/area",
     section: "operate",
     wiring: { kind: "roadmap", phase: "12, 23" },
+    permission: "complaints:read",
     traces: "§E19.2",
   },
   {
@@ -72,6 +87,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/work",
     section: "operate",
     wiring: { kind: "roadmap", phase: "14" },
+    permission: "work_orders:read",
     traces: "§E19.3",
   },
   {
@@ -79,6 +95,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/closure",
     section: "operate",
     wiring: { kind: "roadmap", phase: "15" },
+    permission: "work_orders:read",
     traces: "§E19.4",
   },
   {
@@ -86,6 +103,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/money",
     section: "money",
     wiring: { kind: "roadmap", phase: "14, 23" },
+    permission: "work_orders:read",
     traces: "§E19.5",
   },
   {
@@ -93,6 +111,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/integrity",
     section: "integrity",
     wiring: { kind: "roadmap", phase: "17" },
+    permission: "complaints:read",
     traces: "§E19.6",
   },
   {
@@ -100,6 +119,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/reports",
     section: "integrity",
     wiring: { kind: "roadmap", phase: "23" },
+    permission: "complaints:read",
     traces: "§E19.7",
   },
   {
@@ -107,6 +127,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/policy",
     section: "administer",
     wiring: { kind: "real" },
+    permission: "policy:read",
     traces: "§E19.8",
   },
   {
@@ -114,6 +135,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/control",
     section: "administer",
     wiring: { kind: "real" },
+    permission: "taxonomy:read",
     traces: "§E19, §E14.4, ADR-0046",
   },
   {
@@ -121,6 +143,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/developers",
     section: "administer",
     wiring: { kind: "real" },
+    permission: "integrations:manage",
     traces: "§E19, §E14.4",
   },
   {
@@ -128,6 +151,7 @@ export const SCREENS: readonly Screen[] = [
     href: "/console/roles",
     section: "administer",
     wiring: { kind: "roadmap", phase: "13" },
+    permission: "roles:read",
     traces: "§E19.0",
   },
 ];
@@ -168,4 +192,11 @@ export function screenForPath(pathname: string): Screen | undefined {
     }
   }
   return best;
+}
+
+/** Whether a signed-in person's effective permissions include what this screen
+ *  is for. See `Screen.permission`: a rendering decision, never an
+ *  authorisation one. */
+export function mayOpen(screen: Screen, permissions: readonly string[]): boolean {
+  return screen.permission === null || permissions.includes(screen.permission);
 }

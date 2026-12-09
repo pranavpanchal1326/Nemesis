@@ -542,6 +542,9 @@ jobs:
       # reproducibility.
       - name: Browser gates
         run: npm run test:e2e
+        env:
+          # No backend in this job. The console specs run in `e2e-live`.
+          NEMESIS_E2E_WITHOUT_STACK: "1"
 
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -562,6 +565,90 @@ jobs:
           name: storybook
           path: frontend/storybook-static
           retention-days: 14
+
+  # D0's gate: the console driven in a real browser, against a real stack, by
+  # a real signed-in user (ADR-0079). Every step is the path a developer takes
+  # from a clean checkout — `nem up`, `nem seed-demo`, `nem console-operator`
+  # — so if this is green, that path works.
+  #
+  # Not the ML workers: torch makes the image too slow to build per run. So the
+  # review queue is empty here and the specs that need an item skip, visibly,
+  # in the report. NEMESIS_E2E_REQUIRE_STACK turns "backend unreachable" from a
+  # skip into a failure, so this job cannot go green having run nothing.
+  e2e-live:
+    name: frontend · e2e against a live stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Boot the stack and migrate
+        run: |
+          cp .env.example .env
+          docker compose up -d --build postgres redis api
+          for _ in $(seq 1 40); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' \
+                  "$(docker compose ps -q api)")" = "healthy" ]; then
+              break
+            fi
+            sleep 5
+          done
+          docker compose exec -T api alembic upgrade head
+
+      - name: Seed the demo city and its e2e user
+        run: |
+          python scripts/seed_demo.py
+          tenant=$(docker compose exec -T postgres psql -U nemesis -d nemesis -tA \
+            -c "select id from tenants where slug = 'pune-demo'")
+          test -n "$tenant" || { echo "::error::seed-demo created no tenant"; exit 1; }
+          # The password is generated and printed once. Masked before it can
+          # reach a log line, and handed to later steps through GITHUB_ENV only.
+          out=$(python scripts/console_operator.py --tenant "$tenant" --email e2e@example.org)
+          password=$(printf '%s\n' "$out" | sed -n 's/^ *password: //p')
+          test -n "$password" || { echo "::error::console-operator printed no password"; exit 1; }
+          echo "::add-mask::$password"
+          {
+            echo "NEMESIS_E2E_EMAIL=e2e@example.org"
+            echo "NEMESIS_E2E_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+          {
+            echo "NEMESIS_API_URL=http://127.0.0.1:8000"
+            echo "NEMESIS_TENANT_ID=$tenant"
+            echo "NEMESIS_CONSOLE_SECRET=$(openssl rand -hex 32)"
+          } > frontend/.env.local
+
+      - name: Install the frontend and its browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Console specs, signed in
+        working-directory: frontend
+        env:
+          NEMESIS_E2E_REQUIRE_STACK: "1"
+        run: >-
+          npx playwright test tests/console-gate.spec.ts tests/console.spec.ts
+          tests/console-real.spec.ts tests/console-roadmap.spec.ts
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-live
+          path: frontend/playwright-report
+
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose logs
 
   # A14, §E23, §E25 Phase 18. Its own job rather than a step in `frontend`,
   # because it needs a production build and three runs per route — folding that

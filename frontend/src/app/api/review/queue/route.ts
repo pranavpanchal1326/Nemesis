@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import type { components } from "@/generated/api";
+import { noOperatorSession, operatorHeaders } from "@/server/console-session";
 import { upstream } from "@/server/upstream";
 
 /**
@@ -22,11 +23,16 @@ import { upstream } from "@/server/upstream";
 type ReviewPage = components["schemas"]["ReviewPage"];
 
 export async function GET(request: Request): Promise<Response> {
+  // ADR-0079: the queue is read as the signed-in reviewer.
+  const headers = await operatorHeaders();
+  if (headers === null) return noOperatorSession();
+
   const url = new URL(request.url);
   const status = url.searchParams.get("status");
   const limit = Number(url.searchParams.get("limit") ?? "50");
 
   const { data, error, response } = await upstream.GET("/api/v1/review/queue", {
+    headers,
     params: {
       query: {
         // Forwarded rather than defaulted here: `status=decided` is how the

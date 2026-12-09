@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 import type { components } from "@/generated/api";
-import { controlPlaneHeaders, noOperatorSession, upstream } from "@/server/upstream";
+import { noOperatorSession, operatorHeaders } from "@/server/console-session";
+import { upstream } from "@/server/upstream";
 
 /**
  * One judgement, recorded — §11.4, §E19.1, ADR-0040.
@@ -10,11 +11,13 @@ import { controlPlaneHeaders, noOperatorSession, upstream } from "@/server/upstr
  *
  * Three things this handler does and one thing it deliberately does not.
  *
- * **It holds the control-plane token.** A decision is a control-plane write and
- * carries `X-Control-Plane-Token`. The token lives on the server
- * (`controlPlaneHeaders()`), and the browser could not send it if the screen
- * wanted to — which is the point of the whole seam and the reason this is not a
- * `fetch` from a component.
+ * **It acts as the signed-in reviewer.** A decision carries the person's own
+ * bearer token (`operatorHeaders()`, ADR-0079), so the backend checks
+ * `review:decide` against *their* grants — a ward-scoped reviewer cannot decide
+ * another ward's item — and the decision event names them. The token lives on
+ * the server, sealed in an httpOnly cookie; the browser never holds it, which
+ * is the point of the whole seam and the reason this is not a `fetch` from a
+ * component.
  *
  * **It refuses an empty rationale before the network.** `DecisionRequest`
  * requires one, and §11.4's argument for it is that a decision without a stated
@@ -43,11 +46,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ itemId: string }> },
 ): Promise<Response> {
-  // ADR-0062: authenticate before reading the body. An unauthenticated caller
+  // ADR-0079: authenticate before reading the body. An unauthenticated caller
   // must not get a 400 for malformed input and learn that the route exists and
   // what shape it wants — and parsing untrusted input is work this request has
   // not earned.
-  const privileged = await controlPlaneHeaders();
+  const privileged = await operatorHeaders();
   if (privileged === null) return noOperatorSession();
 
   const { itemId } = await context.params;

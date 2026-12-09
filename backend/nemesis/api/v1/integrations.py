@@ -16,18 +16,16 @@ including with the token, because they are not stored.
 
 from __future__ import annotations
 
-import hmac
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Final
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 from sqlalchemy import select
 
 from nemesis.api.deps import ConfigDep, SessionDep, TenantDep
 from nemesis.api.errors import (
-    HTTP_403_FORBIDDEN,
     HTTP_404_NOT_FOUND,
     HTTP_409_CONFLICT,
     HTTP_422_UNPROCESSABLE,
@@ -35,7 +33,6 @@ from nemesis.api.errors import (
     ProblemDetailError,
 )
 from nemesis.api.identity_deps import public, requires_or_control_plane_token
-from nemesis.config import Settings
 from nemesis.db.models.integration import WebhookDelivery, WebhookEndpoint
 from nemesis.events.store import EventStore
 from nemesis.integrations import keys, webhooks
@@ -196,23 +193,6 @@ class DeliveryLogResponse(ApiModel):
 # ---------------------------------------------------------------------------
 
 
-def _require_token(settings: Settings, supplied: str | None) -> None:
-    expected = settings.control_plane_token.get_secret_value()
-    if supplied is None or not hmac.compare_digest(supplied, expected):
-        raise ProblemDetailError(
-            status_code=HTTP_403_FORBIDDEN,
-            title="Control-plane token required",
-            detail=(
-                f"Issuing credentials and registering webhook targets are "
-                f"control-plane operations. Supply the {CONTROL_PLANE_TOKEN_HEADER} header."
-            ),
-            problem_type=f"{PROBLEM_BASE}/control-plane-token-required",
-        )
-
-
-TokenHeader = Annotated[str | None, Header(alias=CONTROL_PLANE_TOKEN_HEADER)]
-
-
 def _translate(exc: IntegrationError) -> ProblemDetailError:
     """One error translation, for the reason the control plane gives."""
     if isinstance(exc, NotFoundError):
@@ -289,10 +269,7 @@ async def mint_key(
     body: MintKeyRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenHeader = None,
 ) -> MintedKeyResponse:
-    _require_token(settings, token)
     expires = (
         None
         if body.expires_in_days is None
@@ -366,10 +343,7 @@ async def revoke_key(
     body: RevokeKeyRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenHeader = None,
 ) -> dict[str, str]:
-    _require_token(settings, token)
     try:
         await keys.revoke(session, tenant_id=tenant.id, key_id=key_id, reason=body.reason)
     except IntegrationError as exc:
@@ -432,9 +406,7 @@ async def create_webhook(
     tenant: TenantDep,
     session: SessionDep,
     settings: ConfigDep,
-    token: TokenHeader = None,
 ) -> CreatedWebhookResponse:
-    _require_token(settings, token)
     try:
         created = await webhooks.create_endpoint(
             session,
@@ -488,10 +460,8 @@ async def rotate_secret(
     tenant: TenantDep,
     session: SessionDep,
     settings: ConfigDep,
-    token: TokenHeader = None,
 ) -> CreatedWebhookResponse:
     """The previous secret stops working immediately — see ``webhooks.rotate_secret``."""
-    _require_token(settings, token)
     try:
         rotated = await webhooks.rotate_secret(
             session,
@@ -527,10 +497,7 @@ async def set_webhook_active(
     body: SetWebhookActiveRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenHeader = None,
 ) -> dict[str, bool]:
-    _require_token(settings, token)
     try:
         await webhooks.set_active(
             session, tenant_id=tenant.id, endpoint_id=endpoint_id, active=body.active
@@ -549,10 +516,7 @@ async def delete_webhook(
     endpoint_id: uuid.UUID,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenHeader = None,
 ) -> dict[str, str]:
-    _require_token(settings, token)
     try:
         await webhooks.delete_endpoint(session, tenant_id=tenant.id, endpoint_id=endpoint_id)
     except IntegrationError as exc:

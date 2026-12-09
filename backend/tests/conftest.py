@@ -45,9 +45,25 @@ def _postgres_reachable() -> bool:
         return False
 
 
+_POSTGRES_REACHABLE = _postgres_reachable()
+
+# B-S6: a skip is only honest when nobody asked for Postgres. Naming a DSN in
+# NEMESIS_TEST_ADMIN_DSN (CI does, and so does `nem test`) is asking for it,
+# and before this check an unreachable database there turned every integration
+# test into a skip and the run stayed green with none of them executed.
+if not _POSTGRES_REACHABLE and _ADMIN_DSN_ENV in os.environ:
+    raise RuntimeError(
+        f"{_ADMIN_DSN_ENV} is set but that Postgres is not reachable. The integration "
+        "suite would skip every test and report green, so this run stops instead. "
+        "Start it with `docker compose up -d postgres`, or unset the variable to skip "
+        "integration tests deliberately."
+    )
+
 postgres_required = pytest.mark.skipif(
-    not _postgres_reachable(),
-    reason="no Postgres reachable; run `docker compose up -d postgres`",
+    not _POSTGRES_REACHABLE,
+    reason=(
+        f"no Postgres reachable and {_ADMIN_DSN_ENV} not set; run `docker compose up -d postgres`"
+    ),
 )
 
 

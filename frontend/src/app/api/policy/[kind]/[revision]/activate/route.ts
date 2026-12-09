@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { POLICY_KINDS, type PolicyKind } from "@/generated/enums";
-import { controlPlaneHeaders, noOperatorSession, upstream } from "@/server/upstream";
+import { noOperatorSession, operatorHeaders } from "@/server/console-session";
+import { upstream } from "@/server/upstream";
 
 /**
  * Activation, through the seam — §E19.8, ADR-0028, ADR-0040.
@@ -39,11 +40,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ kind: string; revision: string }> },
 ): Promise<Response> {
-  // ADR-0062: authenticate before reading the body. An unauthenticated caller
+  // ADR-0079: authenticate before reading the body. An unauthenticated caller
   // must not get a 400 for malformed input and learn that the route exists and
   // what shape it wants — and parsing untrusted input is work this request has
   // not earned.
-  const privileged = await controlPlaneHeaders();
+  const privileged = await operatorHeaders();
   if (privileged === null) return noOperatorSession();
 
   const { kind, revision } = await context.params;

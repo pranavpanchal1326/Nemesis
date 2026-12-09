@@ -16,12 +16,12 @@ import { Roles } from "@/console/roadmap/Roles";
  */
 export default async function Page() {
   devOnly();
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("roles");
   if (screen === undefined) throw new Error("unknown console screen: roles");
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <Roles strings={strings} locale={locale} />
       <RoadmapFooter screenId="roles" strings={strings} tenant={publishedTenant() ?? null} />
     </ConsoleShell>

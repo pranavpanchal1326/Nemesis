@@ -7,9 +7,11 @@ import { NotWired } from "@/components/NotWired";
 import { formatLedgerTime } from "@/lib/i18n/datetime";
 import { notTranslatable, t, type Strings } from "@/lib/i18n/strings";
 
+import type { ConsoleOperator } from "@/server/console-session";
+
 import { CommandPalette } from "./CommandPalette";
 import { ConsoleRuntime } from "./ConsoleRuntime";
-import { roadmapPhase, SCREENS, SECTIONS, screensIn, type Screen } from "./screens";
+import { mayOpen, roadmapPhase, SCREENS, SECTIONS, screensIn, type Screen } from "./screens";
 import "./console.css";
 
 /**
@@ -42,6 +44,18 @@ import "./console.css";
  * moving it into the chrome beside the palette. This is that move; the control
  * itself is unchanged, and `tests/density.spec.ts` follows it here.
  *
+ * **Who is signed in, and what they may open — ADR-0079.** The masthead names
+ * the person and carries the way out. The rail shows only the screens their
+ * role is for (`Screen.permission`), and a screen opened by URL without it
+ * renders one sentence instead of its body — a rendering decision, because the
+ * backend refuses the reads and writes on its own authority either way. A
+ * section left empty by that filter is not rendered at all.
+ *
+ * **An impersonated session says so, above everything (HANDOVER G10).** A
+ * support engineer using an officer's console is recorded on the tenant's
+ * chain; this banner is the half that tells the person at the screen. It is
+ * not dismissible, because the fact it states does not stop being true.
+ *
  * **`<main id>` and a skip link.** Thirty tab stops of chrome sit between the
  * top of the document and the screen, and §E22's promise is a full keyboard
  * path rather than a long one.
@@ -51,6 +65,7 @@ export function ConsoleShell({
   locale,
   city,
   screen,
+  operator,
   children,
 }: {
   readonly strings: Strings;
@@ -61,9 +76,20 @@ export function ConsoleShell({
   /** Which screen is being rendered. Drives `aria-current`, the heading, the
    *  chip, and the line the printed page carries. */
   readonly screen: Screen;
+  /** Who is signed in. From `consoleContext()`, which the layout has already
+   *  gated, so there is always somebody here. */
+  readonly operator: ConsoleOperator;
   readonly children: ReactNode;
 }) {
   const phase = roadmapPhase(screen);
+  const permitted = mayOpen(screen, operator.permissions);
+  const visibleSections = SECTIONS.map((section) => ({
+    section,
+    items: screensIn(section).filter((item) => mayOpen(item, operator.permissions)),
+  })).filter(({ items }) => items.length > 0);
+  const allowedIds = SCREENS.filter((item) => mayOpen(item, operator.permissions)).map(
+    (item) => item.id,
+  );
   // The page's own generation time, stated as that. Not "printed at": a server
   // render cannot know when somebody reached for the printer, and a sheet that
   // claims a print time it guessed is the sort of small dishonesty §E3.3 is
@@ -77,6 +103,28 @@ export function ConsoleShell({
       </a>
 
       <ConsoleRuntime strings={strings}>
+        {operator.impersonation === null ? null : (
+          <p className="console__impersonation type-caption" role="status">
+            {t(strings, "console.impersonated", {
+              by: operator.impersonation.by,
+            })}{" "}
+            {t(
+              strings,
+              operator.impersonation.allowsWrites
+                ? "console.impersonated.writes"
+                : "console.impersonated.readOnly",
+            )}
+            {operator.impersonation.endsAt === null ? null : (
+              <>
+                {" "}
+                {t(strings, "console.impersonated.until", {
+                  time: formatLedgerTime(operator.impersonation.endsAt, locale),
+                })}
+              </>
+            )}
+          </p>
+        )}
+
         <header className="console__masthead" aria-label={t(strings, "console.chrome")}>
           {/* The wordmark is the way out. An officer working a shift moves
               between the console and the field app, and before ADR-0059 the only
@@ -94,18 +142,28 @@ export function ConsoleShell({
                 thing: a preference about how this tool behaves for the person
                 using it for nine hours. */}
             <SoundControl strings={strings} />
-            <CommandPalette strings={strings} />
+            <CommandPalette strings={strings} allowed={allowedIds} />
+            {/* A plain form, so signing out works with JavaScript disabled
+                like the door does. POST, never GET: see the route. */}
+            <form className="console__operator" method="post" action="/api/session/sign-out">
+              <span className="console__operator-name type-caption">
+                {t(strings, "console.signedInAs", { name: operator.name })}
+              </span>
+              <button className="console__sign-out type-micro" type="submit">
+                {t(strings, "signOut")}
+              </button>
+            </form>
           </div>
         </header>
 
         <nav className="console__rail" aria-label={t(strings, "console.nav")}>
-          {SECTIONS.map((section) => (
+          {visibleSections.map(({ section, items }) => (
             <section key={section} className="console__section">
               <h2 className="console__section-title type-micro">
                 {t(strings, `section.${section}`)}
               </h2>
               <ul className="console__links">
-                {screensIn(section).map((item) => (
+                {items.map((item) => (
                   <li key={item.id}>
                     <Link
                       href={item.href}
@@ -132,7 +190,13 @@ export function ConsoleShell({
             <p className="console__hint type-caption">{t(strings, `nav.${screen.id}.hint`)}</p>
             {phase === undefined ? null : <NotWired phase={phase} strings={strings} />}
           </div>
-          {children}
+          {permitted ? (
+            children
+          ) : (
+            <p className="console__not-permitted type-body" role="status">
+              {t(strings, "console.notPermitted")}
+            </p>
+          )}
         </main>
 
         {/*

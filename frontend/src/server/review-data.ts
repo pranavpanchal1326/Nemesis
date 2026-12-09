@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { QueuePage } from "@/console/review/queue";
+import { operatorHeaders } from "@/server/console-session";
 import { upstream } from "@/server/upstream";
 
 /**
@@ -24,7 +25,14 @@ import { upstream } from "@/server/upstream";
 export type QueueRead = { readonly ok: true; readonly page: QueuePage } | { readonly ok: false };
 
 export async function fetchQueue(limit = 50): Promise<QueueRead> {
+  // `review:read` is a Phase 13 permission with no shared-token fallback, so
+  // the queue is read as the signed-in reviewer — and a ward-scoped reviewer
+  // sees their own ward's items, counts included (ADR-0079).
+  const headers = await operatorHeaders();
+  if (headers === null) return { ok: false };
+
   const { data, error } = await upstream.GET("/api/v1/review/queue", {
+    headers,
     params: { query: { limit } },
     // No caching layer between an officer and a work list. Two reviewers shown
     // the same cached page open the same item, and §11.4 allows one judgement

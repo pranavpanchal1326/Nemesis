@@ -1,10 +1,11 @@
 import { expect } from "@playwright/test";
 
 import { test } from "./fixtures/origin.ts";
-import { signInAsOperator } from "./fixtures/operator.ts";
+import { operatorCredentials, signInFresh } from "./fixtures/operator.ts";
 
 /**
- * The gate refuses — ADR-0062, closing audit finding F5.
+ * The gate refuses — ADR-0079 (superseding ADR-0062, which closed audit
+ * finding F5).
  *
  * **Why this file exists separately from `console.spec.ts`.** Every test in
  * that file calls `signInAsOperator()` first, because it is testing the
@@ -24,7 +25,7 @@ import { signInAsOperator } from "./fixtures/operator.ts";
  * judgement on a citizen's report forever.
  */
 
-/** Every route handler that attaches `X-Control-Plane-Token`. */
+/** Every route handler that acts as the signed-in operator. */
 const PRIVILEGED_WRITES = [
   { method: "POST", path: "/api/control/taxonomy" },
   { method: "POST", path: "/api/control/tenants" },
@@ -49,35 +50,40 @@ test.describe("without an operator session", () => {
     }
   });
 
-  test("the door itself renders, and names what the passphrase is not", async ({ page }) => {
+  test("the door asks for a person, and says decisions carry their name", async ({ page }) => {
     await page.goto("/sign-in");
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.locator("#passphrase")).toBeVisible();
-    // §E3.3: an officer must not be left assuming their decisions are
-    // attributed to them, because until Phase 13 they are not.
-    await expect(page.getByText(/one passphrase, shared by the team/i)).toBeVisible();
+    await expect(page.locator("#identifier")).toBeVisible();
+    await expect(page.locator("#password")).toBeVisible();
+    await expect(page.locator("#passphrase")).toHaveCount(0);
+    // §E3.3: the page must state what signing in means, and under Phase 13
+    // that is the opposite of ADR-0062's sentence.
+    await expect(page.getByText(/recorded under your name/i)).toBeVisible();
   });
 
   for (const { method, path } of PRIVILEGED_WRITES) {
     test(`${method} ${path} is refused`, async ({ request }) => {
       const response = await request.fetch(path, {
         method,
-        // A well-formed body, so a 403 cannot be a validation error wearing
+        // A well-formed body, so a 401 cannot be a validation error wearing
         // the wrong status. The point is that it never reaches validation.
         data: { decision: "approve", rationale: "test", publish: true, key: "x" },
         failOnStatusCode: false,
       });
 
-      expect(response.status()).toBe(403);
+      // 401 rather than ADR-0062's 403: there is an authentication scheme
+      // now, and the answer to an anonymous write is "sign in".
+      expect(response.status()).toBe(401);
       const body: unknown = await response.json();
-      expect(body).toMatchObject({ status: 403 });
+      expect(body).toMatchObject({ status: 401 });
     });
   }
 
-  test("a wrong passphrase is refused, and a right one is accepted", async ({ page }) => {
+  test("a wrong password is refused, and the right one is accepted", async ({ page }) => {
+    const { identifier } = operatorCredentials();
     const refused = await page.request.post("/api/session", {
-      data: { passphrase: "not the passphrase" },
+      data: { identifier, password: "not the password" },
       failOnStatusCode: false,
     });
     expect(refused.status()).toBe(401);
@@ -86,18 +92,39 @@ test.describe("without an operator session", () => {
     await page.goto("/console");
     await expect(page).toHaveURL(/\/sign-in$/);
 
-    await signInAsOperator(page);
+    await signInFresh(page);
     await page.goto("/console");
     await expect(page.locator(".console")).toBeVisible();
   });
 
+  test("the form signs in without JavaScript's help, and names the person", async ({ page }) => {
+    const { identifier, password } = operatorCredentials();
+    await page.goto("/sign-in");
+    await page.locator("#identifier").fill(identifier);
+    await page.locator("#password").fill(password);
+    await page.getByRole("button", { name: /sign in/i }).click();
+
+    await expect(page).toHaveURL(/\/console$/);
+    await expect(page.locator(".console__operator-name")).toBeVisible();
+  });
+
+  test("a sign-in posted from another origin is refused — login CSRF", async ({ request }) => {
+    const response = await request.post("/api/session", {
+      data: operatorCredentials(),
+      headers: { Origin: "https://evil.example" },
+      failOnStatusCode: false,
+    });
+    expect(response.status()).toBe(403);
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+  });
+
   test("signing out closes the console again", async ({ page }) => {
-    await signInAsOperator(page);
+    await signInFresh(page);
     await page.goto("/console");
     await expect(page.locator(".console")).toBeVisible();
 
-    const out = await page.request.delete("/api/session");
-    expect(out.ok()).toBe(true);
+    await page.getByRole("button", { name: /sign out/i }).click();
+    await expect(page).toHaveURL(/\/sign-in\?signedOut=1$/);
 
     await page.goto("/console");
     await expect(page).toHaveURL(/\/sign-in$/);

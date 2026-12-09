@@ -1075,6 +1075,20 @@ def _seed_demo(args: list[str]) -> int:
     return run([sys.executable, "scripts/seed_demo.py", *args])
 
 
+@task(
+    "console-operator",
+    "Create a named console user in a city tenant — `nem console-operator --tenant <id> --email <addr>`",
+)
+def _console_operator(args: list[str]) -> int:
+    """The console signs in through Phase 13 now, so a city needs a first user.
+
+    Prints a generated password once. See the script's docstring for why it is
+    not a known default and why an existing account is left alone without
+    ``--reset``.
+    """
+    return run([sys.executable, "scripts/console_operator.py", *args])
+
+
 @task("web-openapi", "Export the OpenAPI document the frontend generates against")
 def _web_openapi(_: list[str]) -> int:
     # In the api container for the same reason `nem api-lock` is: reading the

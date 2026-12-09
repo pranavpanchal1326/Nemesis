@@ -13,9 +13,22 @@ import { defineConfig, devices } from "@playwright/test";
  * disabled at screenshot time, and a fixed viewport and device scale factor.
  * A golden image that depends on how busy the machine was is not a gate.
  */
+/**
+ * The specs that need a live backend and a real signed-in user (ADR-0079).
+ *
+ * CI runs them in the `e2e-live` job against a booted stack. The `frontend`
+ * job has no backend and opts out **by name**, with
+ * `NEMESIS_E2E_WITHOUT_STACK=1`. An explicit opt-out rather than an opt-in
+ * on purpose: a developer who runs `npm run test:e2e` with no stack is told
+ * the console specs need one, instead of seeing a green run that never ran
+ * them (B-S6).
+ */
+const LIVE_STACK_SPECS = /console(-gate|-real|-roadmap)?\.spec\.ts$/;
+
 export default defineConfig({
   testDir: "./tests",
   testMatch: /.*\.spec\.ts/,
+  testIgnore: process.env["NEMESIS_E2E_WITHOUT_STACK"] === "1" ? LIVE_STACK_SPECS : [],
   fullyParallel: false,
   workers: 1,
   retries: process.env["CI"] === undefined ? 0 : 1,

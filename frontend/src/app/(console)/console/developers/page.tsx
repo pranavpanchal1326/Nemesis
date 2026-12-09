@@ -16,14 +16,14 @@ import { fetchDeveloperPortal } from "@/server/control-data";
  * the rest of the control plane.
  */
 export default async function Page() {
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("developers");
   if (screen === undefined) throw new Error("unknown console screen: developers");
 
   const data = await fetchDeveloperPortal();
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <DeveloperPortal data={data} strings={strings} locale={locale} />
     </ConsoleShell>
   );

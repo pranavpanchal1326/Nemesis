@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 import type { components } from "@/generated/api";
-import { controlPlaneHeaders, noOperatorSession, upstream } from "@/server/upstream";
+import { noOperatorSession, operatorHeaders } from "@/server/console-session";
+import { upstream } from "@/server/upstream";
 
 /**
  * Provision a tenant, through the seam — Phase 5, ADR-0040.
@@ -16,11 +17,11 @@ import { controlPlaneHeaders, noOperatorSession, upstream } from "@/server/upstr
 type ProvisioningRequest = components["schemas"]["ProvisioningRequest"];
 
 export async function POST(request: Request): Promise<Response> {
-  // ADR-0062: authenticate before reading the body. An unauthenticated caller
+  // ADR-0079: authenticate before reading the body. An unauthenticated caller
   // must not get a 400 for malformed input and learn that the route exists and
   // what shape it wants — and parsing untrusted input is work this request has
   // not earned.
-  const privileged = await controlPlaneHeaders();
+  const privileged = await operatorHeaders();
   if (privileged === null) return noOperatorSession();
 
   let body: unknown;

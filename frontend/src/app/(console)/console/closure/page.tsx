@@ -16,12 +16,12 @@ import { Closure } from "@/console/roadmap/Closure";
  */
 export default async function Page() {
   devOnly();
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("closure");
   if (screen === undefined) throw new Error("unknown console screen: closure");
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <Closure strings={strings} locale={locale} />
       <RoadmapFooter screenId="closure" strings={strings} tenant={publishedTenant() ?? null} />
     </ConsoleShell>
