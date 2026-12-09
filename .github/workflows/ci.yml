@@ -20,6 +20,12 @@ permissions:
 
 env:
   PYTHON_VERSION: "3.12"
+  # `uv run` re-syncs the virtualenv from pyproject.toml before every command
+  # by default. That silently replaced the hash-pinned lock installed a step
+  # earlier with whatever PyPI's newest floors were — SQLAlchemy 2.1 instead of
+  # the locked 2.0.52 — and 107 tests and the type check failed on a dependency
+  # set nobody had chosen. The lock is the environment; nothing re-resolves it.
+  UV_NO_SYNC: "1"
 
 jobs:
   # Fast feedback. Runs without a datastore so a formatting mistake fails in
@@ -480,6 +486,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      # `fonts:check` reads the committed faces' metrics with fontTools. Nothing
+      # installed it here, so the job failed before reaching a single test.
+      - run: pip install 'fonttools[woff]==4.69.1'
 
       - run: npm ci
 
