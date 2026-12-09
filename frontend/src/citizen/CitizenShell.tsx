@@ -6,6 +6,7 @@ import { useStore } from "zustand/react";
 
 import { DegradedBanner } from "@/components/DegradedBanner";
 import { t, type Strings } from "@/lib/i18n/strings";
+import { UNAVAILABLE_CAUSE_KEY } from "@/lib/realtime/bridge";
 import { RealtimeProvider } from "@/lib/realtime/RealtimeProvider";
 import { realtimeStore } from "@/lib/realtime/store";
 import { SoundProvider } from "@/sound/SoundControl";
@@ -29,9 +30,18 @@ import "./citizen.css";
  */
 export function CitizenShell({
   strings,
+  realtimeConfigured = true,
   children,
 }: {
   readonly strings: Strings;
+  /**
+   * `false` when the server already knows this deployment has no hub —
+   * `/api/realtime` would answer `available: false`. Lets the banner be in the
+   * server-rendered HTML rather than inserted above the viewfinder after
+   * hydration and a discovery round-trip. Defaults to `true`, which is the old
+   * behaviour: discovery decides.
+   */
+  readonly realtimeConfigured?: boolean;
   readonly children: React.ReactNode;
 }) {
   return (
@@ -44,7 +54,15 @@ export function CitizenShell({
           §E12's affordance is for, and the preference persists across surfaces
           for anybody who has set it. */}
       <SoundProvider />
-      <TransportBanner strings={strings} />
+      {realtimeConfigured ? (
+        <TransportBanner strings={strings} />
+      ) : (
+        // No hub is configured, so there is no transport to report on and no
+        // moment it went down: a fact about the deployment, stated from the
+        // first paint. Discovery would only ever say the same thing, a second
+        // later, and inserting it then pushed the viewfinder down the screen.
+        <DegradedBanner cause={t(strings, UNAVAILABLE_CAUSE_KEY)} strings={strings} />
+      )}
       {/* The way back to the resident's door — §E17's surfaces are a camera and
           a ledger, and neither of them is a place to *start*. */}
       <nav className="citizen__ways type-micro" aria-label={t(strings, "story.ways")}>

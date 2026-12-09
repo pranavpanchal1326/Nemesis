@@ -1,6 +1,7 @@
 import { CitizenShell } from "@/citizen/CitizenShell";
 import { directionOf } from "@/lib/i18n/direction";
 import { loadStrings, negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
+import { resolveTenant } from "@/server/upstream";
 import { headers } from "next/headers";
 
 /**
@@ -26,12 +27,23 @@ export default async function ReportLayout({ children }: { children: React.React
   });
   const strings = await loadStrings("common", locale);
 
+  // Whether this deployment has a hub to stream from is server configuration —
+  // `/api/realtime` answers it from the same `resolveTenant()` — so the answer
+  // is known before the first byte. Discovering it in the browser instead put
+  // the degraded banner into the page after hydration *and* a round-trip,
+  // above the viewfinder: it pushed the whole screen down (CLS 0.11 against
+  // §E23's 0.1) and, as the last text painted, became the route's LCP at ~3 s.
+  // Only the boolean crosses the boundary; the tenant stays on the server.
+  const realtimeConfigured = resolveTenant() !== undefined;
+
   return (
     // `dir` beside `lang`, derived from it (A11). §E22's logical properties
     // mirror the whole one-thumb layout the moment this attribute changes, and
     // until F2 nothing in the application ever set it.
     <div data-surface="report" lang={locale} dir={directionOf(locale)}>
-      <CitizenShell strings={strings}>{children}</CitizenShell>
+      <CitizenShell strings={strings} realtimeConfigured={realtimeConfigured}>
+        {children}
+      </CitizenShell>
     </div>
   );
 }
