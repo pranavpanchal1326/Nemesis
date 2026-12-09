@@ -17,14 +17,14 @@ import { fetchQueue } from "@/server/review-data";
  * first second. `<ReviewQueue>` takes over afterwards.
  */
 export default async function Page() {
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("review");
   if (screen === undefined) throw new Error("unknown console screen: review");
 
   const read = await fetchQueue();
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <ReviewQueue strings={strings} locale={locale} initial={read.ok ? read.page : null} />
     </ConsoleShell>
   );

@@ -1,209 +1,311 @@
-import { createHmac } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-
+import { mayOpen, SCREENS } from "@/console/screens";
+import type { components } from "@/generated/api";
+import { consoleAuthConfig, toOperator } from "@/server/console-session";
+import { refreshTokens, resetRefreshFlights, ROTATION_GRACE_MS } from "@/server/session-refresh";
+import { sameOrigin } from "@/server/session-route";
 import {
-  consoleAuthConfig,
-  passphraseMatches,
+  needsRefresh,
+  openTokens,
+  REFRESH_LEEWAY_SECONDS,
+  sealTokens,
   sessionCookieOptions,
-  signSession,
-  verifySession,
-} from "@/server/console-session";
+  tokensFromResponse,
+  type ConsoleTokens,
+} from "@/server/session-seal";
 
 /**
- * ADR-0062 — the operator session that closes audit finding F5.
+ * ADR-0079 — the console signs a *person* in, through Phase 13.
  *
- * `/console` had no authentication, and the consequence was not only an open
- * screen: `controlPlaneHeaders()` attached `X-Control-Plane-Token` to six
- * privileged writes, so an anonymous visitor could record the one permitted
- * judgement on a citizen's report or redefine a taxonomy.
- *
- * **What this file is for, and what it deliberately cannot test.** The gate
- * itself — a layout redirect and a refusal inside `controlPlaneHeaders()` —
- * needs a request, and it is asserted in `tests/console.spec.ts` against a real
- * browser. What lives here is the half that has no request: the token's
- * security properties. Each case below is a specific way a session could be
- * forged or outlive its welcome, written so that removing the corresponding
- * line in `console-session.ts` makes exactly one of them fail.
- *
- * A passing suite here plus a passing redirect there is the claim. Neither on
- * its own is.
+ * **What this file is for, and what it deliberately cannot test.** The gate —
+ * a layout redirect after `GET /auth/session`, and a refusal inside
+ * `operatorHeaders()` — needs a request and a live API, and it is asserted in
+ * `tests/console-gate.spec.ts` against a real browser. What lives here is the
+ * half that has no request: the sealed cookie's security properties, the
+ * single-flight refresh that stops a page load from tripping the backend's
+ * reuse detection, and the rendering decisions made from the permission set.
+ * Each case is a specific way the session could be forged, leak, outlive its
+ * welcome, or sign somebody out by accident.
  */
 
 const SECRET = "test-secret-not-the-deployment-one";
-const TTL = 3600;
 const NOW = 1_800_000_000;
 
-/**
- * `vi.stubEnv` rather than assigning `process.env` directly.
- *
- * `NODE_ENV` is typed read-only, so an assignment does not compile — and the
- * stub is the better tool anyway: `vi.unstubAllEnvs()` restores whatever the
- * runner started with, including variables this file never touched, so a test
- * cannot leak a passphrase into the next file's `consoleAuthConfig()`.
- */
+const TOKENS: ConsoleTokens = {
+  accessToken: "access.jwt.value",
+  accessExpiresAt: NOW + 900,
+  refreshToken: "refresh-token-value",
+  refreshExpiresAt: NOW + 1_209_600,
+};
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("a session token proves it was issued by this deployment", () => {
-  it("verifies one it just signed", () => {
-    const token = signSession(SECRET, { ttlSeconds: TTL, now: NOW });
-    const session = verifySession(SECRET, token, NOW + 1);
-
-    expect(session).not.toBeNull();
-    expect(session?.issuedAt).toBe(NOW);
-    expect(session?.expiresAt).toBe(NOW + TTL);
+describe("the sealed cookie keeps the tokens secret and unforgeable", () => {
+  it("opens what it sealed", () => {
+    expect(openTokens(SECRET, sealTokens(SECRET, TOKENS), NOW)).toEqual(TOKENS);
   });
 
-  it("refuses a token signed with a different key", () => {
-    const token = signSession("someone-elses-secret", { ttlSeconds: TTL, now: NOW });
-
-    expect(verifySession(SECRET, token, NOW + 1)).toBeNull();
-  });
-
-  it("refuses a tampered payload, which is the forgery that matters", () => {
-    // Re-encode the payload with an expiry a century out and keep the original
-    // signature — the exact move someone would make with a cookie editor.
-    const parts = signSession(SECRET, { ttlSeconds: TTL, now: NOW }).split(".");
-    const scheme = parts[0] ?? "";
-    const signature = parts[2] ?? "";
-    const forged = Buffer.from(
-      JSON.stringify({ iat: NOW, exp: NOW + 3_153_600_000, jti: "forged" }),
-    ).toString("base64url");
-
-    expect(verifySession(SECRET, `${scheme}.${forged}.${signature}`, NOW + 1)).toBeNull();
-  });
-
-  it("refuses a token whose scheme has been changed", () => {
-    const token = signSession(SECRET, { ttlSeconds: TTL, now: NOW });
-    const swapped = token.replace(/^v1\./, "v2.");
-
-    expect(verifySession(SECRET, swapped, NOW + 1)).toBeNull();
-  });
-});
-
-describe("a session expires, and cannot claim to come from the future", () => {
-  it("accepts one second before expiry and refuses one second after", () => {
-    const token = signSession(SECRET, { ttlSeconds: TTL, now: NOW });
-
-    expect(verifySession(SECRET, token, NOW + TTL - 1)).not.toBeNull();
-    expect(verifySession(SECRET, token, NOW + TTL + 1)).toBeNull();
-  });
-
-  it("refuses a token issued beyond the clock-skew tolerance", () => {
-    // Signed by a clock an hour ahead. Either a misconfigured host or a replay
-    // against a rotated key; neither is a session worth honouring.
-    const token = signSession(SECRET, { ttlSeconds: TTL, now: NOW + 3600 });
-
-    expect(verifySession(SECRET, token, NOW)).toBeNull();
-  });
-});
-
-describe("a malformed cookie is refused rather than thrown", () => {
-  // Each of these is something a hostile or confused client can put in a
-  // header. A throw here would be a 500 anybody could trigger at will, which
-  // is a denial of service wearing the costume of a parse bug.
-  it.each([
-    ["undefined", undefined],
-    ["empty", ""],
-    ["no separators", "nonsense"],
-    ["too few parts", "v1.abc"],
-    ["too many parts", "v1.abc.def.ghi"],
-    ["signature of the wrong length", "v1.abc.AAAA"],
-    ["payload that is not JSON", `v1.${Buffer.from("not json").toString("base64url")}.AAAA`],
-  ])("refuses a cookie that is %s", (_label, value) => {
-    expect(() => verifySession(SECRET, value, NOW)).not.toThrow();
-    expect(verifySession(SECRET, value, NOW)).toBeNull();
-  });
-
-  it("refuses a well-signed payload missing its times", () => {
-    // Signed correctly, so this is not the signature check catching it — the
-    // shape check is a separate guard and this proves it is load-bearing.
-    const body = `v1.${Buffer.from(JSON.stringify({ jti: "x" })).toString("base64url")}`;
-    const signature = createHmac("sha256", SECRET).update(body).digest().toString("base64url");
-
-    expect(verifySession(SECRET, `${body}.${signature}`, NOW)).toBeNull();
-  });
-});
-
-describe("the passphrase comparison", () => {
-  it("accepts the configured passphrase and refuses a near miss", () => {
-    expect(passphraseMatches("correct horse battery staple", "correct horse battery staple")).toBe(
-      true,
-    );
-    expect(passphraseMatches("correct horse battery staple", "correct horse battery stapl")).toBe(
-      false,
+  it("does not carry the tokens in readable form", () => {
+    // The reason this is encrypted rather than signed: a cookie that leaks to
+    // a proxy log or a HAR file must not leak a bearer token with it.
+    const sealed = sealTokens(SECRET, TOKENS);
+    expect(sealed).not.toContain(TOKENS.accessToken);
+    expect(sealed).not.toContain(TOKENS.refreshToken);
+    expect(Buffer.from(sealed.split(".")[2] ?? "", "base64url").toString("latin1")).not.toContain(
+      "refresh-token-value",
     );
   });
 
-  it("refuses an empty or non-string attempt", () => {
-    expect(passphraseMatches("anything", "")).toBe(false);
-    expect(passphraseMatches("anything", undefined)).toBe(false);
-    expect(passphraseMatches("anything", null)).toBe(false);
-    expect(passphraseMatches("anything", 0)).toBe(false);
-    // A form field that arrived as a File rather than a string, which is what
-    // `formData().get()` returns for a file input of the same name.
-    expect(passphraseMatches("anything", { toString: () => "anything" })).toBe(false);
+  it("refuses a cookie sealed with a different key", () => {
+    expect(openTokens(SECRET, sealTokens("someone-elses-secret", TOKENS), NOW)).toBeNull();
+  });
+
+  it("refuses a cookie with a single altered byte", () => {
+    const [scheme, iv, body] = sealTokens(SECRET, TOKENS).split(".");
+    const bytes = Buffer.from(body ?? "", "base64url");
+    bytes[0] = (bytes[0] ?? 0) ^ 0x01;
+    const tampered = `${scheme ?? ""}.${iv ?? ""}.${bytes.toString("base64url")}`;
+    expect(openTokens(SECRET, tampered, NOW)).toBeNull();
+  });
+
+  it("refuses an ADR-0062 cookie, so the migration reads as signed out", () => {
+    expect(openTokens(SECRET, "v1.eyJpYXQiOjF9.c2lnbmF0dXJl", NOW)).toBeNull();
+  });
+
+  it("answers garbage with null rather than throwing", () => {
+    // A throw here would be a 500 anybody could trigger with a cookie header.
+    for (const value of ["", "x", "v2..", "v2.AAAA.AAAA", "v2.!!!.???", "a.b.c.d", undefined]) {
+      expect(openTokens(SECRET, value, NOW)).toBeNull();
+    }
+  });
+
+  it("still opens with an expired access token — that is when a refresh is due", () => {
+    const sealed = sealTokens(SECRET, TOKENS);
+    expect(openTokens(SECRET, sealed, TOKENS.accessExpiresAt + 10)).not.toBeNull();
+  });
+
+  it("is no session once the refresh token has expired", () => {
+    const sealed = sealTokens(SECRET, TOKENS);
+    expect(openTokens(SECRET, sealed, TOKENS.refreshExpiresAt)).toBeNull();
   });
 });
 
-describe("the configuration fails closed", () => {
-  it("is unconfigured when the passphrase is missing, and names it", () => {
-    vi.stubEnv("NEMESIS_CONSOLE_PASSPHRASE", undefined);
-    vi.stubEnv("NEMESIS_CONSOLE_SECRET", SECRET);
+describe("expiry is computed from the backend's relative seconds", () => {
+  it("adds expires_in to the moment the response arrived", () => {
+    const body: components["schemas"]["TokenResponse"] = {
+      access_token: "a",
+      expires_in: 900,
+      refresh_token: "r",
+      refresh_expires_in: 3600,
+    };
+    expect(tokensFromResponse(body, NOW)).toEqual({
+      accessToken: "a",
+      accessExpiresAt: NOW + 900,
+      refreshToken: "r",
+      refreshExpiresAt: NOW + 3600,
+    });
+  });
 
+  it("refreshes ahead of expiry, not after it", () => {
+    expect(needsRefresh(TOKENS, TOKENS.accessExpiresAt - REFRESH_LEEWAY_SECONDS - 1)).toBe(false);
+    expect(needsRefresh(TOKENS, TOKENS.accessExpiresAt - REFRESH_LEEWAY_SECONDS)).toBe(true);
+    expect(needsRefresh(TOKENS, TOKENS.accessExpiresAt + 1)).toBe(true);
+  });
+});
+
+describe("a page load refreshes once, not once per request", () => {
+  beforeEach(() => {
+    resetRefreshFlights();
+  });
+
+  function rotatedResponse(): Response {
+    return Response.json({
+      access_token: "new-access",
+      expires_in: 900,
+      refresh_token: "new-refresh",
+      refresh_expires_in: 1_209_600,
+    });
+  }
+
+  it("shares one rotation between concurrent requests holding the same token", async () => {
+    // The failure this prevents: the backend treats a refresh token presented
+    // twice as theft and revokes the whole family, so five parallel requests
+    // at minute fifteen would sign the officer out everywhere.
+    const fetchImpl = vi.fn(() => Promise.resolve(rotatedResponse()));
+    const options = { baseUrl: "http://api.test", fetchImpl };
+
+    const outcomes = await Promise.all(
+      Array.from({ length: 5 }, () => refreshTokens("old-refresh", options)),
+    );
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    for (const outcome of outcomes) {
+      expect(outcome.kind === "rotated" && outcome.tokens.refreshToken).toBe("new-refresh");
+    }
+  });
+
+  it("hands a late request the pair the first one got, within the grace window", async () => {
+    let now = 1_000;
+    const fetchImpl = vi.fn(() => Promise.resolve(rotatedResponse()));
+    const options = { baseUrl: "http://api.test", fetchImpl, nowMs: () => now };
+
+    await refreshTokens("old-refresh", options);
+    now += ROTATION_GRACE_MS - 1;
+    const late = await refreshTokens("old-refresh", options);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(late.kind).toBe("rotated");
+  });
+
+  it("forgets a rotation once the grace window has passed", async () => {
+    let now = 1_000;
+    const fetchImpl = vi.fn(() => Promise.resolve(rotatedResponse()));
+    const options = { baseUrl: "http://api.test", fetchImpl, nowMs: () => now };
+
+    await refreshTokens("old-refresh", options);
+    now += ROTATION_GRACE_MS + 1;
+    await refreshTokens("old-refresh", options);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a 401 as rejected, so the cookie is dropped", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(new Response(null, { status: 401 })));
+    const outcome = await refreshTokens("revoked", { baseUrl: "http://api.test", fetchImpl });
+    expect(outcome.kind).toBe("rejected");
+  });
+
+  it("does not remember an outage, so the next request tries again", async () => {
+    const fetchImpl = vi
+      .fn<() => Promise<Response>>()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(rotatedResponse());
+    const options = { baseUrl: "http://api.test", fetchImpl };
+
+    expect((await refreshTokens("old-refresh", options)).kind).toBe("unavailable");
+    expect((await refreshTokens("old-refresh", options)).kind).toBe("rotated");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the deployment fails closed", () => {
+  it("names both missing variables", () => {
+    vi.stubEnv("NEMESIS_CONSOLE_SECRET", undefined);
+    vi.stubEnv("NEMESIS_TENANT_ID", undefined);
     const config = consoleAuthConfig();
-    expect(config.kind).toBe("unconfigured");
     expect(config.kind === "unconfigured" && config.missing).toEqual([
-      "NEMESIS_CONSOLE_PASSPHRASE",
+      "NEMESIS_CONSOLE_SECRET",
+      "NEMESIS_TENANT_ID",
     ]);
   });
 
-  it("is unconfigured when the secret is missing, and names it", () => {
-    vi.stubEnv("NEMESIS_CONSOLE_PASSPHRASE", "p");
-    vi.stubEnv("NEMESIS_CONSOLE_SECRET", undefined);
-
+  it("treats an empty secret as absent", () => {
+    // The failure this prevents: `NEMESIS_CONSOLE_SECRET=` in a .env file
+    // would otherwise seal every cookie under the empty key.
+    vi.stubEnv("NEMESIS_CONSOLE_SECRET", "");
+    vi.stubEnv("NEMESIS_TENANT_ID", "00000000-0000-0000-0000-000000000001");
     const config = consoleAuthConfig();
     expect(config.kind === "unconfigured" && config.missing).toEqual(["NEMESIS_CONSOLE_SECRET"]);
   });
 
-  it("treats an empty string as missing, not as a configured empty secret", () => {
-    // The failure this prevents: `NEMESIS_CONSOLE_SECRET=` in a .env file would
-    // otherwise be a *valid* HMAC key that every deployment shares.
-    vi.stubEnv("NEMESIS_CONSOLE_PASSPHRASE", "");
-    vi.stubEnv("NEMESIS_CONSOLE_SECRET", "");
-
-    const config = consoleAuthConfig();
-    expect(config.kind).toBe("unconfigured");
-    expect(config.kind === "unconfigured" && config.missing).toHaveLength(2);
-  });
-
-  it("falls back to the default lifetime rather than to zero", () => {
-    // Zero would mint already-expired sessions, and the symptom — a sign-in
-    // that succeeds and lands back on the sign-in page — reads as a cookie bug
-    // rather than as a bad variable.
-    vi.stubEnv("NEMESIS_CONSOLE_PASSPHRASE", "p");
+  it("is configured when both are set", () => {
     vi.stubEnv("NEMESIS_CONSOLE_SECRET", SECRET);
-    vi.stubEnv("NEMESIS_CONSOLE_SESSION_SECONDS", "not a number");
-
-    const config = consoleAuthConfig();
-    expect(config.kind === "configured" && config.ttlSeconds).toBe(43_200);
+    vi.stubEnv("NEMESIS_TENANT_ID", "00000000-0000-0000-0000-000000000001");
+    expect(consoleAuthConfig().kind).toBe("configured");
   });
 });
 
 describe("the cookie cannot be read by script or sent cross-site", () => {
-  it("is httpOnly, strictly same-site, and scoped to the whole app", () => {
-    const options = sessionCookieOptions(TTL);
-
+  it("is httpOnly, strictly same-site, and lives as long as the refresh token", () => {
+    const options = sessionCookieOptions(3600);
     expect(options.httpOnly).toBe(true);
     expect(options.sameSite).toBe("strict");
     expect(options.path).toBe("/");
-    expect(options.maxAge).toBe(TTL);
+    expect(options.maxAge).toBe(3600);
   });
 
   it("is Secure in production", () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect(sessionCookieOptions(TTL).secure).toBe(true);
+    expect(sessionCookieOptions(3600).secure).toBe(true);
+  });
+});
+
+describe("sign-in and sign-out refuse a cross-site form", () => {
+  function post(headers: Record<string, string>): Request {
+    return new Request("http://console.test/api/session", { method: "POST", headers });
+  }
+
+  it("accepts the same origin", () => {
+    expect(sameOrigin(post({ origin: "http://console.test", host: "console.test" }))).toBe(true);
+  });
+
+  it("refuses another origin — login CSRF", () => {
+    expect(sameOrigin(post({ origin: "https://evil.example", host: "console.test" }))).toBe(false);
+  });
+
+  it("accepts a client that sends no Origin, which a browser never omits on a cross-site POST", () => {
+    expect(sameOrigin(post({ host: "console.test" }))).toBe(true);
+  });
+});
+
+describe("the console renders what the person holds, and says who is watching", () => {
+  const base: components["schemas"]["SessionResponse"] = {
+    user_id: "00000000-0000-0000-0000-000000000001",
+    tenant_id: "00000000-0000-0000-0000-000000000002",
+    subject: "local:abc",
+    display_name: "Asha Kulkarni",
+    kind: "operator",
+    email: "asha@example.org",
+    department_id: null,
+    contractor_id: null,
+    is_platform: false,
+    permissions: ["review:read", "review:decide", "complaints:read"],
+    grants: [],
+  };
+
+  it("names the person, not the subject", () => {
+    expect(toOperator(base).name).toBe("Asha Kulkarni");
+    expect(toOperator({ ...base, display_name: null }).name).toBe("asha@example.org");
+  });
+
+  it("carries no impersonation on an ordinary session", () => {
+    expect(toOperator(base).impersonation).toBeNull();
+  });
+
+  it("carries the impersonator, so the banner can name them (G10)", () => {
+    const operator = toOperator({
+      ...base,
+      impersonated_by: "support@nemesis.example",
+      impersonation_ends_at: "2026-12-09T12:00:00Z",
+      impersonation_allows_writes: false,
+    });
+    expect(operator.impersonation).toEqual({
+      by: "support@nemesis.example",
+      endsAt: "2026-12-09T12:00:00Z",
+      allowsWrites: false,
+    });
+  });
+
+  it("shows a reviewer the review queue and not the policy studio", () => {
+    const permissions = toOperator(base).permissions;
+    const open = SCREENS.filter((screen) => mayOpen(screen, permissions)).map((s) => s.id);
+    expect(open).toContain("command");
+    expect(open).toContain("review");
+    expect(open).not.toContain("policy");
+    expect(open).not.toContain("developers");
+  });
+
+  it("declares a permission, or deliberately none, for every screen", () => {
+    // A new screen added without thinking about who it is for must fail here,
+    // not ship visible to everybody by default.
+    for (const screen of SCREENS) {
+      expect(screen.permission === null || /^[a-z_]+:[a-z_]+$/.test(screen.permission)).toBe(true);
+    }
+    expect(SCREENS.filter((screen) => screen.permission === null).map((s) => s.id)).toEqual([
+      "command",
+    ]);
   });
 });

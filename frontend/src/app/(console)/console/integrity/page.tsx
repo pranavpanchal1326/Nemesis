@@ -16,12 +16,12 @@ import { Integrity } from "@/console/roadmap/Integrity";
  */
 export default async function Page() {
   devOnly();
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("integrity");
   if (screen === undefined) throw new Error("unknown console screen: integrity");
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <Integrity strings={strings} locale={locale} />
       <RoadmapFooter screenId="integrity" strings={strings} tenant={publishedTenant() ?? null} />
     </ConsoleShell>

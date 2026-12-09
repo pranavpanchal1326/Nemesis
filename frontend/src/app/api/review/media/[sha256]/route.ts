@@ -1,3 +1,4 @@
+import { operatorHeaders } from "@/server/console-session";
 import { upstream } from "@/server/upstream";
 
 /**
@@ -25,9 +26,15 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ sha256: string }> },
 ): Promise<Response> {
+  // ADR-0079: a redacted photograph under review is read as the reviewer.
+  // No body on refusal, for the same reason as below.
+  const headers = await operatorHeaders();
+  if (headers === null) return new Response(null, { status: 401 });
+
   const { sha256 } = await context.params;
 
   const { response } = await upstream.GET("/api/v1/review/media/{redacted_sha256}", {
+    headers,
     params: { path: { redacted_sha256: sha256 } },
     parseAs: "stream",
   });

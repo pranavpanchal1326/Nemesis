@@ -33,7 +33,16 @@ import "./console.css";
  * ⏎` reaches the queue must get the queue every time. A palette whose first
  * result moves is a palette people stop trusting and start reading.
  */
-export function CommandPalette({ strings }: { readonly strings: Strings }) {
+export function CommandPalette({
+  strings,
+  allowed,
+}: {
+  readonly strings: Strings;
+  /** The ids of the screens the signed-in person may open (ADR-0079). The
+   *  palette and the rail are two views of one list, and the day they disagree
+   *  is the day `⌘K` offers a screen the rail hides. */
+  readonly allowed: readonly string[];
+}) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -43,7 +52,11 @@ export function CommandPalette({ strings }: { readonly strings: Strings }) {
   const listId = useId();
   const optionId = (index: number) => `${listId}-${String(index)}`;
 
-  const matches = filterScreens(SCREENS, query, strings);
+  const matches = filterScreens(
+    SCREENS.filter((screen) => allowed.includes(screen.id)),
+    query,
+    strings,
+  );
 
   // §E12's master duck. The palette is a modal and the rest of the product
   // should step back while it is open — which is what a duck is for, and is

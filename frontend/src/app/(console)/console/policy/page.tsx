@@ -19,7 +19,7 @@ export default async function Page({
 }: {
   searchParams: Promise<{ kind?: string; revision?: string }>;
 }) {
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("policy");
   if (screen === undefined) throw new Error("unknown console screen: policy");
 
@@ -29,7 +29,7 @@ export default async function Page({
   const data = await fetchPolicyStudio(kind, revision);
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <PolicyStudio data={data} strings={strings} locale={locale} />
     </ConsoleShell>
   );

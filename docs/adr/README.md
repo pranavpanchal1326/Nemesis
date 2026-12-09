@@ -119,7 +119,7 @@ The concrete signal that should reopen this decision.
 | [0059](0059-the-product-has-two-front-doors-and-every-surface-links-back.md) | The product has two front doors, and every surface links back to one | Accepted | PROD |
 | [0060](0060-an-unreachable-api-is-an-answer-not-an-exception.md) | An unreachable API is an answer, not an exception | Accepted | PROD · SRE |
 | [0061](0061-a-run-is-printed-at-an-exposure-and-the-story-run-needs-one.md) | A run is printed at an exposure, and the story run needs one | Accepted | DESIGN · PROD |
-| [0062](0062-the-console-is-gated-by-an-operator-session-until-phase-13.md) | The console is gated by an operator session until Phase 13 | Accepted | PROD · SEC |
+| [0062](0062-the-console-is-gated-by-an-operator-session-until-phase-13.md) | The console is gated by an operator session until Phase 13 | Superseded by [0079](0079-the-console-signs-in-a-named-user-through-phase-13.md) | PROD · SEC |
 | [0063](0063-the-access-token-is-a-strict-single-algorithm-jwt-we-implement.md) | The access token is a strict single-algorithm JWT we implement | Accepted | SEC |
 | [0064](0064-the-id-token-is-trusted-for-its-channel-not-its-signature.md) | The ID token is trusted for its channel, not its signature | Accepted | SEC |
 | [0065](0065-a-local-password-is-scrypt-from-the-standard-library.md) | A local password is scrypt from the standard library | Accepted | SEC |
@@ -136,6 +136,7 @@ The concrete signal that should reopen this decision.
 | [0076](0076-the-ssim-delta-is-a-regional-minimum-computed-in-house.md) | The SSIM delta is a regional minimum, computed in house | Accepted | PLT · PROD |
 | [0077](0077-a-citizen-notification-is-not-event-sourced.md) | A citizen notification is not event-sourced | Accepted | PLT · SEC |
 | [0078](0078-the-reporting-device-is-the-citizens-only-identity.md) | The reporting device is the citizen's only identity | Accepted | SEC · PROD |
+| [0079](0079-the-console-signs-in-a-named-user-through-phase-13.md) | The console signs in a named user through Phase 13 | Accepted | PROD · SEC |
 
 ## Reserved numbers
 

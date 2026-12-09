@@ -19,7 +19,7 @@ import { resolveTenant } from "@/server/upstream";
  * important half of the screen decide when the most important half arrives.
  */
 export default async function Page() {
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("command");
   if (screen === undefined) throw new Error("unknown console screen: command");
 
@@ -30,7 +30,7 @@ export default async function Page() {
   const page = read.ok ? read.page : null;
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <CommandView strings={strings} page={page} world={world} city={city}>
         <ReviewQueue strings={strings} locale={locale} initial={page} />
       </CommandView>

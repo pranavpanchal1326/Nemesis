@@ -3,11 +3,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { t } from "@/lib/i18n/strings";
-import { consoleAuthConfig, readOperatorSession } from "@/server/console-session";
+import { consoleAuthConfig, readConsoleOperator } from "@/server/console-session";
 import { loadStrings, negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
 
 /**
- * The console's door — ADR-0062.
+ * The console's door — ADR-0079, superseding ADR-0062.
  *
  * **In the `(portal)` group, which is a design decision and not a convenience.**
  * That layout's own words are *"an officer arriving at a door has not started a
@@ -19,37 +19,48 @@ import { loadStrings, negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
  * what redirects here — a sign-in page behind its own gate is a loop.
  *
  * **A server component with a plain form.** No client bundle, no `useState`, no
- * fetch: the form posts to `/api/session` and the browser follows. §E2 already
- * requires the public doors to work with JavaScript disabled, and a sign-in page
- * has less excuse than any of them — it is the surface most likely to be opened
- * on a locked-down municipal desktop.
+ * fetch: the form posts to `/api/session` and the browser follows the `303`.
+ * §E2 requires the public doors to work with JavaScript disabled, and a sign-in
+ * page has less excuse than any of them — it is the surface most likely to be
+ * opened on a locked-down municipal desktop.
  *
- * **It tells an operator what this passphrase is not.** One shared passphrase,
- * no accounts, and the session records *that* somebody signed in rather than
- * who. §E3.3 is a rule about not showing a confidently wrong screen, and a
- * sign-in page that looked like a personal login would be exactly that — an
- * officer would reasonably assume their decisions are attributed to them, and
- * until Phase 13 they are not.
+ * **It says what signing in now means.** Under ADR-0062 this page told an
+ * officer that their decisions were *not* attributed to them, because there
+ * were no accounts. There are now, and the honest sentence is the opposite one:
+ * what they decide inside carries their name.
  */
 export const metadata: Metadata = {
   title: "Sign in",
   description: "The municipal console.",
-  // Same reasoning as the staff door, one step firmer: a sign-in form is the
-  // single most attractive thing on this host to a credential-stuffing crawler.
+  // A sign-in form is the single most attractive thing on this host to a
+  // credential-stuffing crawler.
   robots: { index: false, follow: false },
 };
+
+/** Why the last attempt did not get in, from the `303` that brought them
+ *  back. Anything else in the query string is ignored rather than echoed. */
+const REFUSALS = ["refused", "throttled", "unavailable", "unconfigured"] as const;
+type Refusal = (typeof REFUSALS)[number];
+
+function readRefusal(value: string | undefined): Refusal | undefined {
+  return REFUSALS.find((reason) => reason === value);
+}
 
 export default async function SignIn({
   searchParams,
 }: {
-  searchParams: Promise<{ readonly refused?: string; readonly next?: string }>;
+  searchParams: Promise<{ readonly refused?: string; readonly signedOut?: string }>;
 }) {
-  // Already signed in? Then this page has nothing to ask. Sending them on
-  // rather than showing the form avoids the small confusion of a sign-in page
-  // that appears after a successful sign-in.
-  if ((await readOperatorSession()) !== null) redirect("/console");
+  // Already signed in? Then this page has nothing to ask. Asked of the API
+  // rather than read off the cookie: a session revoked elsewhere still has a
+  // cookie that opens, and trusting it here would bounce between this page
+  // and the console's gate forever.
+  const session = await readConsoleOperator();
+  if (session.kind === "signed-in") redirect("/console");
 
-  const { refused } = await searchParams;
+  const params = await searchParams;
+  const refused = readRefusal(params.refused);
+  const signedOut = params.signedOut !== undefined && refused === undefined;
   const config = consoleAuthConfig();
   const requestHeaders = await headers();
   const locale = negotiateLocale({
@@ -69,13 +80,10 @@ export default async function SignIn({
 
       {config.kind === "unconfigured" ? (
         /*
-         * Not a 404 and not a silent failure. A deployment with no passphrase
-         * set has a closed console *by design* (the fail-closed rule in
-         * `console-session.ts`), and saying so is the difference between an
-         * operator reporting a bug and the person who deployed it reading
-         * `.env.example`. The variable names are deliberately not printed here
-         * — those go to the deployer through the 503 from `/api/session`, not
-         * to whoever is standing at the door.
+         * Not a 404 and not a silent failure. A deployment with no sealing
+         * secret or no tenant has a closed console *by design* (fail closed, in
+         * `console-session.ts`). The variable names go to the deployer through
+         * the 503 from `/api/session`, not to whoever is standing at the door.
          */
         <section className="sign-in__notice" role="status">
           <p className="type-body">{t(strings, "signIn.unconfigured")}</p>
@@ -86,41 +94,55 @@ export default async function SignIn({
           {refused === undefined ? null : (
             /*
              * `role="alert"` so a screen reader hears the refusal on the
-             * reload rather than discovering it by exploring the form, and
-             * `aria-describedby` ties it to the field it is about.
+             * reload rather than discovering it by exploring the form.
              */
             <p className="sign-in__refused type-body" id="refused" role="alert">
-              {t(strings, "signIn.refused")}
+              {t(strings, `signIn.${refused}`)}
             </p>
           )}
+          {signedOut ? (
+            <p className="sign-in__hint type-body" role="status">
+              {t(strings, "signIn.signedOut")}
+            </p>
+          ) : null}
 
-          <label className="sign-in__label type-micro" htmlFor="passphrase">
-            {t(strings, "signIn.passphrase")}
+          <label className="sign-in__label type-micro" htmlFor="identifier">
+            {t(strings, "signIn.identifier")}
           </label>
           <input
             className="sign-in__input type-mono-data"
-            id="passphrase"
-            name="passphrase"
+            id="identifier"
+            name="identifier"
+            type="email"
+            autoComplete="username"
+            inputMode="email"
+            spellCheck={false}
+            // No `autoFocus`: moving focus on load skips the heading and the
+            // lede, which `jsx-a11y` rightly refuses (§E22).
+            required
+            maxLength={320}
+            aria-describedby={refused === undefined ? undefined : "refused"}
+          />
+
+          <label className="sign-in__label type-micro" htmlFor="password">
+            {t(strings, "signIn.password")}
+          </label>
+          <input
+            className="sign-in__input type-mono-data"
+            id="password"
+            name="password"
             type="password"
             autoComplete="current-password"
-            // No `autoFocus`. It was here on the argument that the field is the
-            // only thing on the page worth focusing — and `jsx-a11y` is right
-            // to object: moving focus on load skips the heading and the lede,
-            // so a screen-reader user is dropped into an unlabelled text box
-            // and a magnifier user loses the page they just opened. §E22 does
-            // not get waived because a form is small.
             required
-            aria-describedby={refused === undefined ? "passphrase-hint" : "refused passphrase-hint"}
+            maxLength={1024}
+            aria-describedby={refused === undefined ? undefined : "refused"}
           />
-          <p className="sign-in__hint type-caption" id="passphrase-hint">
-            {t(strings, "signIn.passphrase.hint")}
-          </p>
 
           <button className="sign-in__submit type-micro" type="submit">
             {t(strings, "signIn.submit")}
           </button>
 
-          <p className="sign-in__shared type-caption">{t(strings, "signIn.shared")}</p>
+          <p className="sign-in__shared type-caption">{t(strings, "signIn.named")}</p>
         </form>
       )}
     </main>

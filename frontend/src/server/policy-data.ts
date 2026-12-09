@@ -1,13 +1,14 @@
 import "server-only";
 
 import type { components } from "@/generated/api";
-import { controlPlaneHeaders, upstream } from "@/server/upstream";
+import { operatorHeaders } from "@/server/console-session";
+import { upstream } from "@/server/upstream";
 
 /**
  * The policy studio's reads — §E19.8, ADR-0028, ADR-0029, ADR-0030.
  *
  * Every one of these is a control-plane read and therefore carries the token
- * (`controlPlaneHeaders()`), which is why they are here and not in a client
+ * (`operatorHeaders()`), which is why they are here and not in a client
  * module: the token is server-held, and `import "server-only"` makes that a
  * build error rather than a review catch.
  *
@@ -33,7 +34,7 @@ export type EvaluationSet = components["schemas"]["EvaluationSetResponse"];
  * The control-plane request options, including the privileged header.
  *
  * Awaited per call rather than held as a module constant, because
- * `controlPlaneHeaders()` now requires an operator session (ADR-0062) and a
+ * `operatorHeaders()` is the signed-in person's own bearer token (ADR-0079) and a
  * session is a property of a request, not of a process.
  *
  * **It throws rather than reading without the token.** Every read here happens
@@ -47,9 +48,9 @@ async function live(): Promise<{
   readonly headers: Readonly<Record<string, string>>;
   readonly cache: "no-store";
 }> {
-  const headers = await controlPlaneHeaders();
+  const headers = await operatorHeaders();
   if (headers === null) {
-    throw new Error("a control-plane read was attempted without an operator session");
+    throw new Error("a control-plane read was attempted without a signed-in operator");
   }
   return { headers, cache: "no-store" } as const;
 }

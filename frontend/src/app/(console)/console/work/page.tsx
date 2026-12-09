@@ -16,12 +16,12 @@ import { WorkOrder } from "@/console/roadmap/WorkOrder";
  */
 export default async function Page() {
   devOnly();
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("work");
   if (screen === undefined) throw new Error("unknown console screen: work");
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <WorkOrder strings={strings} locale={locale} />
       <RoadmapFooter screenId="work" strings={strings} tenant={publishedTenant() ?? null} />
     </ConsoleShell>
