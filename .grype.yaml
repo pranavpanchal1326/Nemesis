@@ -1,0 +1,225 @@
+# Grype configuration, read from the repository root by `anchore/scan-action`
+# in the supply-chain CI jobs and by a local `grype -c .grype.yaml <image>`.
+#
+# THE BAR FOR AN ENTRY HERE. An ignore is for a finding that no upgrade we can
+# make would clear: the distribution has no fixed package, or no released wheel
+# bundles the fixed library. A finding with a reachable fix gets the fix, not an
+# entry — pillow, urllib3, certifi, openssl, glibc and setuptools were all fixed
+# that way in the change that introduced this file. The severity cutoff in
+# .github/workflows/ci.yml is not lowered to make room for anything.
+#
+# Every entry names one CVE and is scoped as narrowly as Grype allows, so a
+# CVE that is not listed here, or the same CVE in a different kind of package,
+# still fails the build.
+#
+# All entries below were added 2026-12-10, from a scan with Grype 0.122.1 (the
+# version anchore/scan-action@v7.4.3 bundles) against that day's database,
+# with each Debian status read from security-tracker.debian.org the same day.
+# Re-verify the list whenever the base image or the ml extra moves: run the
+# scan without this file and diff.
+
+ignore:
+  # ---------------------------------------------------------------------------
+  # 1. Debian 13 base packages — both images.
+  #
+  # Essential packages of every Debian image (glibc, gcc runtime, perl-base,
+  # util-linux, ncurses, sqlite, krb5, sasl, acl). Debian's security team has
+  # triaged each as `no-dsa` (minor; will ride a point release, if ever) or
+  # `postponed` for trixie, so there is no fixed package to install: the
+  # Dockerfile's `apt-get upgrade` already takes every fix trixie-security
+  # publishes. Most are local-privilege or crafted-input issues in tools the
+  # services never invoke (mount, nsenter, infocmp, Archive::Tar, Pod::Text,
+  # FTS5/session sqlite extensions).
+  #
+  # SELF-EXPIRING. Each entry matches only while Grype reports the fix-state
+  # shown. The moment Debian ships a fix, the state becomes `fixed`, the entry
+  # stops matching, and the gate fails until the image is rebuilt to take it —
+  # which is the behaviour wanted. Delete entries that no longer match.
+  # CVE-2025-69720 (High) libncursesw6, libtinfo6, ncurses-base, ncurses-bin — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2025-69720, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-102010 (High) gcc-14-base, libatomic1, libgcc-s1, libstdc++6 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-102010, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-107161 (High) libsasl2-2, libsasl2-modules-db — trixie no-dsa: Will be fixed via point release; suggested patch taken for update
+  - { vulnerability: CVE-2026-107161, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-107778 (High) libgssapi-krb5-2, libk5crypto3, libkrb5-3, libkrb5support0 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-107778, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-119373 (High) libsqlite3-0 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-119373, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-119374 (High) libsqlite3-0 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-119374, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-119379 (High) libsqlite3-0 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-119379, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-146837 (High) libc-bin, libc6 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-146837, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-146838 (High) libc-bin, libc6 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-146838, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-54369 (High) libacl1 — trixie no-dsa: Will be fixed first in unstable, then point release update; not to be backported by individual patches
+  - { vulnerability: CVE-2026-54369, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-54370 (High) libacl1 — trixie no-dsa: Will be fixed first in unstable, then point release update; not to be backported by individual patches
+  - { vulnerability: CVE-2026-54370, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-76642 (High) bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-76642, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-78408 (High) bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-78408, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-78409 (High) bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-78409, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-78410 (High) bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-78410, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-82560 (High) perl-base — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-82560, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-9538 (High) perl-base — trixie postponed: Minor issue; wait for regressions upstream sorted out
+  - { vulnerability: CVE-2026-9538, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-95619 (High) gcc-14-base, libatomic1, libgcc-s1, libstdc++6 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-95619, fix-state: wont-fix, package: { type: deb } }
+
+  # ---------------------------------------------------------------------------
+  # 2. Debian 13 GL stack — worker-ml image only.
+  #
+  # libgl1/libegl1 (which MediaPipe's runtime links at load time, see the
+  # Dockerfile) pull in mesa, libx11, libxml2 and libexpat. The api image no
+  # longer installs any of it, which is why none of these appear there. No
+  # trixie fix exists for any entry: libxml2, libx11 and two libexpat entries
+  # are `no-dsa`; 117610 and 118370 are fixed only in unstable (expat 2.10.0)
+  # with no trixie update; 137992, 141595 and 141596 are unfixed in upstream
+  # expat 2.11.0 itself. The api image, which has no GL stack, carries no
+  # libexpat1 package at all, which shows CPython's own XML parsing does not go
+  # through it: here it is a link-time dependency of the GL loader, and the
+  # worker talks to no X server. Same self-expiry as above.
+  # CVE-2026-113351 (High) libexpat1 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-113351, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-115506 (High) libexpat1 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-115506, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-117610 (High) libexpat1 — trixie: vulnerable, no fixed package
+  - { vulnerability: CVE-2026-117610, fix-state: not-fixed, package: { type: deb } }
+  # CVE-2026-118370 (High) libexpat1 — trixie: vulnerable, no fixed package
+  - { vulnerability: CVE-2026-118370, fix-state: not-fixed, package: { type: deb } }
+  # CVE-2026-137992 (High) libexpat1 — trixie: vulnerable, no fixed package
+  - { vulnerability: CVE-2026-137992, fix-state: not-fixed, package: { type: deb } }
+  # CVE-2026-141595 (High) libexpat1 — trixie: vulnerable, no fixed package
+  - { vulnerability: CVE-2026-141595, fix-state: not-fixed, package: { type: deb } }
+  # CVE-2026-141596 (High) libexpat1 — trixie: vulnerable, no fixed package
+  - { vulnerability: CVE-2026-141596, fix-state: not-fixed, package: { type: deb } }
+  # CVE-2026-6653 (Critical) libxml2 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-6653, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-74860 (High) libxml2 — trixie no-dsa: Minor issue; will be fixed via point release
+  - { vulnerability: CVE-2026-74860, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-86138 (High) libxml2 — trixie no-dsa: Minor issue; will be fixed via point release
+  - { vulnerability: CVE-2026-86138, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-86140 (High) libxml2 — trixie no-dsa: Minor issue; will be fixed via point release
+  - { vulnerability: CVE-2026-86140, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-86142 (High) libxml2 — trixie no-dsa: Minor issue; will be fixed via point release
+  - { vulnerability: CVE-2026-86142, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-86143 (High) libxml2 — trixie no-dsa: Minor issue; will be fixed via point release
+  - { vulnerability: CVE-2026-86143, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-86144 (High) libxml2 — trixie no-dsa: Minor issue; will be fixed via point release
+  - { vulnerability: CVE-2026-86144, fix-state: wont-fix, package: { type: deb } }
+  # CVE-2026-88806 (High) libx11-6, libx11-data, libx11-xcb1 — trixie no-dsa: Minor issue
+  - { vulnerability: CVE-2026-88806, fix-state: wont-fix, package: { type: deb } }
+
+  # ---------------------------------------------------------------------------
+  # 3. FFmpeg 9.0.2 bundled inside Python wheels — worker-ml image only.
+  #
+  # Not an OS package: `av` (PyAV, via faster-whisper) and
+  # `opencv-contrib-python` (via mediapipe) each vendor their own FFmpeg 9.0.2
+  # shared libraries under site-packages/*.libs. Both are already at their
+  # newest release (av 19.0.2, opencv-contrib-python 5.1.0.95, checked
+  # 2026-12-10) and neither ships FFmpeg 9.1, so no install we can make removes
+  # them. Thirteen of these are fixed in FFmpeg 9.1; thirty have no fixed
+  # release recorded.
+  #
+  # THIS IS THE ENTRY GROUP WITH REAL EXPOSURE. faster-whisper decodes the
+  # audio of citizen uploads through PyAV, so FFmpeg's demuxers see untrusted
+  # input in this worker. It runs non-root, with no inbound port, consuming
+  # from the queue only — but that is containment, not a fix. Delete this group
+  # as soon as either wheel publishes a build on FFmpeg >= 9.1, and re-scan:
+  # the 9.1-fixed CVEs must then be gone and the remainder re-triaged.
+  #
+  # Scoped to the `ffmpeg` binary package type, so an FFmpeg arriving any other
+  # way (an apt package, a different wheel's copy reported under another name)
+  # is still scanned against the gate.
+  # CVE-2026-107696 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-107696, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125181 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125181, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125196 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125196, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125202 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125202, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125204 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125204, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125208 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125208, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125210 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125210, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125211 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125211, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125212 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125212, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125213 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125213, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125214 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125214, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125218 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125218, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125219 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125219, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125222 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125222, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125227 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125227, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125229 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125229, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125233 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125233, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125235 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125235, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125239 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125239, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125241 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125241, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125248 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125248, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125249 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125249, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125250 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125250, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125251 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125251, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125256 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125256, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125257 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125257, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125259 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125259, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125260 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125260, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125262 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125262, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-125269 (High) ffmpeg — no fixed FFmpeg release recorded
+  - { vulnerability: CVE-2026-125269, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135706 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135706, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135709 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135709, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135722 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135722, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135723 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135723, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135725 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135725, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135734 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135734, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135736 (Critical) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135736, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135737 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135737, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135738 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135738, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135739 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135739, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135740 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135740, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135742 (High) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135742, package: { name: ffmpeg, type: binary } }
+  # CVE-2026-135743 (Critical) ffmpeg — fixed in FFmpeg 9.1, not yet in any av or opencv wheel
+  - { vulnerability: CVE-2026-135743, package: { name: ffmpeg, type: binary } }

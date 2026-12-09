@@ -82,6 +82,13 @@ repos:
         pass_filenames: false
         files: ^(\.env\.example|docker-compose\.yml|docs/SECRETS\.md|backend/nemesis/deployment\.py)$
 
+      - id: dependency-locks
+        name: dependency locks match pyproject
+        entry: python scripts/check_dependency_locks.py
+        language: system
+        pass_filenames: false
+        files: ^backend/(pyproject\.toml|requirements(-dev)?\.lock\.txt)$
+
       - id: observability-cross-references
         name: observability cross-references
         entry: python scripts/check_observability.py
