@@ -335,8 +335,11 @@ jobs:
           fail-build: false
           severity-cutoff: high
 
+      # Guarded on the output rather than `always()` alone: when the audit gate
+      # fails, the scan step is skipped, and an upload with no file adds a
+      # second, misleading error underneath the one that matters.
       - uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: always() && steps.scan.outputs.sarif != ''
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
           category: supply-chain-frontend
