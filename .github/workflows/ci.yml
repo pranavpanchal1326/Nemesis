@@ -20,6 +20,12 @@ permissions:
 
 env:
   PYTHON_VERSION: "3.12"
+  # `uv run` re-syncs the virtualenv from pyproject.toml before every command
+  # by default. That silently replaced the hash-pinned lock installed a step
+  # earlier with whatever PyPI's newest floors were — SQLAlchemy 2.1 instead of
+  # the locked 2.0.52 — and 107 tests and the type check failed on a dependency
+  # set nobody had chosen. The lock is the environment; nothing re-resolves it.
+  UV_NO_SYNC: "1"
 
 jobs:
   # Fast feedback. Runs without a datastore so a formatting mistake fails in
@@ -39,10 +45,16 @@ jobs:
 
       - run: uv python install ${{ env.PYTHON_VERSION }}
 
+      # Installed from the lock, not from pyproject.toml. Resolving the
+      # floors fresh on every run meant CI tested a dependency set nobody had
+      # ever run: it drifted 74 packages away from the image the suite is
+      # validated in, and an upstream release could redden `main` with no
+      # commit behind it. --require-hashes makes a tampered or replaced
+      # artefact a build failure rather than a surprise.
       - name: Install dependencies
         run: |
           uv venv --python ${{ env.PYTHON_VERSION }}
-          uv pip install -r pyproject.toml --extra dev
+          uv pip install --require-hashes -r requirements-dev.lock.txt
 
       - run: uv run ruff check --output-format=github .
       - run: uv run ruff format --check .
@@ -63,10 +75,16 @@ jobs:
 
       - run: uv python install ${{ env.PYTHON_VERSION }}
 
+      # Installed from the lock, not from pyproject.toml. Resolving the
+      # floors fresh on every run meant CI tested a dependency set nobody had
+      # ever run: it drifted 74 packages away from the image the suite is
+      # validated in, and an upstream release could redden `main` with no
+      # commit behind it. --require-hashes makes a tampered or replaced
+      # artefact a build failure rather than a surprise.
       - name: Install dependencies
         run: |
           uv venv --python ${{ env.PYTHON_VERSION }}
-          uv pip install -r pyproject.toml --extra dev
+          uv pip install --require-hashes -r requirements-dev.lock.txt
 
       # Built rather than pulled: no public image carries both PostGIS and
       # pgvector, and the dedup engine needs both in one query plan (ADR-0001).
@@ -122,7 +140,7 @@ jobs:
         working-directory: backend
         run: |
           uv venv --python ${{ env.PYTHON_VERSION }}
-          uv pip install -r pyproject.toml
+          uv pip install --require-hashes -r requirements.lock.txt
 
       - name: Start datastore
         run: |
@@ -346,6 +364,14 @@ jobs:
       - name: Environment parity
         run: python scripts/check_env_parity.py
 
+      # The locks are the dependency set CI and the image install. A lock that
+      # has stopped matching pyproject.toml keeps installing the old set, so a
+      # raised floor — usually raised for a security fix — is never applied and
+      # nothing says so. This is the only check that can catch that, because
+      # every other gate runs *after* the install it would be checking.
+      - name: Dependency locks match pyproject
+        run: python scripts/check_dependency_locks.py
+
       # F1. docs/FRONTEND-PHASE-PLAN.md may only exist as a second planning
       # document because every ship line and every open register row in
       # docs/FRONTEND-EXECUTION-PLAN.md is claimed by exactly one phase in it.
@@ -460,6 +486,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      # `fonts:check` reads the committed faces' metrics with fontTools. Nothing
+      # installed it here, so the job failed before reaching a single test.
+      - run: pip install 'fonttools[woff]==4.69.1'
 
       - run: npm ci
 

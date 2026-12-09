@@ -266,6 +266,7 @@ def _check(_: list[str]) -> int:
             # down — and they fail for reasons that are cheap to fix.
             ("runbooks", [sys.executable, "scripts/check_runbooks.py"]),
             ("parity", [sys.executable, "scripts/check_env_parity.py"]),
+            ("dependency locks", [sys.executable, "scripts/check_dependency_locks.py"]),
             ("observability", [sys.executable, "scripts/check_observability.py"]),
             # Phase 2 gates. `tenant scoping` and `event catalog` are host-side
             # AST checks; the schema *fingerprint* half needs Pydantic and

@@ -37,13 +37,34 @@ WORKDIR /app
 
 # Dependency layer, cached independently of source so editing a module does not
 # re-resolve the tree.
-COPY pyproject.toml ./
+#
+# FROM THE LOCK, NOT FROM pyproject.toml. Installing the floors meant the
+# version set was whatever PyPI happened to hold the day this layer last missed
+# the cache, so the image the suite passes in and the image a rebuild produces
+# were not the same image — and nobody would find out until a rebuild. The two
+# locks are hash-pinned; --require-hashes turns a substituted artefact into a
+# failed build rather than a surprise. Regenerate them with:
+#
+#   uv pip compile pyproject.toml --python-version 3.12 --generate-hashes \
+#       -o requirements.lock.txt
+#   uv pip compile pyproject.toml --extra dev --python-version 3.12 \
+#       --generate-hashes -o requirements-dev.lock.txt
+#
+# Without --upgrade those keep every pin they can, so adding one dependency
+# does not quietly move the other seventy-four.
+COPY pyproject.toml requirements.lock.txt requirements-dev.lock.txt ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system --no-cache-dir -r pyproject.toml
+    uv pip install --system --no-cache-dir --require-hashes -r requirements.lock.txt
 
 # Extras are resolved from pyproject.toml rather than restated here. A
 # duplicated dependency list is a second source of truth that drifts silently —
 # the first symptom is a test importing a package the image never installed.
+#
+# The ml extra is deliberately NOT locked. torch comes from the CPU wheel index,
+# whose artefacts a cross-platform hash-pinned lock cannot express, and nothing
+# in the request path imports it (§9.4). The cost is that worker-ml's version
+# set still moves on rebuild; the suite does not run in that image, and the
+# supply-chain job scans whatever it produces.
 ARG INSTALL_ML=false
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ "$INSTALL_ML" = "true" ]; then \
@@ -59,7 +80,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 ARG INSTALL_DEV=false
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ "$INSTALL_DEV" = "true" ]; then \
-        uv pip install --system --no-cache-dir -r pyproject.toml --extra dev ; \
+        uv pip install --system --no-cache-dir --require-hashes \
+            -r requirements-dev.lock.txt ; \
     fi
 
 COPY . .
