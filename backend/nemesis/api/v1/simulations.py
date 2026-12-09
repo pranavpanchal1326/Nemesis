@@ -37,7 +37,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from nemesis.api.deps import ConfigDep, SessionDep, TenantDep
+from nemesis.api.deps import SessionDep, TenantDep
 from nemesis.api.errors import (
     HTTP_404_NOT_FOUND,
     HTTP_409_CONFLICT,
@@ -46,7 +46,6 @@ from nemesis.api.errors import (
     ProblemDetailError,
 )
 from nemesis.api.identity_deps import public, requires_or_control_plane_token
-from nemesis.api.v1.control_plane import TokenDep, _require_token
 from nemesis.db.models.simulation import (
     EvaluationSet,
     PolicyCertificate,
@@ -477,8 +476,6 @@ async def create_run(
     request: RunRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> RunResponse:
     """Replay a candidate over a window and store the impact report.
 
@@ -486,7 +483,6 @@ async def create_run(
     creates the run row, and with ``certify`` it creates the certificate an
     activation will consult.
     """
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             run, certificate = await runs.run_backtest(
@@ -517,11 +513,8 @@ async def create_set(
     request: CreateSetRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> EvaluationSetResponse:
     """A draft set gates nothing. Publishing it is what turns the guardrail on."""
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             created = await evaluation.create_set(
@@ -549,11 +542,8 @@ async def add_label(
     request: AddLabelRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> LabelResponse:
     """Draft sets only — a published set's labels are frozen."""
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             label = await evaluation.add_label(
@@ -593,8 +583,6 @@ async def publish_set(
     code: str,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> EvaluationSetResponse:
     """From here, activating this kind requires a passing certificate.
 
@@ -602,7 +590,6 @@ async def publish_set(
     transaction — a kind has one exam, and two would make "which one gates this"
     a question about row order.
     """
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             published = await evaluation.publish_set(
@@ -623,11 +610,8 @@ async def retire_set(
     code: str,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> EvaluationSetResponse:
     """Switching a guardrail off is an event on the tenant chain, not a quiet update."""
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             retired = await evaluation.retire_set(
@@ -647,8 +631,6 @@ async def observe(
     request: ObserveRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> ShadowSummaryResponse:
     """Decide the named complaints twice and record what differed.
 
@@ -656,7 +638,6 @@ async def observe(
     happens after it, on the ordinary session. That split is the gate clause —
     see ``simulation.shadow``.
     """
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             observations = await shadow.observe(
@@ -689,8 +670,6 @@ async def propose_dedup(
     request: ProposeRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> ProposalsResponse:
     """Read-only in effect, behind the token by convention with its sibling.
 
@@ -699,7 +678,6 @@ async def propose_dedup(
     "show me what the data suggests" from being the same request as "put that in
     front of an approver".
     """
-    _require_token(settings, token)
     window = _window(request.window_start, request.window_end) or runs.default_window()
     with tenant_scope(tenant.id):
         try:
@@ -733,8 +711,6 @@ async def draft_dedup_proposal(
     request: ProposeRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> DraftedProposalResponse:
     """Write the proposals into a draft revision. It activates nothing.
 
@@ -744,7 +720,6 @@ async def draft_dedup_proposal(
     a document to reach production, which is the thing Phase 6's single mutation
     path exists to prevent.
     """
-    _require_token(settings, token)
     window = _window(request.window_start, request.window_end) or runs.default_window()
     with tenant_scope(tenant.id):
         try:
