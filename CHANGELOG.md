@@ -51,6 +51,8 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
+- **handover:** record Phase 15 test and coverage figures
+- **changelog:** regenerate from commits
 - **changelog:** regenerate from commits
 - relocate product preview images to assets/ and fix README rendering
 - update frontend blueprint, execution plan, and token schema
