@@ -304,8 +304,11 @@ describe("the console renders what the person holds, and says who is watching", 
     for (const screen of SCREENS) {
       expect(screen.permission === null || /^[a-z_]+:[a-z_]+$/.test(screen.permission)).toBe(true);
     }
+    // `account` is open to everyone on purpose: it reads only the session the
+    // shell already holds, and its one write is the user's own password.
     expect(SCREENS.filter((screen) => screen.permission === null).map((s) => s.id)).toEqual([
       "command",
+      "account",
     ]);
   });
 });

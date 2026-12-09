@@ -85,12 +85,14 @@ export async function POST(request: Request): Promise<Response> {
     sessionCookieOptions(tokens.refreshExpiresAt - now),
   );
 
+  // A user issued a temporary password (`must_change_password`, set by an
+  // administrator's reset) lands on the screen that changes it, not on the
+  // command view. The upstream does not block their other routes, so this is
+  // the console's half of the promise rather than its enforcement.
+  const mustChange = data.must_change_password ?? false;
   return form
-    ? seeOther("/console")
-    : Response.json(
-        { signedIn: true, mustChangePassword: data.must_change_password ?? false },
-        { status: 200 },
-      );
+    ? seeOther(mustChange ? "/console/account?must=1" : "/console")
+    : Response.json({ signedIn: true, mustChangePassword: mustChange }, { status: 200 });
 }
 
 /** Sign out, for a JSON client. The console's button posts to

@@ -1,29 +1,28 @@
 import { ConsoleShell } from "@/console/ConsoleShell";
-import { RoadmapFooter } from "@/console/roadmap/RoadmapFooter";
 import { screenById } from "@/console/screens";
-import { devOnly } from "@/lib/dev-only";
+import { WorkBoard } from "@/console/work/WorkBoard";
 import { consoleContext } from "@/server/console-context";
-import { publishedTenant } from "@/server/public-data";
-import { WorkOrder } from "@/console/roadmap/WorkOrder";
+import { fetchWorkBoard } from "@/server/work-data";
 
 /**
- * §E19.3 — ROADMAP (Phase 14).
+ * §E19.3 — the work board. **REAL** since D1 (Phase 14, FE-2).
  *
- * `devOnly()` first, before anything else runs. §E24: a screen whose contract
- * returns nulls today **cannot be routed to a public URL**, and that is a
- * property of the route rather than of the navigation — in a production build
- * this is a 404, and the rail's link to it is not rendered either.
+ * No `devOnly()`: every value on this screen is read from `/api/v1/work-orders`
+ * as the signed-in user, and the screen is reachable in production for the
+ * people it is for. The first board, the saved views, the concentration report
+ * and the unrouted list are read here on the server so the screen is present
+ * before hydration; `<WorkBoard>` owns it afterwards.
  */
 export default async function Page() {
-  devOnly();
   const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("work");
   if (screen === undefined) throw new Error("unknown console screen: work");
 
+  const initial = await fetchWorkBoard();
+
   return (
     <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
-      <WorkOrder strings={strings} locale={locale} />
-      <RoadmapFooter screenId="work" strings={strings} tenant={publishedTenant() ?? null} />
+      <WorkBoard strings={strings} locale={locale} initial={initial} />
     </ConsoleShell>
   );
 }

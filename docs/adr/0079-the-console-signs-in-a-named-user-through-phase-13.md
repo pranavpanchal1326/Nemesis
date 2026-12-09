@@ -77,6 +77,10 @@ Phase 13 shipped (ADR-0063 to ADR-0067): users, a role library, scoped grants,
   offers a reuse grace window of its own.
 - **`must_change_password` is not yet acted on.** The flag is returned by the
   JSON sign-in path and nothing in the console asks for a new password. Follow-up.
+  *Resolved at D1:* the form sign-in sends a flagged account to
+  `/console/account?must=1`, which asks for a new password through
+  `POST /api/session/password` (current password required; every other session
+  of the user is revoked by the upstream).
 - **OIDC sign-in is not wired.** The backend's `/auth/oidc/*` exists and the
   door offers only the password form. Follow-up, when a deployment has a provider.
 - **The shared control-plane token can now be removed from deployments that run

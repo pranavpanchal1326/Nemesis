@@ -5,6 +5,7 @@ import { screenById } from "@/console/screens";
 import { fetchClayWorld } from "@/server/clay-data";
 import { consoleContext } from "@/server/console-context";
 import { fetchQueue } from "@/server/review-data";
+import { fetchBreachSummary } from "@/server/work-data";
 import { resolveTenant } from "@/server/upstream";
 
 /**
@@ -23,15 +24,16 @@ export default async function Page() {
   const screen = screenById("command");
   if (screen === undefined) throw new Error("unknown console screen: command");
 
-  const [read, world] = await Promise.all([
+  const [read, world, breach] = await Promise.all([
     fetchQueue(),
     fetchClayWorld(resolveTenant() ?? "", locale),
+    fetchBreachSummary(),
   ]);
   const page = read.ok ? read.page : null;
 
   return (
     <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
-      <CommandView strings={strings} page={page} world={world} city={city}>
+      <CommandView strings={strings} page={page} world={world} city={city} breach={breach}>
         <ReviewQueue strings={strings} locale={locale} initial={page} />
       </CommandView>
     </ConsoleShell>
