@@ -104,7 +104,10 @@ test.describe("without an operator session", () => {
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: /sign in/i }).click();
 
-    await expect(page).toHaveURL(/\/console$/);
+    // An account issued a temporary password (`nem console-operator` issues
+    // one) lands on the change-password screen rather than the command view.
+    // Either way the form has signed in, and the shell names the person.
+    await expect(page).toHaveURL(/\/console(\/account\?must=1)?$/);
     await expect(page.locator(".console__operator-name")).toBeVisible();
   });
 
