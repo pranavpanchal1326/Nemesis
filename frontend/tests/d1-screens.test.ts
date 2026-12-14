@@ -17,6 +17,7 @@ import {
 } from "@/console/roles/grants";
 import {
   BOARD_LIMIT,
+  boardAddress,
   breachSummary,
   columns,
   commonActions,
@@ -161,6 +162,20 @@ describe("the work board", () => {
     expect(parseBoardQuery(new URLSearchParams("status=bogus&sort=name&department_id=1"))).toEqual(
       {},
     );
+  });
+
+  it("writes a query to the address bar as only what somebody chose, and reads it back", () => {
+    // The default board is the bare path: no page size, no default order.
+    expect(boardAddress({ sort: "sla", limit: BOARD_LIMIT })).toBe("");
+    // A false flag is not a filter; a non-default order is.
+    expect(
+      boardAddress({ sort: "severity", overdue_only: true, unassigned_only: false, limit: 50 }),
+    ).toBe("?overdue_only=true&sort=severity");
+
+    // Round trip: what the board writes, the page reads back as the same filters.
+    const chosen = { status: "assigned", department_id: B, overdue_only: true } as const;
+    const back = parseBoardQuery(new URLSearchParams(boardAddress({ ...chosen, sort: "sla" })));
+    expect(back).toEqual(chosen);
   });
 
   it("counts the breach line from live work only, and says when it saw one page", () => {

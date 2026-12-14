@@ -98,6 +98,19 @@ export function boardSearch(query: BoardQuery): string {
 }
 
 /**
+ * A board query as the address bar carries it — §E19.3, "a filter is a URL".
+ *
+ * `boardSearch` minus the noise: the page size is the board's own constant and
+ * the SLA order is the default, so neither is written. What is left is exactly
+ * what somebody chose, which is what a reload or a link pasted to a colleague
+ * should restore. Read back through `parseBoardQuery`, like every other way in.
+ */
+export function boardAddress(query: BoardQuery): string {
+  const { limit: _limit, sort, ...rest } = query;
+  return boardSearch(sort === undefined || sort === "sla" ? rest : { ...rest, sort });
+}
+
+/**
  * A saved view's filters, as a board query.
  *
  * `filters` is an open object on the wire (`dict[str, Any]`), restricted on the

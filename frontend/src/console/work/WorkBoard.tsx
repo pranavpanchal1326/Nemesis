@@ -16,6 +16,7 @@ import { readJson, writeJson } from "@/lib/api/bff-client";
 import { ConsolePrint } from "../ConsoleShell";
 import {
   BOARD_LIMIT,
+  boardAddress,
   boardSearch,
   columns,
   commonActions,
@@ -62,6 +63,7 @@ export function WorkBoard({
   strings,
   locale,
   initial,
+  initialQuery = {},
 }: {
   readonly strings: Strings;
   readonly locale: string;
@@ -71,10 +73,16 @@ export function WorkBoard({
     readonly distribution: Distribution | null;
     readonly unrouted: Unrouted | null;
   };
+  /** The filters the address bar named when the page was opened. */
+  readonly initialQuery?: BoardQuery;
 }) {
   const id = useId();
   const queryClient = useQueryClient();
-  const [query, setQuery] = useState<BoardQuery>(DEFAULT_QUERY);
+  const [query, setQuery] = useState<BoardQuery>(() => ({
+    ...DEFAULT_QUERY,
+    ...initialQuery,
+    limit: BOARD_LIMIT,
+  }));
   const [viewId, setViewId] = useState<string>("");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
@@ -105,8 +113,14 @@ export function WorkBoard({
   );
 
   function applyQuery(next: BoardQuery) {
-    setQuery({ ...next, limit: BOARD_LIMIT });
+    const applied = { ...next, limit: BOARD_LIMIT };
+    setQuery(applied);
     setSelected(new Set());
+    // §E19.3 — a filter is a URL, so a view survives a reload and can be sent
+    // to a colleague. `replaceState` rather than `pushState`: ticking three
+    // boxes is one decision, not three pages for Back to walk through. Next
+    // folds native history calls into its router (no refetch of the page).
+    window.history.replaceState(null, "", `${window.location.pathname}${boardAddress(applied)}`);
   }
 
   function toggle(card: QueueCard) {
@@ -210,7 +224,17 @@ export function WorkBoard({
         }}
       />
 
-      <div className="work__board" aria-labelledby={`${id}-board`}>
+      {/* Scrolls sideways when six columns do not fit, so it takes focus: a
+          keyboard user has to be able to reach what is past the edge (WCAG
+          2.1.1, axe's scrollable-region-focusable). A named region, since an
+          aria-labelledby on a role-less div names nothing. */}
+      <div
+        className="work__board"
+        role="region"
+        aria-labelledby={`${id}-board`}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll container must be focusable; see above
+        tabIndex={0}
+      >
         <h2 id={`${id}-board`} className="work__hidden">
           {t(strings, "board.columns")}
         </h2>
@@ -553,70 +577,75 @@ function Concentration({
 }) {
   return (
     <ConsolePrint title={t(strings, "board.concentration")}>
-      {distribution === null ? (
-        <p className="work__why type-caption">{t(strings, "board.concentration.unreadable")}</p>
-      ) : (
-        <>
-          {distribution.concentration_warning ? (
-            <p className="work__warning type-body" data-flag="concentration">
-              {t(strings, "board.concentration.warn", {
-                name:
-                  distribution.shares[0]?.name ??
-                  shortId(distribution.shares[0]?.contractor_id ?? ""),
-                share: percent(distribution.shares[0]?.share ?? 0),
+      {/* The flag marks the sheet in all three states — warning, clear, or
+          unreadable — because the report is *always* stated; only the warning
+          itself carries the signal colour. */}
+      <div className="work__concentration" data-flag="concentration">
+        {distribution === null ? (
+          <p className="work__why type-caption">{t(strings, "board.concentration.unreadable")}</p>
+        ) : (
+          <>
+            {distribution.concentration_warning ? (
+              <p className="work__warning type-body">
+                {t(strings, "board.concentration.warn", {
+                  name:
+                    distribution.shares[0]?.name ??
+                    shortId(distribution.shares[0]?.contractor_id ?? ""),
+                  share: percent(distribution.shares[0]?.share ?? 0),
+                  days: distribution.window_days,
+                })}
+              </p>
+            ) : (
+              <p className="type-caption">
+                {t(strings, "board.concentration.clear", {
+                  threshold: percent(distribution.concentration_threshold),
+                })}
+              </p>
+            )}
+            <p className="work__why type-caption">{t(strings, "work.concentration.why")}</p>
+            <p className="work__why type-caption">
+              {t(strings, "board.concentration.scope", {
                 days: distribution.window_days,
+                total: distribution.total_assignments,
               })}
             </p>
-          ) : (
-            <p className="type-caption">
-              {t(strings, "board.concentration.clear", {
-                threshold: percent(distribution.concentration_threshold),
-              })}
-            </p>
-          )}
-          <p className="work__why type-caption">{t(strings, "work.concentration.why")}</p>
-          <p className="work__why type-caption">
-            {t(strings, "board.concentration.scope", {
-              days: distribution.window_days,
-              total: distribution.total_assignments,
-            })}
-          </p>
-          {distribution.shares.length === 0 ? null : (
-            <table className="work__table">
-              <thead>
-                <tr>
-                  <th scope="col" className="type-micro">
-                    {t(strings, "work.contractor")}
-                  </th>
-                  <th scope="col" className="type-micro">
-                    {t(strings, "board.share")}
-                  </th>
-                  <th scope="col" className="type-micro">
-                    {t(strings, "board.share.assignments")}
-                  </th>
-                  <th scope="col" className="type-micro">
-                    {t(strings, "board.share.passedOver")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {distribution.shares.slice(0, 8).map((share) => (
-                  <tr key={share.contractor_id}>
-                    <th scope="row" className="type-caption">
-                      {notTranslatable(share.name ?? shortId(share.contractor_id))}
+            {distribution.shares.length === 0 ? null : (
+              <table className="work__table">
+                <thead>
+                  <tr>
+                    <th scope="col" className="type-micro">
+                      {t(strings, "work.contractor")}
                     </th>
-                    <td className="type-mono-data">{notTranslatable(percent(share.share))}</td>
-                    <td className="type-mono-data">{String(share.assignments)}</td>
-                    <td className="type-mono-data">
-                      {String(share.times_passed_over_top_candidate)}
-                    </td>
+                    <th scope="col" className="type-micro">
+                      {t(strings, "board.share")}
+                    </th>
+                    <th scope="col" className="type-micro">
+                      {t(strings, "board.share.assignments")}
+                    </th>
+                    <th scope="col" className="type-micro">
+                      {t(strings, "board.share.passedOver")}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </>
-      )}
+                </thead>
+                <tbody>
+                  {distribution.shares.slice(0, 8).map((share) => (
+                    <tr key={share.contractor_id}>
+                      <th scope="row" className="type-caption">
+                        {notTranslatable(share.name ?? shortId(share.contractor_id))}
+                      </th>
+                      <td className="type-mono-data">{notTranslatable(percent(share.share))}</td>
+                      <td className="type-mono-data">{String(share.assignments)}</td>
+                      <td className="type-mono-data">
+                        {String(share.times_passed_over_top_candidate)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+      </div>
     </ConsolePrint>
   );
 }
