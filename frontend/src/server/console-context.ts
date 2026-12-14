@@ -1,7 +1,9 @@
 import "server-only";
 
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 
+import { readConsoleOperator, type ConsoleOperator } from "@/server/console-session";
 import { cityNameFallback, publishedTenant } from "@/server/public-data";
 import { loadStrings, negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
 import { resolveTenant } from "@/server/upstream";
@@ -27,6 +29,9 @@ export interface ConsoleContext {
   readonly locale: string;
   readonly strings: Strings;
   readonly city: string;
+  /** Who is signed in — ADR-0079. The layout has already refused anybody who
+   *  is not, and this is the same per-request answer, not a second call. */
+  readonly operator: ConsoleOperator;
 }
 
 export async function consoleContext(): Promise<ConsoleContext> {
@@ -37,7 +42,14 @@ export async function consoleContext(): Promise<ConsoleContext> {
   });
   const strings = await loadStrings(["common", "console"], locale);
 
-  return { locale, strings, city: cityName() };
+  // `readConsoleOperator` is `cache`d, so this is the answer the layout's gate
+  // already got. The redirect is unreachable in practice — the layout ran
+  // first — and is here so a page can never render with no operator if a
+  // layout is ever moved.
+  const session = await readConsoleOperator();
+  if (session.kind !== "signed-in") redirect("/sign-in");
+
+  return { locale, strings, city: cityName(), operator: session.operator };
 }
 
 /**

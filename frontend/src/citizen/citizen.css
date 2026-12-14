@@ -544,6 +544,28 @@
   text-align: start;
 }
 
+/* The working's own rows, under the factors: set apart by a rule so the sum,
+   the adjustments and the score read as arithmetic rather than more factors. */
+.severity-why__table tfoot tr:first-child th,
+.severity-why__table tfoot tr:first-child td {
+  border-block-start: 1px solid var(--color-role-text-secondary);
+}
+
+.severity-why__table tfoot th {
+  text-align: end;
+  color: var(--color-role-text-secondary);
+}
+
+.severity-why__table tr[data-defaulted="true"] th,
+.severity-why__table tr[data-defaulted="true"] td {
+  color: var(--color-role-text-secondary);
+}
+
+.severity-why__mismatch {
+  margin: 0;
+  color: var(--color-role-text-signal);
+}
+
 /* The three numeric columns align on the decimal point. §E10.2's first hard
    rule, and the one place in the citizen product where a column of figures is
    the argument. */
@@ -587,6 +609,133 @@
 .track__ledger-title {
   margin: 0;
   color: var(--color-role-text-secondary);
+}
+
+/* --------------------------------------------------------------------------
+ * Closure — §21.2's question and §21.1's inbox (G16, FE-3)
+ *
+ * The question is drawn as a ruled card with the signal edge: it is the one
+ * thing on this page that asks the citizen to do something, and §E3.4 already
+ * spends the signal ink on "something of yours is active". Never severity ink
+ * — a repair awaiting an answer is not an incident.
+ * ------------------------------------------------------------------------ */
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border: 1px solid var(--color-role-rule);
+  border-inline-start: 3px solid var(--color-role-text-signal);
+  border-radius: 2px;
+  max-inline-size: var(--measure);
+}
+
+.confirm[data-state="answered"] {
+  border-inline-start-color: var(--color-role-rule);
+}
+
+.confirm__title,
+.confirm__done {
+  margin: 0;
+}
+
+.confirm__window,
+.confirm__refused {
+  margin: 0;
+  color: var(--color-role-text-secondary);
+}
+
+.confirm__dispute {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.confirm__reason {
+  min-block-size: 4.5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--color-role-rule);
+  border-radius: 2px;
+  background: var(--color-paper-50);
+  color: var(--color-role-text-primary);
+  font: inherit;
+}
+
+.confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+/* 2.75rem: the field's thumb target, the same floor the viewfinder holds. */
+.confirm__button {
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--color-role-text-primary);
+  border-radius: 2px;
+  background: var(--color-paper-50);
+  color: var(--color-role-text-primary);
+  cursor: pointer;
+}
+
+.confirm__button--quiet {
+  border-color: var(--color-role-rule);
+  color: var(--color-role-text-secondary);
+}
+
+.confirm__button[disabled] {
+  border-style: dashed;
+  cursor: progress;
+}
+
+.inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.inbox__title {
+  margin: 0;
+  color: var(--color-role-text-secondary);
+}
+
+.inbox__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.inbox__message {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.3rem;
+  padding-block-end: 0.6rem;
+  border-block-end: 1px solid var(--color-role-rule);
+}
+
+.inbox__message p {
+  margin: 0;
+}
+
+/* Unread is a mark on the edge, not a colour alone (§E9.4 rule 2). */
+.inbox__message[data-unread="true"] {
+  border-inline-start: 3px solid var(--color-role-text-signal);
+  padding-inline-start: 0.6rem;
+}
+
+.inbox__note,
+.inbox__unread {
+  margin: 0;
+  color: var(--color-role-text-secondary);
+}
+
+.inbox__streak p {
+  margin: 0;
 }
 
 /* --------------------------------------------------------------------------

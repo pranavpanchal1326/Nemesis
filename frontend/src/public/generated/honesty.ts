@@ -392,11 +392,12 @@ export const SURFACE_CLAIMS: readonly SurfaceClaim[] = [
   {
     capability: "Severity breakdown panel",
     component: "REAL",
-    componentNote: "M5, why? → opens the rubric",
-    data: "SIMULATED",
+    componentNote:
+      "M5, why? → opens the rubric; at D1 it renders the full working from the real SeverityBreakdown — every factor, its weight and contribution, the sum, the multiplier, the category floor where it decided, the density adjustment, and a stated mismatch if the arithmetic does not reproduce the recorded score (FE-6)",
+    data: "REAL",
     dataNote:
-      "severity_score, severity_breakdown, severity_policy_version are on the published v1 schema and return null",
-    closesAt: "M5/M7 · Phase 12",
+      "the projection writes severity_score, severity_breakdown and severity_policy_version (Phase 12)",
+    closesAt: "done · D1",
   },
   {
     capability: "Cluster-merge hero, live",
@@ -505,19 +506,20 @@ export const SURFACE_CLAIMS: readonly SurfaceClaim[] = [
   {
     capability: "Role-based console shells",
     component: "REAL",
-    componentNote: "M7/F7; built against generated types with fixture values, behind the §E24 chip",
-    data: "ROADMAP",
-    dataNote: "",
-    closesAt: "Phase 13",
+    componentNote:
+      "D1; the rail and every screen narrow to the session's permissions (ADR-0079), and the roles screen lists users, roles with their permissions, scoped grants — revoked and expired ones kept — delegation, and every support impersonation session on the city, with grant, delegate and revoke as server-checked writes",
+    data: "REAL",
+    dataNote: "/api/v1/access/ (Phase 13)",
+    closesAt: "done · D1",
   },
   {
     capability: "Command view SLA countdowns",
-    component: "ROADMAP",
+    component: "REAL",
     componentNote:
-      "and deliberately so after M7/F7: the command view carries real queue figures, and a fixture countdown beside them would put measurements and decoration in one strip with nothing on screen saying which is which. The breach line renders its Phase 12 chip and the sentence it will say, instead of a number it cannot know",
-    data: "ROADMAP",
-    dataNote: "",
-    closesAt: "Phase 12",
+      "D1; the breach line counts live work orders by their real deadlines — overdue, breaching in 24 hours, and how many of those are unassigned — from one SLA-sorted page, and says when the page was truncated rather than presenting a partial count as the whole",
+    data: "REAL",
+    dataNote: "sla_deadline and assignment ship on /api/v1/work-orders (Phase 14)",
+    closesAt: "done · D1",
   },
   {
     capability: "Area view + underreporting signal",
@@ -531,15 +533,16 @@ export const SURFACE_CLAIMS: readonly SurfaceClaim[] = [
     capability: "Work order, assignment, contractor picker, budget entry",
     component: "REAL",
     componentNote:
-      "M7/F7, fixture values behind the chip; the concentration warning and the live rate-card variance render",
-    data: "ROADMAP",
-    dataNote: "",
-    closesAt: "Phase 14",
+      "D1 (FE-2); the six-column board with saved views, filters and bulk moves, assignment from the ranked candidates with the rank recorded, budget lines priced by the rate card, the concentration warning that blocks nothing, and live movement from work-order events",
+    data: "REAL",
+    dataNote: "/api/v1/work-orders (Phase 14)",
+    closesAt: "done · D1",
   },
   {
     capability: "Milestone gate strip",
     component: "REAL",
-    componentNote: "M7/F7, fixture values behind the chip",
+    componentNote:
+      "D1; the work-order panel lists each milestone and its media from the real record",
     data: "SIMULATED",
     dataNote: "fund release is a ledger event, never a disbursement (§15.5)",
     closesAt: "Phase 14",
@@ -548,10 +551,10 @@ export const SURFACE_CLAIMS: readonly SurfaceClaim[] = [
     capability: "Closure gates + SSIM display",
     component: "REAL",
     componentNote:
-      "M7/F7; Resolved renders disabled with its unmet conditions attached and the ambiguous SSIM printed as the number it is",
-    data: "ROADMAP",
-    dataNote: "",
-    closesAt: "Phase 15",
+      "D1 (FE-3); each condition marked met or unmet before the close is attempted, the SSIM score printed against its threshold, the perceptual-hash check, each reporter's outcome, and citizen-confirmed, auto-confirmed without an answer and department-closed kept as three distinct facts. The close itself is the server's to refuse",
+    data: "REAL",
+    dataNote: "closure verification and citizen confirmation (Phase 15)",
+    closesAt: "done · D1",
   },
   {
     capability: "Money view",
@@ -684,7 +687,7 @@ export const HONESTY_COUNTS = {
   system: 40,
   surface: 41,
   systemReal: 23,
-  surfaceFinished: 19,
+  surfaceFinished: 24,
 } as const;
 
 /** When the source documents were last read. Published beside the table because

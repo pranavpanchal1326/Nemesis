@@ -15,3 +15,6 @@ storybook-static
 storybook-diff
 CLAUDE.md
 AGENTS.md
+
+# The e2e session cache (tests/fixtures/operator.ts). A live credential.
+playwright/.auth

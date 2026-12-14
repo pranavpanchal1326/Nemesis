@@ -42,6 +42,27 @@ async function stackIsUp(page: Page): Promise<boolean> {
   }
 }
 
+/**
+ * Skip when there is no backend, unless this run was promised one.
+ *
+ * CI's `e2e-live` job sets `NEMESIS_E2E_REQUIRE_STACK=1` after booting the
+ * stack, and there a missing backend is a broken job, not a reason to skip:
+ * otherwise the job could go green having run none of these (B-S6).
+ */
+async function skipUnlessStackIsUp(page: Page): Promise<void> {
+  if (await stackIsUp(page)) return;
+  if (process.env["NEMESIS_E2E_REQUIRE_STACK"] === "1") {
+    throw new Error("NEMESIS_E2E_REQUIRE_STACK=1, but the backend is not reachable.");
+  }
+  test.skip(true, "the backend is not reachable — run `nem up`");
+}
+
+/**
+ * The slug of the city the e2e user belongs to: the tenant `nem seed-demo`
+ * provisions unless told otherwise.
+ */
+const OWN_TENANT_SLUG = process.env["NEMESIS_E2E_TENANT_SLUG"] ?? "pune-demo";
+
 /** A value nothing else in the database can collide with. F6 provisions real
  *  rows in a real control plane, and a fixed slug would pass once. */
 function unique(prefix: string): string {
@@ -90,7 +111,7 @@ async function pinTo(page: Page, item: OpenItem): Promise<void> {
 
 test.describe("F4 — a decision is a write, and the log is where it lands", () => {
   test.beforeEach(async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the backend is not reachable — run `nem up`");
+    await skipUnlessStackIsUp(page);
     // ADR-0062. After the stack check, because a missing backend is the more
     // useful thing to be told first: sign-in would fail too, and reporting the
     // session before the stack would send somebody looking at the wrong half.
@@ -238,7 +259,7 @@ test.describe("F4 — a decision is a write, and the log is where it lands", () 
 
 test.describe("F5 — the guardrail is the server's, and the screen says so", () => {
   test.beforeEach(async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the backend is not reachable — run `nem up`");
+    await skipUnlessStackIsUp(page);
     // ADR-0062. After the stack check, because a missing backend is the more
     // useful thing to be told first: sign-in would fail too, and reporting the
     // session before the stack would send somebody looking at the wrong half.
@@ -340,29 +361,37 @@ test.describe("F5 — the guardrail is the server's, and the screen says so", ()
 
 test.describe("F6 — a city is provisioned through the UI, not through SQL", () => {
   test.beforeEach(async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the backend is not reachable — run `nem up`");
+    await skipUnlessStackIsUp(page);
     // ADR-0062. After the stack check, because a missing backend is the more
     // useful thing to be told first: sign-in would fail too, and reporting the
     // session before the stack would send somebody looking at the wrong half.
     await signInAsOperator(page);
   });
 
-  test("a tenant is provisioned, given an invented category, and published", async ({ page }) => {
+  test("a city's own user cannot provision another city, and is told why", async ({ page }) => {
+    // ADR-0079. The console signs in a person *in one city*, and creating a
+    // city is a platform operator's act (`tenants:provision`, which no tenant
+    // role carries). Under ADR-0062 the shared control-plane token could do
+    // anything, so this used to provision; now the refusal is the assertion.
+    // Provisioning from a platform console is a D1 item (docs/DELIVERY-PLAN.md).
+    await page.goto(`${CONSOLE}/control`);
+
+    await page.getByLabel("Slug", { exact: true }).first().fill(unique("gate-city"));
+    await page.getByLabel("Name", { exact: true }).fill("Gate City");
+    await page.getByRole("button", { name: /^provision$/i }).click();
+
+    const form = page.locator("form", { has: page.getByLabel("Slug", { exact: true }) });
+    await expect(form.locator("[role='status']").first()).toContainText(/tenants:provision/, {
+      timeout: 30_000,
+    });
+  });
+
+  test("a city defines an invented category and publishes itself", async ({ page }) => {
     // Phase 5's own gate, re-run through the surface a solutions engineer would
     // actually use. Every step below is a control on the screen; nothing here
     // touches the API directly, because "through the UI" is the claim.
     await page.goto(`${CONSOLE}/control`);
-
-    const slug = unique("gate-city");
-    await page.getByLabel("Slug", { exact: true }).first().fill(slug);
-    await page.getByLabel("Name", { exact: true }).fill("Gate City");
-    await page.getByRole("button", { name: /^provision$/i }).click();
-
-    const provisioned = page.locator("form", { has: page.getByLabel("Slug", { exact: true }) });
-    await expect(provisioned.locator("[role='status']").first()).toContainText(
-      new RegExp(`provisioned ${slug}`, "i"),
-      { timeout: 30_000 },
-    );
+    const slug = OWN_TENANT_SLUG;
 
     // An *invented* taxonomy, not a template's: Phase 5's claim is that a
     // deployment can define a category this repository has never heard of.

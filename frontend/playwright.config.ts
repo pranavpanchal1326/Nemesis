@@ -13,9 +13,32 @@ import { defineConfig, devices } from "@playwright/test";
  * disabled at screenshot time, and a fixed viewport and device scale factor.
  * A golden image that depends on how busy the machine was is not a gate.
  */
+/**
+ * The specs that need a live backend and a real signed-in user (ADR-0079).
+ *
+ * CI runs them in the `e2e-live` job against a booted stack. The `frontend`
+ * job has no backend and opts out **by name**, with
+ * `NEMESIS_E2E_WITHOUT_STACK=1`. An explicit opt-out rather than an opt-in
+ * on purpose: a developer who runs `npm run test:e2e` with no stack is told
+ * the console specs need one, instead of seeing a green run that never ran
+ * them (B-S6).
+ *
+ * Whole files match {@link LIVE_STACK_SPECS}. A single console test inside an
+ * otherwise stack-free spec (density, the clay split, the portal's doors) is
+ * tagged {@link LIVE_STACK_TAG} instead, so the file's other tests still run
+ * in the `frontend` job. `e2e-live` runs both: the files by name, the tag by
+ * `--grep`. Since ADR-0079 put `/console` behind a sign-in, a console test
+ * that is in neither set fails in the job with no backend.
+ */
+const LIVE_STACK_SPECS = /console(-gate|-real|-roadmap|-d1)?\.spec\.ts$/;
+const LIVE_STACK_TAG = /@live\b/;
+const WITHOUT_STACK = process.env["NEMESIS_E2E_WITHOUT_STACK"] === "1";
+
 export default defineConfig({
   testDir: "./tests",
   testMatch: /.*\.spec\.ts/,
+  testIgnore: WITHOUT_STACK ? LIVE_STACK_SPECS : [],
+  ...(WITHOUT_STACK ? { grepInvert: LIVE_STACK_TAG } : {}),
   fullyParallel: false,
   workers: 1,
   retries: process.env["CI"] === undefined ? 0 : 1,

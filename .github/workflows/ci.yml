@@ -60,6 +60,15 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy nemesis
 
+      # `nem check` ran these two and CI did not, so a handler change that
+      # dropped a documented header from 32 routes reached a PR with the
+      # committed schema still claiming it. Both build the app in-process and
+      # need no datastore, so they belong in the fast job.
+      - name: Published API contract is intact
+        run: uv run python -m nemesis.api.contract
+      - name: Committed OpenAPI document matches the code
+        run: uv run python -m nemesis.api.openapi_export --check
+
   test:
     name: tests · coverage
     runs-on: ubuntu-latest
@@ -107,9 +116,27 @@ jobs:
           docker logs nemesis-pg
           exit 1
 
+      # The rate limiter's buckets live in Redis. Without it the limiter fails
+      # open by design (docs/runbooks/redis-unavailable.md), which is correct in
+      # production and meant six tests that count requests against a budget
+      # failed on every branch: nothing was ever refused. Same image and
+      # policy as docker-compose.yml, so the suite runs against what ships.
+      - name: Start Redis
+        run: |
+          docker run -d --name nemesis-redis -p 6379:6379 redis:7.4-alpine \
+            redis-server --save "" --maxmemory 192mb --maxmemory-policy noeviction
+          for _ in $(seq 1 20); do
+            if docker exec nemesis-redis redis-cli ping | grep -q PONG; then exit 0; fi
+            sleep 1
+          done
+          echo "::error::redis failed to become ready"
+          docker logs nemesis-redis
+          exit 1
+
       - name: Test
         env:
           NEMESIS_TEST_ADMIN_DSN: postgresql://nemesis:nemesis@localhost:5432/postgres
+          NEMESIS_REDIS_URL: redis://localhost:6379/0
         run: uv run pytest --cov --cov-report=term-missing --cov-report=xml
 
       - uses: actions/upload-artifact@v4
@@ -120,7 +147,9 @@ jobs:
 
       - name: Datastore logs on failure
         if: failure()
-        run: docker logs nemesis-pg
+        run: |
+          docker logs nemesis-pg
+          docker logs nemesis-redis || true
 
   # Migrations must be reversible. A downgrade that was never executed is a
   # rollback plan nobody has tested.
@@ -550,6 +579,9 @@ jobs:
       # reproducibility.
       - name: Browser gates
         run: npm run test:e2e
+        env:
+          # No backend in this job. The console specs run in `e2e-live`.
+          NEMESIS_E2E_WITHOUT_STACK: "1"
 
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -570,6 +602,100 @@ jobs:
           name: storybook
           path: frontend/storybook-static
           retention-days: 14
+
+  # D0's gate: the console driven in a real browser, against a real stack, by
+  # a real signed-in user (ADR-0079). Every step is the path a developer takes
+  # from a clean checkout — `nem up`, `nem seed-demo`, `nem console-operator`
+  # — so if this is green, that path works.
+  #
+  # Not the ML workers: torch makes the image too slow to build per run. So the
+  # review queue is empty here and the specs that need an item skip, visibly,
+  # in the report. NEMESIS_E2E_REQUIRE_STACK turns "backend unreachable" from a
+  # skip into a failure, so this job cannot go green having run nothing.
+  e2e-live:
+    name: frontend · e2e against a live stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Boot the stack and migrate
+        run: |
+          cp .env.example .env
+          docker compose up -d --build postgres redis api
+          for _ in $(seq 1 40); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' \
+                  "$(docker compose ps -q api)")" = "healthy" ]; then
+              break
+            fi
+            sleep 5
+          done
+          docker compose exec -T api alembic upgrade head
+
+      - name: Seed the demo city and its e2e user
+        run: |
+          python scripts/seed_demo.py
+          tenant=$(docker compose exec -T postgres psql -U nemesis -d nemesis -tA \
+            -c "select id from tenants where slug = 'pune-demo'")
+          test -n "$tenant" || { echo "::error::seed-demo created no tenant"; exit 1; }
+          # The password is generated and printed once. Masked before it can
+          # reach a log line, and handed to later steps through GITHUB_ENV only.
+          out=$(python scripts/console_operator.py --tenant "$tenant" --email e2e@example.org)
+          password=$(printf '%s\n' "$out" | sed -n 's/^ *password: //p')
+          test -n "$password" || { echo "::error::console-operator printed no password"; exit 1; }
+          echo "::add-mask::$password"
+          {
+            echo "NEMESIS_E2E_EMAIL=e2e@example.org"
+            echo "NEMESIS_E2E_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+          {
+            echo "NEMESIS_API_URL=http://127.0.0.1:8000"
+            echo "NEMESIS_TENANT_ID=$tenant"
+            echo "NEMESIS_CONSOLE_SECRET=$(openssl rand -hex 32)"
+          } > frontend/.env.local
+
+      - name: Install the frontend and its browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Console specs, signed in
+        working-directory: frontend
+        env:
+          NEMESIS_E2E_REQUIRE_STACK: "1"
+        run: >-
+          npx playwright test tests/console-gate.spec.ts tests/console.spec.ts
+          tests/console-real.spec.ts tests/console-roadmap.spec.ts
+          tests/console-d1.spec.ts
+
+      # The console tests that live in otherwise stack-free specs (density, the
+      # clay split, the portal's doors). The `frontend` job leaves them out by
+      # this tag; without this step nothing would run them at all.
+      - name: Tagged console tests, signed in
+        working-directory: frontend
+        env:
+          NEMESIS_E2E_REQUIRE_STACK: "1"
+        run: npx playwright test --grep @live
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-live
+          path: frontend/playwright-report
+
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose logs
 
   # A14, §E23, §E25 Phase 18. Its own job rather than a step in `frontend`,
   # because it needs a production build and three runs per route — folding that

@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nemesis.api.deps import ConfigDep, SessionDep, TenantDep
+from nemesis.api.deps import SessionDep, TenantDep
 from nemesis.api.errors import (
     HTTP_404_NOT_FOUND,
     HTTP_409_CONFLICT,
@@ -45,7 +45,6 @@ from nemesis.api.errors import (
     ProblemDetailError,
 )
 from nemesis.api.identity_deps import public, requires_or_control_plane_token
-from nemesis.api.v1.control_plane import TokenDep, _require_token
 from nemesis.control_plane import templates
 from nemesis.control_plane.errors import NotFoundError as ControlPlaneNotFoundError
 from nemesis.control_plane.errors import ValidationError as ControlPlaneValidationError
@@ -464,8 +463,6 @@ async def _template_policies(
 async def seed_baselines(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> SeedResponse:
     """The backfill path for tenants provisioned before Phase 6.
 
@@ -486,7 +483,6 @@ async def seed_baselines(
     never provisioned from.
     """
     with tenant_scope(tenant.id):
-        _require_token(settings, token)
         overrides, reasons = await _template_policies(session, tenant_id=tenant.id)
         seeded = await service.seed_baselines(
             session,
@@ -518,8 +514,6 @@ async def draft_policy(
     request: DraftRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> PolicyVersionDetail:
     """Author a revision. It is a draft, and drafts decide nothing.
 
@@ -528,7 +522,6 @@ async def draft_policy(
     silently at 2am — see ``policy.expressions`` on why that is the whole point
     of compiling at document-validation time.
     """
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             version = await service.draft(
@@ -558,11 +551,8 @@ async def update_draft(
     request: UpdateDraftRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> PolicyVersionDetail:
     """Editable only while it is a draft. See ``service.update_draft``."""
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             version = await service.update_draft(
@@ -592,15 +582,12 @@ async def activate_policy(
     request: ActivateRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> ActivationResponse:
     """Supersede whatever was live and put this in its place.
 
     The cache invalidation happens *after* the service call returns, so a failed
     activation cannot leave this process serving a version the database rejected.
     """
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             incumbent = await service.active_version(session, tenant_id=tenant.id, kind=kind)
@@ -634,8 +621,6 @@ async def rollback_policy(
     request: RollbackRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> ActivationResponse:
     """Create a new revision carrying an old one's content, and activate it.
 
@@ -643,7 +628,6 @@ async def rollback_policy(
     named in the request — which is what an operator needs to see, because that
     is the number every subsequent decision will be stamped with.
     """
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             incumbent = await service.active_version(session, tenant_id=tenant.id, kind=kind)
@@ -700,8 +684,6 @@ async def transition_policy(
     request: TransitionRequest,
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> PolicyVersionSummary:
     """``submit``, ``approve``, ``reject``, or ``withdraw``.
 
@@ -710,7 +692,6 @@ async def transition_policy(
     they are the two that change what production does. An endpoint that can
     activate should not be reachable by varying a path segment.
     """
-    _require_token(settings, token)
     action = _SIMPLE_TRANSITIONS.get(verb)
     if action is None:
         raise ProblemDetailError(

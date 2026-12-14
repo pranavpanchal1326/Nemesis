@@ -1,0 +1,61 @@
+/*
+ * §E19.0 — the roles screen. It borrows the work board's vocabulary of
+ * tables, fields and actions (`work.css`); this file holds only what is its
+ * own. No colour, duration or type size is declared here; every one arrives
+ * as a custom property generated from src/design/tokens.json.
+ */
+
+/* A second line in a cell — an email under a name, a code under a role, who
+   delegated a grant. Secondary ink, its own line, never a new column. */
+.roles__sub {
+  display: block;
+  color: var(--role-text-secondary);
+}
+
+.roles__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--density-gutter);
+}
+
+.roles__reason {
+  flex: 1 1 20rem;
+}
+
+.roles__reason .work__field {
+  inline-size: 100%;
+}
+
+.roles__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--density-gutter);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.roles__permissions {
+  list-style: none;
+  padding: 0;
+  margin: calc(var(--density-gutter) / 3) 0 0;
+  display: grid;
+  gap: calc(var(--density-gutter) / 3);
+}
+
+.roles__revoke {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 3);
+}
+
+/* On paper the writes go: a printed grants table is a record, and a revoke
+   button on it is noise. */
+@media print {
+  .roles__revoke,
+  .roles__form,
+  .roles__modes {
+    display: none;
+  }
+}
