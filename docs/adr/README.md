@@ -136,6 +136,7 @@ The concrete signal that should reopen this decision.
 | [0076](0076-the-ssim-delta-is-a-regional-minimum-computed-in-house.md) | The SSIM delta is a regional minimum, computed in house | Accepted | PLT · PROD |
 | [0077](0077-a-citizen-notification-is-not-event-sourced.md) | A citizen notification is not event-sourced | Accepted | PLT · SEC |
 | [0078](0078-the-reporting-device-is-the-citizens-only-identity.md) | The reporting device is the citizen's only identity | Accepted | SEC · PROD |
+| [0080](0080-deploy-to-an-in-country-hyperscaler-region-on-managed-containers.md) | Deploy to an in-country hyperscaler region, on managed containers | Proposed | SRE · SEC |
 
 ## Reserved numbers
 
