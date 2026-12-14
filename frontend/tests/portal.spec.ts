@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAsOperator } from "./fixtures/operator.ts";
+
 /**
  * The two front doors, driven — ADR-0059.
  *
@@ -111,16 +113,25 @@ test.describe("nothing is a dead end", () => {
   // `.each`, and `origin.spec.ts` names its routes the same way for the same
   // reason — a list in the file is a list somebody has to edit when they add a
   // surface, which is exactly the review moment this gate wants.
-  const WAYS: readonly (readonly [name: string, path: string, doors: readonly string[]])[] = [
+  //
+  // The console is behind a sign-in since ADR-0079, so its row signs in and
+  // carries the `@live` tag that keeps it out of the job with no backend.
+  const WAYS: readonly (readonly [
+    name: string,
+    path: string,
+    doors: readonly string[],
+    signedIn?: boolean,
+  ])[] = [
     ["the landing", "/", ["/citizen", "/staff"]],
     ["the citizen surface", "/report", ["/citizen"]],
-    ["the console", "/console", ["/staff"]],
+    ["the console", "/console", ["/staff"], true],
     ["the field app", "/field", ["/staff"]],
     ["a public page", `/${CITY}`, ["/citizen"]],
   ];
 
-  for (const [name, path, doors] of WAYS) {
-    test(`${name} links to a door`, async ({ page }) => {
+  for (const [name, path, doors, signedIn = false] of WAYS) {
+    test(`${name} links to a door`, signedIn ? { tag: "@live" } : {}, async ({ page }) => {
+      if (signedIn) await signInAsOperator(page);
       await page.goto(path);
       const hrefs = await page
         .locator("a[href]")

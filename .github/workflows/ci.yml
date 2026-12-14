@@ -648,6 +648,16 @@ jobs:
         run: >-
           npx playwright test tests/console-gate.spec.ts tests/console.spec.ts
           tests/console-real.spec.ts tests/console-roadmap.spec.ts
+          tests/console-d1.spec.ts
+
+      # The console tests that live in otherwise stack-free specs (density, the
+      # clay split, the portal's doors). The `frontend` job leaves them out by
+      # this tag; without this step nothing would run them at all.
+      - name: Tagged console tests, signed in
+        working-directory: frontend
+        env:
+          NEMESIS_E2E_REQUIRE_STACK: "1"
+        run: npx playwright test --grep @live
 
       - uses: actions/upload-artifact@v4
         if: failure()
