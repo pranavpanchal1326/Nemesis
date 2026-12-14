@@ -52,10 +52,23 @@
     "",
     "The alternative npm offers is `audit fix --force`, which 'fixes' this by",
     "DOWNGRADING deck.gl from 9.4.1 to 9.1.0 — a major step backwards past the",
-    "version §E20's 2D tier is written against. Declined."
+    "version §E20's 2D tier is written against. Declined.",
+    "",
+    "@loaders.gl/compression > fflate — GHSA-px8p-9vwx-vf98 (CVE-2026-45820),",
+    "unzipSync loops forever on a malformed ZIP64 archive. Fixed in 0.7.5, but",
+    "@loaders.gl/compression pins fflate to exactly 0.7.4, up to and including",
+    "4.5.5, the newest 4.x (checked 2026-12-09). 0.7.5 is the patch release on the",
+    "same minor, so the API the loader calls is unchanged. The override is",
+    "scoped to that one parent: three-stdlib (0.6.11) and @types/three (0.8.3)",
+    "already resolve to patched lines and keep their own ranges. Remove this",
+    "entry once a 4.x @loaders.gl/compression depends on fflate >=0.7.5. As with",
+    "image-size, `audit fix --force` would downgrade deck.gl to 9.1.0 instead."
   ],
   "overrides": {
-    "image-size": "^2.1.0"
+    "image-size": "^2.1.0",
+    "@loaders.gl/compression": {
+      "fflate": "0.7.5"
+    }
   },
   "dependencies": {
     "@react-three/drei": "^10.7.8",

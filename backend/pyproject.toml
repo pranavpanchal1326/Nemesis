@@ -48,7 +48,13 @@ dependencies = [
     # three could be exercised in the API image the test suite runs in — so the
     # part of the trust spine with a legal obligation attached would have been
     # the part with no unit tests. Pillow is a ~4MB wheel with no torch in it.
-    "pillow>=11.0.0",
+    #
+    # The floor is 13.0.0 for security, not features: 12.x carries the batch of
+    # decoder advisories 13.0.0 fixed (GHSA-8g5g-8vmr-9782 and ~40 siblings,
+    # several critical). This service decodes images citizens upload, which is
+    # exactly the input those advisories are about. A floor rather than only a
+    # lock bump so `check_dependency_locks.py` fails any lock that drifts below.
+    "pillow>=13.0.0",
 ]
 
 [project.optional-dependencies]
