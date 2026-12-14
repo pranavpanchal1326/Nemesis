@@ -116,9 +116,27 @@ jobs:
           docker logs nemesis-pg
           exit 1
 
+      # The rate limiter's buckets live in Redis. Without it the limiter fails
+      # open by design (docs/runbooks/redis-unavailable.md), which is correct in
+      # production and meant six tests that count requests against a budget
+      # failed on every branch: nothing was ever refused. Same image and
+      # policy as docker-compose.yml, so the suite runs against what ships.
+      - name: Start Redis
+        run: |
+          docker run -d --name nemesis-redis -p 6379:6379 redis:7.4-alpine \
+            redis-server --save "" --maxmemory 192mb --maxmemory-policy noeviction
+          for _ in $(seq 1 20); do
+            if docker exec nemesis-redis redis-cli ping | grep -q PONG; then exit 0; fi
+            sleep 1
+          done
+          echo "::error::redis failed to become ready"
+          docker logs nemesis-redis
+          exit 1
+
       - name: Test
         env:
           NEMESIS_TEST_ADMIN_DSN: postgresql://nemesis:nemesis@localhost:5432/postgres
+          NEMESIS_REDIS_URL: redis://localhost:6379/0
         run: uv run pytest --cov --cov-report=term-missing --cov-report=xml
 
       - uses: actions/upload-artifact@v4
@@ -129,7 +147,9 @@ jobs:
 
       - name: Datastore logs on failure
         if: failure()
-        run: docker logs nemesis-pg
+        run: |
+          docker logs nemesis-pg
+          docker logs nemesis-redis || true
 
   # Migrations must be reversible. A downgrade that was never executed is a
   # rollback plan nobody has tested.
