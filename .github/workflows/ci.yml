@@ -60,6 +60,15 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy nemesis
 
+      # `nem check` ran these two and CI did not, so a handler change that
+      # dropped a documented header from 32 routes reached a PR with the
+      # committed schema still claiming it. Both build the app in-process and
+      # need no datastore, so they belong in the fast job.
+      - name: Published API contract is intact
+        run: uv run python -m nemesis.api.contract
+      - name: Committed OpenAPI document matches the code
+        run: uv run python -m nemesis.api.openapi_export --check
+
   test:
     name: tests · coverage
     runs-on: ubuntu-latest
