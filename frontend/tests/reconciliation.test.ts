@@ -134,11 +134,11 @@ const EVIDENCE: Readonly<Record<string, Evidence>> = {
     source: ["src/citizen/DedupPayoff.tsx"],
   },
   "Severity breakdown panel": {
-    // Component REAL over SIMULATED data: the rubric opens, and the fields it
-    // would print return null. `<SeverityWhy>` carries the chip for exactly
-    // that reason, which is why this row is not finished and must not be.
-    tests: ["tests/citizen.spec.ts"],
-    source: ["src/citizen/SeverityWhy.tsx", "src/lib/severity.ts"],
+    // REAL over REAL since D1 (FE-6): the projection writes the breakdown, and
+    // `<SeverityWhy>` renders its working through `explain`, which is asserted
+    // to reproduce the score — or to say that it does not.
+    tests: ["tests/citizen.spec.ts", "tests/d1-screens.test.ts"],
+    source: ["src/citizen/SeverityWhy.tsx", "src/lib/severity.ts", "src/lib/severity-breakdown.ts"],
   },
   "Cluster-merge hero, live": {
     tests: ["tests/story.spec.ts", "tests/story-live.test.ts"],
@@ -220,16 +220,22 @@ const EVIDENCE: Readonly<Record<string, Evidence>> = {
     source: ["src/public/share-card.tsx"],
   },
   "Role-based console shells": {
-    tests: ["tests/console-roadmap.spec.ts", "tests/console-screens.test.ts"],
-    source: ["src/console/roadmap/Roles.tsx"],
-    screens: ["roles"],
+    tests: ["tests/console-d1.spec.ts", "tests/d1-screens.test.ts", "tests/console-auth.test.ts"],
+    source: [
+      "src/console/roles/RolesScreen.tsx",
+      "src/console/roles/GrantForm.tsx",
+      "src/console/roles/RevokeGrant.tsx",
+      "src/console/roles/grants.ts",
+      "src/server/access-data.ts",
+    ],
+    screens: ["roles", "account"],
   },
   "Command view SLA countdowns": {
-    // ROADMAP over a REAL screen, and deliberately so: the command view carries
-    // real queue figures and renders the breach line's chip and the sentence it
-    // will say, rather than a number it cannot know.
-    tests: ["tests/console.spec.ts"],
-    source: ["src/console/CommandView.tsx"],
+    // REAL since D1: the breach line is counted from live work orders by
+    // `breachSummary`, which is asserted on its own, and says when it saw only
+    // one page rather than presenting a partial count as the whole.
+    tests: ["tests/console.spec.ts", "tests/d1-screens.test.ts"],
+    source: ["src/console/CommandView.tsx", "src/console/work/board.ts", "src/server/work-data.ts"],
   },
   "Area view + underreporting signal": {
     tests: ["tests/console-roadmap.spec.ts"],
@@ -237,17 +243,27 @@ const EVIDENCE: Readonly<Record<string, Evidence>> = {
     screens: ["area"],
   },
   "Work order, assignment, contractor picker, budget entry": {
-    tests: ["tests/console-roadmap.spec.ts"],
-    source: ["src/console/roadmap/WorkOrder.tsx"],
+    tests: ["tests/console-d1.spec.ts", "tests/d1-screens.test.ts"],
+    source: [
+      "src/console/work/WorkBoard.tsx",
+      "src/console/work/WorkOrderPanel.tsx",
+      "src/console/work/board.ts",
+      "src/server/work-data.ts",
+    ],
     screens: ["work"],
   },
   "Milestone gate strip": {
-    tests: ["tests/console-roadmap.spec.ts"],
-    source: ["src/console/roadmap/WorkOrder.tsx"],
+    tests: ["tests/console-d1.spec.ts"],
+    source: ["src/console/work/WorkOrderPanel.tsx"],
   },
   "Closure gates + SSIM display": {
-    tests: ["tests/console-roadmap.spec.ts"],
-    source: ["src/console/roadmap/Closure.tsx", "src/components/BeforeAfter.tsx"],
+    tests: ["tests/console-d1.spec.ts", "tests/d1-screens.test.ts"],
+    source: [
+      "src/console/closure/ClosureConsole.tsx",
+      "src/console/closure/closure.ts",
+      "src/citizen/ClosureConfirm.tsx",
+      "src/citizen/ClosureInbox.tsx",
+    ],
     screens: ["closure"],
   },
   "Money view": {

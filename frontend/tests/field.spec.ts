@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
 import { test } from "./fixtures/origin.ts";
+import { LIVE, needsBackend } from "./fixtures/stack.ts";
 
 /**
  * The Phase 22 gate — §E21, §E25, F17, M11.
@@ -197,83 +198,85 @@ test.describe("§E21 — the field surface", () => {
 // --------------------------------------------------------------------------
 
 test.describe("§E25 Phase 22 — the gate", () => {
-  test("captures fully offline, survives a reload, and sends on reconnect", async ({
-    page,
-    context,
-  }) => {
-    await page.goto(FIELD);
-    await waitForCapture(page);
-    // The reload below happens with the network down, so the shell has to come
-    // from somewhere. That somewhere is the worker, and this is the line that
-    // makes this case a test of the whole §E21 story rather than of IndexedDB
-    // in isolation.
-    const cached = await workerReady(page);
+  test(
+    "captures fully offline, survives a reload, and sends on reconnect",
+    LIVE,
+    async ({ page, context }) => {
+      await page.goto(FIELD);
+      await waitForCapture(page);
+      // The reload below happens with the network down, so the shell has to come
+      // from somewhere. That somewhere is the worker, and this is the line that
+      // makes this case a test of the whole §E21 story rather than of IndexedDB
+      // in isolation.
+      const cached = await workerReady(page);
 
-    // --- offline ---------------------------------------------------------
-    await context.setOffline(true);
-    await capture(page);
+      // --- offline ---------------------------------------------------------
+      await context.setOffline(true);
+      await capture(page);
 
-    // The row exists with the network down. Nothing was posted, and nothing
-    // was lost: the queue is the only writer of a submission (ADR-0056), so
-    // this is the same code path a perfect connection takes.
-    await expect(page.locator(ROWS)).toHaveCount(1, { timeout: 30_000 });
-    await expect(page.locator(ROWS).first()).not.toHaveAttribute("data-state", "sent");
+      // The row exists with the network down. Nothing was posted, and nothing
+      // was lost: the queue is the only writer of a submission (ADR-0056), so
+      // this is the same code path a perfect connection takes.
+      await expect(page.locator(ROWS)).toHaveCount(1, { timeout: 30_000 });
+      await expect(page.locator(ROWS).first()).not.toHaveAttribute("data-state", "sent");
 
-    // --- the killed app --------------------------------------------------
-    // A reload is the strongest thing Playwright can do to a page that stands
-    // in for the operating system killing a tab: it destroys every bit of
-    // in-memory state the app had. Anything that survives it survived because
-    // it was written down.
-    //
-    // Reloaded **still offline**, which is the real scenario — a phone killed
-    // in a basement is reopened in the same basement.
-    if (cached) {
-      await page.reload();
+      // --- the killed app --------------------------------------------------
+      // A reload is the strongest thing Playwright can do to a page that stands
+      // in for the operating system killing a tab: it destroys every bit of
+      // in-memory state the app had. Anything that survives it survived because
+      // it was written down.
+      //
+      // Reloaded **still offline**, which is the real scenario — a phone killed
+      // in a basement is reopened in the same basement.
+      if (cached) {
+        await page.reload();
 
-      // The shell came from the service worker. That is §E21's PWA clause, and
-      // it is the reason the reload above resolved at all with no network.
-      await expect(page.getByRole("heading", { name: /waiting to send/i })).toBeVisible({
-        timeout: 30_000,
+        // The shell came from the service worker. That is §E21's PWA clause, and
+        // it is the reason the reload above resolved at all with no network.
+        await expect(page.getByRole("heading", { name: /waiting to send/i })).toBeVisible({
+          timeout: 30_000,
+        });
+
+        // **And the submission survived**, which is the gate's actual clause:
+        // *without duplicating or losing*. Read from the store rather than from
+        // the rendered list, and the difference is a measured dev-server
+        // limitation rather than a convenience — see the note above `survived()`.
+        expect(await survived(page)).toBe(1);
+      }
+
+      // --- reconnect -------------------------------------------------------
+      await context.setOffline(false);
+      // Reloaded once more, online. On the production build this is unnecessary —
+      // the page is alive and the `online` listener drains it where it stands —
+      // but on the dev server the offline reload above left an un-hydrated shell
+      // (see `survived()`), and a page whose JavaScript never ran cannot drain
+      // anything. It is also exactly what a field hand does: walks out of the
+      // basement and opens the app again.
+      if (cached) await page.reload();
+      await waitForCapture(page);
+
+      await needsBackend(
+        page,
+        "no backend is answering to sync to — the offline half above still ran",
+      );
+
+      // `online` fires on the page, the queue drains itself, and nothing in this
+      // test touches the send button.
+      await expect(page.locator(`${ROWS}[data-state="sent"]`)).toHaveCount(1, {
+        timeout: 90_000,
       });
 
-      // **And the submission survived**, which is the gate's actual clause:
-      // *without duplicating or losing*. Read from the store rather than from
-      // the rendered list, and the difference is a measured dev-server
-      // limitation rather than a convenience — see the note above `survived()`.
-      expect(await survived(page)).toBe(1);
-    }
+      // **Exactly one.** The whole idempotency argument, observed: one draft, one
+      // key, one row, one complaint — through an offline capture, a restart and
+      // a drain.
+      await expect(page.locator(ROWS)).toHaveCount(1);
+    },
+  );
 
-    // --- reconnect -------------------------------------------------------
-    await context.setOffline(false);
-    // Reloaded once more, online. On the production build this is unnecessary —
-    // the page is alive and the `online` listener drains it where it stands —
-    // but on the dev server the offline reload above left an un-hydrated shell
-    // (see `survived()`), and a page whose JavaScript never ran cannot drain
-    // anything. It is also exactly what a field hand does: walks out of the
-    // basement and opens the app again.
-    if (cached) await page.reload();
-    await waitForCapture(page);
-
-    const backend = await page.request.get("/api/realtime").catch(() => null);
-    test.skip(backend?.ok() !== true, "no backend to sync to — the offline half above still ran");
-
-    // `online` fires on the page, the queue drains itself, and nothing in this
-    // test touches the send button.
-    await expect(page.locator(`${ROWS}[data-state="sent"]`)).toHaveCount(1, {
-      timeout: 90_000,
-    });
-
-    // **Exactly one.** The whole idempotency argument, observed: one draft, one
-    // key, one row, one complaint — through an offline capture, a restart and
-    // a drain.
-    await expect(page.locator(ROWS)).toHaveCount(1);
-  });
-
-  test("a second attempt on the same submission does not file it twice", async ({ page }) => {
+  test("a second attempt on the same submission does not file it twice", LIVE, async ({ page }) => {
     await page.goto(FIELD);
     await waitForCapture(page);
-    const backend = await page.request.get("/api/realtime").catch(() => null);
-    test.skip(backend?.ok() !== true, "no backend to file against");
+    await needsBackend(page);
 
     await capture(page);
     await expect(page.locator(`${ROWS}[data-state="sent"]`)).toHaveCount(1, {

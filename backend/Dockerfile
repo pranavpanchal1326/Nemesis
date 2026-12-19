@@ -37,10 +37,20 @@ ARG INSTALL_ML=false
 # api image installs no mediapipe, so it gets none of it: libgl1 alone drags in
 # mesa, libx11 and libxml2, each with open CVEs and no caller in that image.
 # glib is `libglib2.0-0t64` on trixie (the 64-bit time_t transition renamed it).
+#
+# No `libpq5`. `psycopg[binary]` brings its own libpq and asyncpg speaks the
+# protocol itself, so nothing in the image ever linked the system one — and it
+# was the only package pulling in krb5, LDAP and SASL, which arrive with open
+# CVEs and no caller.
+#
+# Perl goes last. `perl-base` is in every Debian image because packages' install
+# scripts are written in it, and those are the only thing here that runs it: once
+# nothing more will be installed it is an interpreter with open critical CVEs and
+# no caller. dpkg marks it `Essential`, hence the force flags. Whatever needs apt
+# goes above that line.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
-        libpq5 \
         procps \
     && if [ "$INSTALL_ML" = "true" ]; then \
         apt-get install -y --no-install-recommends \
@@ -49,7 +59,8 @@ RUN apt-get update \
             libegl1 \
             libgles2 ; \
     fi \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && dpkg --purge --force-remove-essential --force-depends perl-base
 
 COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /usr/local/bin/uv
 

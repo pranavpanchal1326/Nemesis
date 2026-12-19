@@ -2,6 +2,7 @@ import { notTranslatable, t, type Strings } from "@/lib/i18n/strings";
 import { HonestyTable } from "@/public/HonestyTable";
 
 import { ACTS, type ActId } from "./acts";
+import { Ways } from "./Ways";
 import "./story.css";
 
 /**
@@ -35,9 +36,9 @@ import "./story.css";
  * asked their operating system for reduced motion has said something (`tier.ts`
  * argues that at length), and answering it with an animation-free page that
  * still needs a renderer, a scroll hijack and 300 KB of film would be answering
- * a different request. This tier renders on the server and hydrates nothing —
- * which also makes it exactly what §E13 Tier D needs, one rung down, with the
- * pictures dropping out and the words staying.
+ * a different request. This tier renders on the server and needs no script to
+ * work — which also makes it exactly what §E13 Tier D needs, one rung down, with
+ * the pictures dropping out and the words staying.
  */
 
 const FRAME_VIEWBOX = "0 0 320 240";
@@ -52,6 +53,7 @@ export function Storyboard({
 }) {
   return (
     <div className="storyboard" data-tier-surface="storyboard">
+      <Ways strings={strings} className="storyboard__ways" />
       <h1 className="type-display-1">{t(strings, "story.storyboard.heading")}</h1>
       <p className="type-body">{t(strings, "story.storyboard.note")}</p>
       <p className="type-heading">{t(strings, "story.motto")}</p>

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signInAsOperator } from "./fixtures/operator.ts";
+import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
+
 /**
  * The two front doors, driven — ADR-0059.
  *
@@ -29,13 +32,19 @@ async function cardHrefs(page: Page, path: string): Promise<string[]> {
 }
 
 test.describe("§E14.4 — the resident's door", () => {
-  test("names itself, and offers what a resident can do", async ({ page }) => {
+  test("names itself, and offers a way to report", async ({ page }) => {
     await page.goto("/citizen");
     await expect(page.locator("h1")).toHaveText("For residents");
+    expect(await cardHrefs(page, "/citizen"), "the report card").toContain("/report");
+  });
 
+  // Its own test because it is only true of a deployment that names a published
+  // city (`NEMESIS_STORY_TENANT`). One that does not leaves these two cards out
+  // rather than pointing them at a guess, which `tests/portal.test.ts` asserts.
+  test("offers what the city publishes", LIVE, async ({ page }) => {
+    await needsPublishedCity(page);
     const hrefs = await cardHrefs(page, "/citizen");
-    expect(hrefs, "the report card").toContain("/report");
-    expect(hrefs, "the city index").toContain(`/${CITY}`);
+    expect(hrefs, "the city index — is NEMESIS_STORY_TENANT set?").toContain(`/${CITY}`);
     expect(hrefs, "the honesty table").toContain(`/${CITY}/honesty`);
   });
 
@@ -111,16 +120,25 @@ test.describe("nothing is a dead end", () => {
   // `.each`, and `origin.spec.ts` names its routes the same way for the same
   // reason — a list in the file is a list somebody has to edit when they add a
   // surface, which is exactly the review moment this gate wants.
-  const WAYS: readonly (readonly [name: string, path: string, doors: readonly string[]])[] = [
+  //
+  // The console is behind a sign-in since ADR-0079, so its row signs in and
+  // carries the `@live` tag that keeps it out of the job with no backend.
+  const WAYS: readonly (readonly [
+    name: string,
+    path: string,
+    doors: readonly string[],
+    signedIn?: boolean,
+  ])[] = [
     ["the landing", "/", ["/citizen", "/staff"]],
     ["the citizen surface", "/report", ["/citizen"]],
-    ["the console", "/console", ["/staff"]],
+    ["the console", "/console", ["/staff"], true],
     ["the field app", "/field", ["/staff"]],
     ["a public page", `/${CITY}`, ["/citizen"]],
   ];
 
-  for (const [name, path, doors] of WAYS) {
-    test(`${name} links to a door`, async ({ page }) => {
+  for (const [name, path, doors, signedIn = false] of WAYS) {
+    test(`${name} links to a door`, signedIn ? { tag: "@live" } : {}, async ({ page }) => {
+      if (signedIn) await signInAsOperator(page);
       await page.goto(path);
       const hrefs = await page
         .locator("a[href]")

@@ -24,19 +24,17 @@ property ``control_plane.provisioning`` is built around.
 
 from __future__ import annotations
 
-import hmac
 import uuid
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Final
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nemesis.api.deps import ConfigDep, SessionDep, TenantDep
 from nemesis.api.errors import (
-    HTTP_403_FORBIDDEN,
     HTTP_404_NOT_FOUND,
     HTTP_409_CONFLICT,
     HTTP_422_UNPROCESSABLE,
@@ -44,7 +42,6 @@ from nemesis.api.errors import (
     ProblemDetailError,
 )
 from nemesis.api.identity_deps import public, requires_or_control_plane_token
-from nemesis.config import Settings
 from nemesis.control_plane import (
     calendars,
     locales,
@@ -200,30 +197,6 @@ class TemplateResponse(ApiModel):
 # ---------------------------------------------------------------------------
 
 
-def _require_token(settings: Settings, supplied: str | None) -> None:
-    """Constant-time comparison against the configured control-plane token.
-
-    ``hmac.compare_digest`` rather than ``==``: the comparison is against a
-    caller-supplied string, and a short-circuiting comparison leaks the length
-    of the shared prefix. That is a small leak against a token an attacker can
-    guess at over the network, and it costs one function call to close.
-    """
-    expected = settings.control_plane_token.get_secret_value()
-    if supplied is None or not hmac.compare_digest(supplied, expected):
-        raise ProblemDetailError(
-            status_code=HTTP_403_FORBIDDEN,
-            title="Control-plane token required",
-            detail=(
-                f"Supply the {CONTROL_PLANE_TOKEN_HEADER} header. Control-plane "
-                f"writes redefine what a complaint means and are not open."
-            ),
-            problem_type=f"{PROBLEM_BASE}/control-plane-forbidden",
-        )
-
-
-TokenDep = Annotated[str | None, Header(alias=CONTROL_PLANE_TOKEN_HEADER)]
-
-
 def _translate(error: ControlPlaneError) -> ProblemDetailError:
     """One mapping from service errors to the RFC 9457 contract.
 
@@ -297,9 +270,7 @@ async def list_templates() -> list[TemplateResponse]:
 )
 async def provision_tenant(
     session: SessionDep,
-    settings: ConfigDep,
     request: ProvisioningRequest,
-    token: TokenDep = None,
 ) -> ProvisioningResult:
     """Create a tenant and everything it needs, in one transaction.
 
@@ -312,7 +283,6 @@ async def provision_tenant(
     ``provisioning`` passes the id explicitly to every write, which is what the
     event store's ``tenant_id`` parameter is for.
     """
-    _require_token(settings, token)
     try:
         return await provisioning.provision(
             session, request=request, correlation_id=get_correlation_id()
@@ -356,7 +326,6 @@ async def set_publication(
     body: PublicationSpec,
     session: SessionDep,
     settings: ConfigDep,
-    token: TokenDep = None,
 ) -> PublicationResponse:
     """ADR-0046 — the one route that decides whether §26.4 answers for a tenant.
 
@@ -371,7 +340,6 @@ async def set_publication(
     through the same door: a one-way door on a disclosure is not a control, it
     is a control that has been used once.
     """
-    _require_token(settings, token)
     try:
         state = await publication.set_publication(
             session,
@@ -409,8 +377,6 @@ async def set_tenant_locales(
     slug: str,
     body: LocaleSpec,
     session: SessionDep,
-    settings: ConfigDep,
-    token: TokenDep = None,
 ) -> LocaleResponse:
     """A2 — the door Phase 18's gate needs.
 
@@ -425,7 +391,6 @@ async def set_tenant_locales(
     A PUT rather than a POST: the body states the desired list, so re-sending it
     is safe and two operators running the same deployment script converge.
     """
-    _require_token(settings, token)
     try:
         state = await locales.set_locales(
             session,
@@ -494,11 +459,8 @@ async def get_taxonomy(
 async def create_taxonomy_node(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     spec: TaxonomyNodeSpec,
-    token: TokenDep = None,
 ) -> TaxonomyNodeResponse:
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             node = await taxonomy.create_node(session, tenant_id=tenant.id, spec=spec)
@@ -523,10 +485,8 @@ async def create_taxonomy_node(
 async def patch_taxonomy_node(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     key: str,
     changes: TaxonomyNodeUpdate,
-    token: TokenDep = None,
 ) -> TaxonomyNodeResponse:
     """Partial update, including reparenting the whole subtree.
 
@@ -535,7 +495,6 @@ async def patch_taxonomy_node(
     (``is_active=false``) is the operation — and it is reversible, which
     deletion is not.
     """
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             node = await taxonomy.update_node(
@@ -594,14 +553,11 @@ async def get_subtree(
 async def put_prompt_set(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     spec: PromptSetSpec,
-    token: TokenDep = None,
 ) -> dict[str, str]:
     """PUT, not POST: the resource is ``(node, locale, encoder)`` and it is
     replaced wholesale. Phase 9's loop is measure → edit prompts → measure, and
     an append-only endpoint would accumulate every rejected experiment."""
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             prompt_set = await taxonomy.upsert_prompt_set(session, tenant_id=tenant.id, spec=spec)
@@ -682,11 +638,8 @@ async def get_departments(
 async def create_department(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     spec: DepartmentSpec,
-    token: TokenDep = None,
 ) -> DepartmentResponse:
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             department = await organisation.create_department(
@@ -751,11 +704,8 @@ async def get_zones(
 async def create_zone(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     spec: ZoneSpec,
-    token: TokenDep = None,
 ) -> OrgUnitResponse:
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             zone = await organisation.create_zone(session, tenant_id=tenant.id, spec=spec)
@@ -814,11 +764,8 @@ class RegisteredContractorResponse(ApiModel):
 async def register_contractor(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     spec: ContractorSpec,
-    token: TokenDep = None,
 ) -> RegisteredContractorResponse:
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             contractor = await organisation.register_contractor(
@@ -843,11 +790,8 @@ async def register_contractor(
 async def certify_contractor(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     spec: CertificationSpec,
-    token: TokenDep = None,
 ) -> dict[str, str]:
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             certification = await organisation.certify(session, tenant_id=tenant.id, spec=spec)
@@ -904,11 +848,8 @@ async def get_calendars(tenant: TenantDep, session: SessionDep) -> list[Calendar
 async def create_calendar(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     spec: CalendarSpec,
-    token: TokenDep = None,
 ) -> CalendarResponse:
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             calendar = await calendars.create_calendar(session, tenant_id=tenant.id, spec=spec)
@@ -1008,12 +949,9 @@ async def preview_deadline(
 async def put_translations(
     tenant: TenantDep,
     session: SessionDep,
-    settings: ConfigDep,
     bundle: TranslationBundle,
-    token: TokenDep = None,
 ) -> dict[str, int | str]:
     """The Phase 5 requirement in one endpoint: a new language is an import."""
-    _require_token(settings, token)
     with tenant_scope(tenant.id):
         try:
             written = await i18n.import_bundle(session, tenant_id=tenant.id, bundle=bundle)

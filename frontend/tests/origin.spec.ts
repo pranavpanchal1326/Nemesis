@@ -1,6 +1,7 @@
 import { test as base, expect, type Page } from "@playwright/test";
 
 import { collectOffOrigin, isOffOrigin, test } from "./fixtures/origin.ts";
+import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
 /**
  * A13 — every route, every resource type.
@@ -50,15 +51,6 @@ const LIVE_ROUTES: readonly (readonly [name: string, path: string])[] = [
   ["the city index", `/${CITY}`],
 ];
 
-async function stackIsUp(page: Page): Promise<boolean> {
-  try {
-    const response = await page.request.get(`/${CITY}`);
-    return response.ok() && (await response.text()).includes("Published by");
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Load a page the way a visitor does, and wait for the requests that arrive
  * after first paint.
@@ -84,8 +76,8 @@ test.describe("§6 Principle #6 — no request leaves the origin", () => {
   }
 
   for (const [name, path] of LIVE_ROUTES) {
-    test(`${name} — ${path}`, async ({ page }) => {
-      test.skip(!(await stackIsUp(page)), "the stack is not running");
+    test(`${name} — ${path}`, LIVE, async ({ page }) => {
+      await needsPublishedCity(page);
       await settle(page, path);
       await expect(page.locator("body")).toBeVisible();
     });

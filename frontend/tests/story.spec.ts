@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { test } from "./fixtures/origin.ts";
+import { hideTransportNotice, LIVE, needsFilm } from "./fixtures/stack.ts";
 import { ACT_IDS } from "../src/story/acts.ts";
 
 /**
@@ -30,6 +31,11 @@ import { ACT_IDS } from "../src/story/acts.ts";
  *
  * **The live half needs the backend running**, and skips loudly rather than
  * passing vacuously — the same rule `tests/citizen.spec.ts` states at length.
+ * What needs only a published city is tagged `@live` and runs in CI. Two sets
+ * are not: the cases that wait on the pipeline's workers (Acts 5 and 6), and the
+ * picture per act. A runner with no GPU never draws the model, so all nine come
+ * out as the same stage with the figure in a different pose, at forty seconds
+ * each; they are `nem web-golden`'s to compare.
  *
  * **Headless Chromium reports `prefers-reduced-motion: reduce` by default**,
  * which would silently run every case below on the storyboard rung. Found by
@@ -86,23 +92,6 @@ const PHOTO = join(
 
 /** §E10.2 puts every id, hash, coordinate and timestamp in the data face. */
 const VOLATILE = ".type-mono-data";
-
-/**
- * Whether there is a film to run at all.
- *
- * **Not `/api/realtime`.** That handler answers from configuration —
- * `available: true` means a tenant id is *set*, not that anything is listening
- * — so a spec that skipped on it would run the live gates against a stopped
- * backend and report failures that are not defects. This asks the question the
- * film actually depends on: did a server render of the proof route reach the
- * published zone index and find a centroid to put a camera over? Only then is
- * `<Walk>` in the DOM.
- */
-async function cityIsPublished(page: Page): Promise<boolean> {
-  const response = await page.goto(`${PROOF}&t=0`);
-  if (response === null) return false;
-  return (await page.locator('[data-story="walk"]').count()) > 0;
-}
 
 /**
  * File a real report **through the film's own Act 4**.
@@ -235,11 +224,8 @@ test.describe("F12 — the spine", () => {
     await context.close();
   });
 
-  test("the walk does not advance while the scroll is still", async ({ page }) => {
-    test.skip(
-      !(await cityIsPublished(page)),
-      "no published city to film — see NEMESIS_STORY_TENANT",
-    );
+  test("the walk does not advance while the scroll is still", LIVE, async ({ page }) => {
+    await needsFilm(page);
     await page.goto(LANDING);
     await settle(page);
     const film = page.locator('[data-story="walk"]');
@@ -255,8 +241,8 @@ test.describe("F12 — the spine", () => {
     expect(await film.getAttribute("data-walk-metres")).toBe(first);
   });
 
-  test("the spine reaches the end of the film, not the end of the page", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test("the spine reaches the end of the film, not the end of the page", LIVE, async ({ page }) => {
+    await needsFilm(page);
     await page.goto(LANDING);
     await settle(page);
     const film = page.locator('[data-story="walk"]');
@@ -290,8 +276,8 @@ test.describe("F12 — the spine", () => {
 // --------------------------------------------------------------------------
 
 test.describe("F13 — the report and the pipeline", () => {
-  test("Act 4 mounts the citizen loop's own capture component", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test("Act 4 mounts the citizen loop's own capture component", LIVE, async ({ page }) => {
+    await needsFilm(page);
     // §E16 Act 4: *"the viewfinder is the real `<ReportCapture>` in DOM"*. The
     // assertion is a comparison rather than a look: whatever `/report` renders
     // in its capture phase, the film's Act 4 renders too. A facsimile would
@@ -308,10 +294,7 @@ test.describe("F13 — the report and the pipeline", () => {
   });
 
   test("Act 5's stamps come from a complaint's own ledger", async ({ page }) => {
-    test.skip(
-      !(await cityIsPublished(page)),
-      "no backend and no published city — run `nem up`, then `nem seed-demo`",
-    );
+    await needsFilm(page);
     await page.goto(`${PROOF}&act=report&f=0.2`);
     await settle(page);
 
@@ -343,8 +326,8 @@ test.describe("F13 — the report and the pipeline", () => {
     }
   });
 
-  test("with nothing in the pipeline, Act 5 says so and stamps nothing", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test("with nothing in the pipeline, Act 5 says so and stamps nothing", LIVE, async ({ page }) => {
+    await needsFilm(page);
     await page.goto(`${PROOF}&act=pipeline&f=0.5`);
     await settle(page);
     // The honest empty state, and the one that proves the gate. Most readers
@@ -360,8 +343,8 @@ test.describe("F13 — the report and the pipeline", () => {
 // --------------------------------------------------------------------------
 
 test.describe("F14 — the merge, the survey and the receipts", () => {
-  test("Act 6 stamps nothing until a real merge arrives", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test("Act 6 stamps nothing until a real merge arrives", LIVE, async ({ page }) => {
+    await needsFilm(page);
     await page.goto(`${PROOF}&act=merge&f=0.55`);
     await settle(page);
 
@@ -372,10 +355,7 @@ test.describe("F14 — the merge, the survey and the receipts", () => {
   });
 
   test("Act 6 stamps a real cluster_match_found — the gate", async ({ page }) => {
-    test.skip(
-      !(await cityIsPublished(page)),
-      "no backend and no published city — run `nem up`, then `nem seed-demo`",
-    );
+    await needsFilm(page);
     test.setTimeout(PIPELINE_TIMEOUT_MS * 4);
 
     // **Nothing is injected.** The gate's own words are *"a scene that can only
@@ -442,8 +422,8 @@ test.describe("F14 — the merge, the survey and the receipts", () => {
     await expect(act.locator(".merge__at")).toContainText(/\d{4}-\d{2}-\d{2}T/);
   });
 
-  test("Act 7's ward field opens a real published ward", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test("Act 7's ward field opens a real published ward", LIVE, async ({ page }) => {
+    await needsFilm(page);
     await page.goto(`${PROOF}&act=city-awake&f=0.9`);
     await settle(page);
 
@@ -472,7 +452,7 @@ test.describe("F14 — the merge, the survey and the receipts", () => {
     await expect(honesty).toContainText(/REAL|SIMULATED|ROADMAP/);
   });
 
-  test("the acts say which of them are real", async ({ page }) => {
+  test("the acts say which of them are real", LIVE, async ({ page }) => {
     await page.goto(LANDING);
     await settle(page);
     const film = page.locator('[data-story="walk"]');
@@ -546,6 +526,22 @@ test.describe("§E13 — the ladder, forced", () => {
     await context.close();
   });
 
+  test("Tier C keeps the two ways in", async ({ browser }) => {
+    // ADR-0059: every surface links to a front door. The links used to belong to
+    // the film, so a reader who had asked for less motion got the nine prints
+    // and no way into the product.
+    const context = await browser.newContext({ reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.goto(LANDING);
+
+    const storyboard = page.locator('[data-tier-surface="storyboard"]');
+    await expect(storyboard).toBeVisible({ timeout: SCENE_TIMEOUT_MS / 2 });
+    for (const door of ["/citizen", "/staff"]) {
+      await expect(storyboard.locator(`a[href="${door}"]`), door).toBeVisible();
+    }
+    await context.close();
+  });
+
   test("Tier C is clean to axe in both scripts", async ({ browser }) => {
     for (const locale of ["en", "mr"]) {
       const context = await browser.newContext({ reducedMotion: "reduce" });
@@ -599,7 +595,7 @@ test.describe("§E24 — a golden image per act", () => {
 
   for (const [act, fraction] of Object.entries(FRACTIONS)) {
     test(`act ${act} at a fixed t`, async ({ page }) => {
-      test.skip(!(await cityIsPublished(page)), "no published city to film");
+      await needsFilm(page);
       test.setTimeout(SCENE_TIMEOUT_MS);
       await page.goto(`${PROOF}&act=${act}&f=${String(fraction)}`);
       await settle(page);
@@ -614,10 +610,26 @@ test.describe("§E24 — a golden image per act", () => {
         timeout: SCENE_TIMEOUT_MS / 2,
       });
 
+      // The rows of the place list are data — which wards have reports on file,
+      // most first — so a baseline taken of one city never matched another, or
+      // the same one a week later. The panel is the design and stays, with the
+      // list held to one height, because a row with a figure in it is not as
+      // tall as a row without. What the rows say is asserted against the model
+      // in `tests/clay.spec.ts`.
+      await page.addStyleTag({
+        content: `.clay-peers__list {
+          visibility: hidden;
+          flex: none !important;
+          block-size: 22rem !important;
+        }`,
+      });
+
       // Ids, hashes and timestamps are masked rather than tolerated: a
       // tolerance wide enough to absorb a changing id is wide enough to absorb
       // a regression.
-      const volatile: Locator[] = await page.locator(VOLATILE).all();
+      // Not the figures in that list: a mask is drawn over a hidden element too,
+      // so masking them would print the data's shape back onto the picture.
+      const volatile: Locator[] = await page.locator(`${VOLATILE}:not(.clay-peers__list *)`).all();
       await expect(page).toHaveScreenshot(`story-${act}.png`, {
         mask: volatile,
         // The default five seconds is a timeout for a page, not for a GPU
@@ -639,7 +651,14 @@ test.describe("§E24 — a golden image per act", () => {
     // a storyboard photographed on a running clock differs from itself by a
     // couple of hundred pixels of ink. The proof route pins the clock, which is
     // what "at a fixed seed" has to mean for a surface printed by a press.
-    await page.goto(`${PROOF}&tier=C`);
+    //
+    // Of a city nobody has published, and with the transport's notice hidden, so
+    // the picture is the same wherever it is taken. The demo city's published
+    // name is printed in one frame and only a running backend supplies it, and a
+    // deployment with no hub prints a notice with today's date above the title:
+    // a baseline captured against a stack could not match in the job without one.
+    await page.goto("/developers/proof/story?tenant=any-city&seed=1&tier=C");
+    await hideTransportNotice(page);
     await settle(page);
     await expect(page.locator('[data-tier-surface="storyboard"]')).toBeVisible();
     await expect(page).toHaveScreenshot("story-storyboard.png", {

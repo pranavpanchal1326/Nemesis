@@ -127,7 +127,15 @@
   gap: 1rem;
 }
 
-.walk__ways a {
+/* The same two links above the nine prints. In the flow rather than fixed: the
+   storyboard is a page with a margin, so there is nothing to float over. */
+.storyboard__ways {
+  display: flex;
+  gap: 1rem;
+}
+
+.walk__ways a,
+.storyboard__ways a {
   color: var(--color-role-text-primary);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;

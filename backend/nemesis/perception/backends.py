@@ -51,6 +51,9 @@ CLIP_SUBDIRECTORY: Final = "clip"
 TEXT_SUBDIRECTORY: Final = "text"
 WHISPER_SUBDIRECTORY: Final = "whisper"
 
+#: What Whisper was trained on, and what faster-whisper takes a bare array to be.
+WHISPER_SAMPLE_RATE: Final = 16_000
+
 
 class OpenClipEncoder:
     """CLIP ViT-B-32, both towers, through ``open_clip``.
@@ -284,12 +287,11 @@ class WhisperTranscriber:
     def transcribe(self, data: bytes, *, locales: Sequence[str]) -> Transcript:
         model = self._ensure()
         started = time.monotonic()
-        # A file-like object rather than a temporary file: faster-whisper hands
-        # it to av/ffmpeg, which reads a stream perfectly well, and a temp file
-        # would put a citizen's unredacted audio on a second disk location with
-        # a second retention story to get wrong (ADR-0031).
+        # Decoded in memory rather than through a temporary file, which would put
+        # a citizen's unredacted audio on a second disk location with a second
+        # retention story to get wrong (ADR-0031).
         segments, info = model.transcribe(
-            io.BytesIO(data),
+            decode_audio(data),
             beam_size=1,
             vad_filter=True,
             # Whichever language the model detects. The hint below is applied
@@ -311,6 +313,48 @@ class WhisperTranscriber:
             duration_seconds=duration,
             model_id=self.model_id,
         )
+
+
+def decode_audio(data: bytes) -> Any:
+    """A clip as the 16 kHz mono float samples Whisper reads.
+
+    **Ours, because faster-whisper's own stopped working and nothing said so.**
+    It opens the clip with a ``metadata_errors`` argument that PyAV 19 removed,
+    so on a freshly built image every voice note raised a ``TypeError``. The
+    stage caught it, as it should, and the report went on with nothing to read.
+    Holding PyAV back would have cured that by putting untrusted audio back
+    through an FFmpeg with forty-three known CVEs (``.grype.yaml``, group 3a).
+
+    The suite cannot run this: PyAV is in the one image it does not run in.
+    ``scripts/check_ml_image.py`` does, in CI, on a clip of every type we accept.
+
+    One packet at a time, so a corrupt one is a gap in the recording rather than
+    the end of it.
+    """
+    import av
+    import numpy as np
+
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=WHISPER_SAMPLE_RATE)
+    chunks: list[Any] = []
+
+    def resample(frame: Any) -> None:
+        # ``None`` in flushes the resampler, and comes straight back out when the
+        # clip was already 16 kHz mono and there was nothing to resample.
+        chunks.extend(out.to_ndarray() for out in resampler.resample(frame) if out is not None)
+
+    with av.open(io.BytesIO(data), mode="r") as container:
+        for packet in container.demux(audio=0):
+            try:
+                frames = packet.decode()
+            except av.error.InvalidDataError:
+                continue
+            for frame in frames:
+                resample(frame)
+    resample(None)
+
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks, axis=1)[0].astype(np.float32) / 32768.0
 
 
 def _prefer_declared(language: str, confidence: float, locales: Sequence[str]) -> tuple[str, float]:
@@ -473,6 +517,7 @@ __all__ = [
     "E5TextEncoder",
     "OpenClipEncoder",
     "WhisperTranscriber",
+    "decode_audio",
     "install_perception_encoders",
     "warm_encoders",
 ]

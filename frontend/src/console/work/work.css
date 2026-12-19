@@ -1,0 +1,397 @@
+/*
+ * §E19.3 — the work board, and §E19.4's closure console, which shares its
+ * vocabulary of sheets, tables and actions.
+ *
+ * No colour, duration or type size is declared here; every one arrives as a
+ * custom property generated from src/design/tokens.json.
+ *
+ * The board is six columns because the lifecycle has six statuses, and they
+ * scroll sideways on a narrow screen rather than wrapping: a wrapped kanban
+ * puts `disputed` under `created`, and the left-to-right order *is* the
+ * lifecycle.
+ */
+
+.work,
+.closure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--density-gutter);
+}
+
+.work__hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.work__toolbar,
+.work__save,
+.work__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--density-gutter);
+}
+
+.work__save {
+  margin-block-start: calc(var(--density-gutter) / 2);
+}
+
+.work__control {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 4);
+}
+
+.work__check {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--density-gutter) / 3);
+  min-block-size: calc(var(--density-row) * 0.8);
+}
+
+.work__field {
+  background: none;
+  border: 1px solid var(--role-rule);
+  color: var(--role-text-primary);
+  padding: calc(var(--density-gutter) / 3) calc(var(--density-gutter) / 2);
+  font-family: inherit;
+  min-block-size: calc(var(--density-row) * 0.8);
+}
+
+textarea.work__field {
+  inline-size: min(100%, 40rem);
+}
+
+.work__action {
+  background: none;
+  border: 1px solid var(--role-rule);
+  color: var(--role-text-primary);
+  padding-inline: var(--density-gutter);
+  min-block-size: calc(var(--density-row) * 0.8);
+  cursor: pointer;
+}
+
+.work__action[disabled] {
+  color: var(--role-text-secondary);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.work__why,
+.work__empty,
+.work__count {
+  color: var(--role-text-secondary);
+}
+
+/* A refusal and a warning share the flag ink, never severity ink: a refused
+   move is a fact about this request, not about the city (§E9.4 rule 1). */
+.work__refused,
+.work__warning {
+  border-inline-start: 3px solid var(--role-flag-hatch);
+  padding-inline-start: var(--density-gutter);
+}
+
+.work__flag,
+[data-flag="over"] {
+  color: var(--role-text-signal);
+}
+
+/* ---- the board ---------------------------------------------------------- */
+
+.work__board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(16rem, 1fr);
+  gap: var(--density-gutter);
+  overflow-x: auto;
+  padding-block-end: calc(var(--density-gutter) / 2);
+}
+
+.work__column {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 2);
+  border-block-start: 1px solid var(--role-rule);
+  padding-block-start: calc(var(--density-gutter) / 2);
+  min-inline-size: 0;
+}
+
+.work__column-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+}
+
+.work__column-count {
+  color: var(--role-text-secondary);
+}
+
+.work__cards,
+.work__trail,
+.work__outcomes,
+.work__unrouted {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 2);
+}
+
+.work__card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: calc(var(--density-gutter) / 3) calc(var(--density-gutter) / 2);
+  align-items: start;
+  border: 1px solid var(--role-rule);
+  padding: calc(var(--density-gutter) / 2);
+}
+
+/* Overdue is a hatch on the edge, the same mark the flag ink makes elsewhere,
+   so it survives a grayscale print. */
+.work__card[data-overdue="true"] {
+  border-inline-start: 3px solid var(--role-flag-hatch);
+}
+
+.work__card[data-open="true"] {
+  border-color: var(--role-text-primary);
+}
+
+.work__card-check {
+  margin-block-start: calc(var(--density-gutter) / 4);
+  min-inline-size: 1.25rem;
+  min-block-size: 1.25rem;
+}
+
+.work__card-open {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 4);
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: start;
+  color: var(--role-text-primary);
+  cursor: pointer;
+  min-inline-size: 0;
+}
+
+.work__card-meta {
+  color: var(--role-text-secondary);
+}
+
+.work__card-severity {
+  grid-column: 2;
+}
+
+/* ---- panel and sheets ---------------------------------------------------- */
+
+.work__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--density-gutter);
+  border: 1px solid var(--role-text-primary);
+  padding: var(--density-gutter);
+}
+
+.work__panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--density-gutter);
+}
+
+.work__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: calc(var(--density-gutter) / 3) var(--density-gutter);
+  margin: 0;
+}
+
+.work__facts dt {
+  color: var(--role-text-secondary);
+}
+
+.work__facts dd {
+  margin: 0;
+}
+
+.work__section,
+.work__bulk {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 3);
+  align-items: start;
+  border-block-start: 1px solid var(--role-rule);
+  padding-block-start: calc(var(--density-gutter) / 2);
+}
+
+.work__line {
+  display: grid;
+  grid-template-columns: max-content minmax(8rem, 14rem) max-content minmax(5rem, 8rem);
+  gap: calc(var(--density-gutter) / 3) calc(var(--density-gutter) / 2);
+  align-items: center;
+}
+
+.work__table {
+  border-collapse: collapse;
+  inline-size: 100%;
+}
+
+.work__table caption {
+  text-align: start;
+  caption-side: bottom;
+  padding-block-start: calc(var(--density-gutter) / 3);
+}
+
+.work__table th,
+.work__table td {
+  text-align: start;
+  padding-block: calc(var(--density-gutter) / 3);
+  padding-inline-end: var(--density-gutter);
+  border-block-end: 1px solid var(--role-rule);
+  vertical-align: baseline;
+}
+
+.work__table thead th {
+  color: var(--role-text-secondary);
+}
+
+.work__table tr[data-cap="true"] th,
+.work__table tr[data-cap="true"] td {
+  color: var(--role-text-secondary);
+}
+
+/* ---- the closure console (§E19.4) --------------------------------------- */
+
+.closure__layout {
+  display: grid;
+  grid-template-columns: minmax(14rem, 20rem) 1fr;
+  gap: var(--density-gutter);
+  align-items: start;
+}
+
+@media (max-width: 48rem) {
+  .closure__layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.closure__lanes,
+.closure__record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--density-gutter);
+}
+
+.closure__lane h2 {
+  margin: 0 0 calc(var(--density-gutter) / 2);
+}
+
+.closure__item {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 4);
+  inline-size: 100%;
+  background: none;
+  border: 1px solid var(--role-rule);
+  color: var(--role-text-primary);
+  padding: calc(var(--density-gutter) / 2);
+  text-align: start;
+  cursor: pointer;
+}
+
+.closure__item[aria-current="true"] {
+  border-color: var(--role-text-primary);
+  border-inline-start-width: 3px;
+}
+
+/* Who closed it. The mark differs by shape for each ending, and an
+   auto-confirmation is set back in the secondary ink — it closed the job, and
+   it is not a citizen's agreement (§44). */
+.closure__by {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--density-gutter) / 2);
+  margin: 0;
+}
+
+.closure__by[data-closed-by="auto_unconfirmed"],
+.closure__by[data-closed-by="pending"],
+.closure__by[data-closed-by="open"] {
+  color: var(--role-text-secondary);
+}
+
+.closure__by-mark,
+.closure__condition-mark {
+  inline-size: 2ch;
+}
+
+.closure__conditions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.closure__condition {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--density-gutter) / 2);
+  min-block-size: calc(var(--density-row) * 0.8);
+  flex-wrap: wrap;
+}
+
+/* Met-ness is a mark plus a weight, never a colour alone (§E9.4 rule 2). */
+.closure__condition[data-met="false"] {
+  color: var(--role-text-secondary);
+}
+
+.closure__result {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 3);
+}
+
+.closure__result[data-passed="false"] {
+  border-inline-start: 3px solid var(--role-flag-hatch);
+  padding-inline-start: var(--density-gutter);
+}
+
+@media print {
+  /* A printed board is a record of where every job stood; the controls go. */
+  .work__toolbar,
+  .work__save,
+  .work__actions,
+  .work__card-check,
+  .work__bulk,
+  .work__panel-head button {
+    display: none;
+  }
+
+  .work__board {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, 1fr);
+    overflow: visible;
+  }
+
+  .work__card,
+  .work__column,
+  .work__table th,
+  .work__table td,
+  .work__section {
+    border-color: var(--color-riso-black);
+  }
+
+  .work__why,
+  .work__card-meta,
+  .work__count,
+  .closure__by,
+  .closure__condition[data-met="false"] {
+    color: var(--color-riso-black);
+  }
+}

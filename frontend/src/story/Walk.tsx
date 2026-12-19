@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ClayEntity } from "@/clay/entities";
@@ -32,6 +31,7 @@ import { bindLenis } from "./lenis-proxy";
 import { Storyboard } from "./Storyboard";
 import { StoryFigure } from "./StoryFigure";
 import { StorySpine, type SpineState } from "./spine";
+import { Ways } from "./Ways";
 import "./story.css";
 
 /**
@@ -340,15 +340,10 @@ export function Walk({
         {t(strings, "story.skip")}
       </a>
 
-      {/* The two front doors, first in the document after the skip link.
-          §E16's film is an argument, not a menu — and until ADR-0059 that was the
-          whole problem: the landing argued beautifully and then left a visitor
-          to guess a URL. These are the two ways in, in the tab order ahead of
-          nine acts of scroll, for the same reason the skip link is. */}
-      <nav className="walk__ways type-micro" aria-label={t(strings, "story.ways")}>
-        <Link href="/citizen">{t(strings, "portal.citizen.title")}</Link>
-        <Link href="/staff">{t(strings, "portal.staff.title")}</Link>
-      </nav>
+      {/* The two front doors, first in the document after the skip link and in
+          the tab order ahead of nine acts of scroll, for the same reason it
+          is. */}
+      <Ways strings={strings} className="walk__ways" />
 
       {/*
         §E12's unmute, beside the skip link and before the film. *"Designed

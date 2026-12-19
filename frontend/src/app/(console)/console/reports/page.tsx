@@ -16,12 +16,12 @@ import { ReportBuilder } from "@/console/roadmap/ReportBuilder";
  */
 export default async function Page() {
   devOnly();
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("reports");
   if (screen === undefined) throw new Error("unknown console screen: reports");
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <ReportBuilder strings={strings} locale={locale} />
       <RoadmapFooter screenId="reports" strings={strings} tenant={publishedTenant() ?? null} />
     </ConsoleShell>

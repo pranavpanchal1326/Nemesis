@@ -23,7 +23,6 @@ dependencies = [
     "redis>=5.2.0",
     "structlog>=24.4.0",
     "python-multipart>=0.0.17",
-    "orjson>=3.10.0",
     # Phase 4 promotes httpx from a test dependency to a runtime one: the
     # webhook dispatcher makes outbound HTTP calls, and it needs an async client
     # with per-request timeouts and redirect control. urllib in a threadpool
@@ -72,6 +71,9 @@ ml = [
     "torch>=2.5.0",
     "open-clip-torch>=2.29.0",
     "faster-whisper>=1.1.0",
+    # Named because `perception.backends` decodes voice notes with it directly.
+    # The floor is the first release on FFmpeg 9.1 (`.grype.yaml`, group 3).
+    "av>=19.1.0",
     "sentence-transformers>=3.3.0",
     "scikit-learn>=1.5.0",
     "scikit-image>=0.24.0",
@@ -194,6 +196,7 @@ module = [
     "celery.*",
     "open_clip.*",
     "faster_whisper.*",
+    "av.*",
     # Phase 9's two remaining inference libraries. Reached only inside the
     # `perception.backends` adapters, which only the worker-ml image can
     # execute — the same reasoning the mediapipe entry below records.

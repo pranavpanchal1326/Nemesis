@@ -1,11 +1,13 @@
 import { ClayScene } from "@/clay/ClayScene";
 import type { ClayWorld } from "@/server/clay-data";
-import { NotWired } from "@/components/NotWired";
+import Link from "next/link";
+
 import { InkFigure } from "@/ink/InkFigure";
 import { plural, t, type Strings } from "@/lib/i18n/strings";
 
 import { ConsolePrint } from "./ConsoleShell";
 import { reasonKey, summarise, type QueuePage } from "./review/queue";
+import type { BreachSummary } from "./work/board";
 import "./console.css";
 
 /**
@@ -18,18 +20,19 @@ import "./console.css";
  * > A dashboard should tell you what to do before it tells you how you are
  * > doing.
  *
- * **The strip is split in two, and that split is the honest part of this
- * screen.** The sentence the blueprint quotes needs three things the contract
- * does not carry: an SLA deadline (Phase 12), an assignment (Phase 14), and a
- * contractor certification per category (Phase 14). Rendering it from fixtures
- * beside real figures would produce a strip where some numbers are measurements
- * and some are decoration, with nothing on screen saying which — the exact
- * §E3.3 failure, on the one surface whose whole job is to tell an officer what
- * to do first.
+ * **The breach line is counted, not estimated** (D1). Overdue work, work
+ * breaching in the next 24 hours, and how many of those have nobody assigned
+ * are read from live work orders by `breachSummary` — one SLA-sorted page, so
+ * the cards nearest their deadline are the ones counted, and the line says when
+ * the city has more live work than that page rather than presenting a partial
+ * count as the whole. When the work orders cannot be read the line says so: an
+ * unreadable deadline is a different fact from nothing breaching, and the
+ * strip on the one screen whose job is to say what to do first must not blur
+ * them.
  *
- * So: what is real is stated as fact, and the breach line is rendered in its
- * own block with the chip on it. A reviewer reading this screen can tell at a
- * glance which half of it the system actually knows.
+ * The blueprint's third clause — *no contractor certified for this category* —
+ * is not on the queue card, and is not drawn. It is stated per work order, in
+ * the candidate list on the work board, where the decision it informs is made.
  *
  * **The left half of the split is the clay engine, and it landed at M8.** The
  * panel holds `<ClayScene>` — the §E26 A7 contract — which brings its own
@@ -48,9 +51,13 @@ export function CommandView({
   page,
   world,
   city,
+  breach,
   children,
 }: {
   readonly strings: Strings;
+  /** §E19.1's breach counts — `fetchBreachSummary()` — or `null` when they
+   *  could not be read. */
+  readonly breach: BreachSummary | null;
   /** The queue, as the server read it, or `null` when that read failed. */
   readonly page: QueuePage | null;
   /** The places, the frame's origin and the season — `fetchClayWorld()`. */
@@ -106,14 +113,38 @@ export function CommandView({
         )}
 
         {/*
-          The line §E19.1 actually quotes, and the reason it is not a number.
-          Phase 12 lands the deadline; until then this says what it would say
-          and does not pretend to know the answer.
+          The line §E19.1 actually quotes. Phase 12 landed the deadline and
+          Phase 14 the assignment, so it is now a count — of work orders, read
+          as this officer, because a deadline belongs to a job and not to a
+          report. `null` (the session cannot read work, or the API did not
+          answer) is said as that rather than as "nothing breaches". The
+          certified-contractor clause is not counted: no read carries it yet,
+          and the sentence is left out rather than estimated.
         */}
-        <p className="command__breach type-caption">
-          <NotWired phase="12" strings={strings} />
-          {t(strings, "strip.breachPending")}
-        </p>
+        <div className="command__breach type-caption">
+          {breach === null ? (
+            <p>{t(strings, "strip.breachUnavailable")}</p>
+          ) : (
+            <>
+              <p>
+                {breach.soon === 0 && breach.overdue === 0
+                  ? t(strings, "strip.clear")
+                  : plural(strings, "strip.breach", breach.soon, { count: breach.soon })}{" "}
+                {breach.soonUnassigned === 0
+                  ? null
+                  : t(strings, "strip.unassigned", { count: breach.soonUnassigned })}
+              </p>
+              {breach.overdue === 0 ? null : (
+                <p>
+                  <Link href="/console/work">
+                    {plural(strings, "strip.overdue", breach.overdue, { count: breach.overdue })}
+                  </Link>
+                </p>
+              )}
+              {breach.truncated ? <p>{t(strings, "strip.truncated")}</p> : null}
+            </>
+          )}
+        </div>
       </ConsolePrint>
 
       <ConsolePrint title={t(strings, "map.title")}>

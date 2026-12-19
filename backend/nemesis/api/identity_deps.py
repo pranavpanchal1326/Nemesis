@@ -368,9 +368,27 @@ def requires_or_control_plane_token(
     """
     declared = permissions.get(permission)
 
-    async def dependency(request: Request, principal: OptionalPrincipalDep) -> Authorized:
+    async def dependency(
+        request: Request,
+        principal: OptionalPrincipalDep,
+        # Declared rather than read off ``request.headers`` so the OpenAPI
+        # document keeps stating the deprecated path while the server still
+        # honours it. A header the server accepts but the schema does not name
+        # is an undocumented way in -- and the generated client stopped seeing
+        # it the day the handlers stopped declaring it themselves (6342520).
+        supplied: Annotated[
+            str | None,
+            Header(
+                alias=CONTROL_PLANE_TOKEN_HEADER,
+                deprecated=True,
+                description=(
+                    "Deprecated shared token, accepted during the Phase 13 migration "
+                    "(ADR-0066). Use a bearer token carrying the route's permission."
+                ),
+            ),
+        ] = None,
+    ) -> Authorized:
         config = settings_of(request)
-        supplied = request.headers.get(CONTROL_PLANE_TOKEN_HEADER)
 
         # The session path is tried first, so a deployment that has migrated
         # never takes the deprecated branch even if a client still sends both.

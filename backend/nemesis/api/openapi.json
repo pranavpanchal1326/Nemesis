@@ -11011,6 +11011,8 @@
         "operationId": "create_calendar_api_v1_control_plane_calendars_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -11023,6 +11025,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -11149,6 +11153,8 @@
         "operationId": "certify_contractor_api_v1_control_plane_certifications_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -11161,6 +11167,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -11231,6 +11239,8 @@
         "operationId": "register_contractor_api_v1_control_plane_contractors_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -11243,6 +11253,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -11370,6 +11382,8 @@
         "operationId": "create_department_api_v1_control_plane_departments_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -11382,6 +11396,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -11575,6 +11591,8 @@
         "operationId": "seed_baselines_api_v1_control_plane_policies_seed_baselines_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -11587,6 +11605,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -11650,6 +11670,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -11662,6 +11684,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -11790,6 +11814,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -11802,6 +11828,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -11952,6 +11980,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -11964,6 +11994,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -12046,6 +12078,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -12058,6 +12092,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -12152,6 +12188,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -12164,6 +12202,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -12300,6 +12340,8 @@
         "operationId": "create_set_api_v1_control_plane_simulations_evaluation_sets_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -12312,6 +12354,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -12447,6 +12491,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -12459,6 +12505,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -12533,6 +12581,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -12545,6 +12595,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -12612,6 +12664,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -12624,6 +12678,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -12762,6 +12818,8 @@
         "operationId": "create_run_api_v1_control_plane_simulations_runs_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -12774,6 +12832,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -12895,6 +12955,8 @@
         "operationId": "observe_api_v1_control_plane_simulations_shadow_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -12907,6 +12969,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -13031,6 +13095,8 @@
         "operationId": "propose_dedup_api_v1_control_plane_simulations_tuning_dedup_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13043,6 +13109,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -13108,6 +13176,8 @@
         "operationId": "draft_dedup_proposal_api_v1_control_plane_simulations_tuning_dedup_draft_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13120,6 +13190,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -13235,6 +13307,8 @@
         "operationId": "create_taxonomy_node_api_v1_control_plane_taxonomy_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13247,6 +13321,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -13314,6 +13390,8 @@
         "operationId": "put_prompt_set_api_v1_control_plane_taxonomy_prompt_sets_put",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13326,6 +13404,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -13406,6 +13486,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13418,6 +13500,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -13583,6 +13667,8 @@
         "operationId": "provision_tenant_api_v1_control_plane_tenants_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13595,6 +13681,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           }
@@ -13651,6 +13739,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13663,6 +13753,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           }
@@ -13719,6 +13811,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13731,6 +13825,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           }
@@ -13778,6 +13874,8 @@
         "operationId": "put_translations_api_v1_control_plane_translations_put",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -13790,6 +13888,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -14053,6 +14153,8 @@
         "operationId": "create_zone_api_v1_control_plane_zones_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -14065,6 +14167,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -14278,6 +14382,8 @@
         "operationId": "mint_key_api_v1_integrations_keys_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -14290,6 +14396,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -14363,6 +14471,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -14375,6 +14485,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -14555,6 +14667,8 @@
         "operationId": "create_webhook_api_v1_integrations_webhooks_post",
         "parameters": [
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -14567,6 +14681,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -14640,6 +14756,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -14652,6 +14770,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -14719,6 +14839,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -14731,6 +14853,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },
@@ -14881,6 +15005,8 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
             "in": "header",
             "name": "X-Control-Plane-Token",
             "required": false,
@@ -14893,6 +15019,8 @@
                   "type": "null"
                 }
               ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
               "title": "X-Control-Plane-Token"
             }
           },

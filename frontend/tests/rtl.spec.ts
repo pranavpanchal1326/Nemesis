@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { expect as originExpect, test as originTest } from "./fixtures/origin";
+import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
 /**
  * A11's gate — §E22, *"RTL-ready layout primitives"*.
@@ -38,15 +39,6 @@ const CITY = "pune-demo";
  *  backend, which is what lets the mirroring half of this file be
  *  deterministic rather than dependent on what the pipeline produced today. */
 const PROOF = "/developers/proof/public";
-
-async function stackIsUp(page: Page): Promise<boolean> {
-  try {
-    const city = await page.request.get(`/${CITY}`);
-    return city.ok();
-  } catch {
-    return false;
-  }
-}
 
 /** Where an element sits inside its container, as a fraction: 0 is flush to the
  *  container's left edge, 1 to its right. Direction-agnostic on purpose — the
@@ -138,17 +130,21 @@ test.describe("§E22 — the frame turns (A11)", () => {
  * CDN's Arabic webfont.
  */
 originTest.describe("§E22 — the tenant's own RTL locale, live", () => {
-  originTest("a locale declared in the control plane is offered and rendered", async ({ page }) => {
-    originTest.skip(!(await stackIsUp(page)), `the stack is down — start it and seed ${CITY}`);
+  originTest(
+    "a locale declared in the control plane is offered and rendered",
+    LIVE,
+    async ({ page }) => {
+      await needsPublishedCity(page);
 
-    await page.goto(`/${CITY}?locale=ar`);
-    const surface = page.locator("[data-surface='public']");
-    await originExpect(surface).toHaveAttribute("dir", "rtl");
-    await originExpect(surface).toHaveAttribute("lang", "ar");
+      await page.goto(`/${CITY}?locale=ar`);
+      const surface = page.locator("[data-surface='public']");
+      await originExpect(surface).toHaveAttribute("dir", "rtl");
+      await originExpect(surface).toHaveAttribute("lang", "ar");
 
-    // A2's other half, on the same page: the switch is built from what the
-    // tenant declares, so a locale added upstream is offered downstream with no
-    // code change. `ar` is in that list because `nem seed-demo` put it there.
-    await originExpect(page.locator(".public__locales a[hreflang='ar']")).toHaveCount(1);
-  });
+      // A2's other half, on the same page: the switch is built from what the
+      // tenant declares, so a locale added upstream is offered downstream with no
+      // code change. `ar` is in that list because `nem seed-demo` put it there.
+      await originExpect(page.locator(".public__locales a[hreflang='ar']")).toHaveCount(1);
+    },
+  );
 });
