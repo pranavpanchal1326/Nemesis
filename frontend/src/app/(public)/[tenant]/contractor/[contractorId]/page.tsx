@@ -86,7 +86,7 @@ export default async function Contractor({
         locales={locales}
       >
         <h1 className="type-display-1">{t(strings, "contractor.notFound")}</h1>
-        <p className="type-caption">
+        <p className="public__place-nav type-caption">
           <Link href={`/${tenant}`}>{t(strings, "place.back")}</Link>
         </p>
       </PublicShell>
