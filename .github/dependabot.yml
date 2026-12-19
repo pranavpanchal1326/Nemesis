@@ -61,7 +61,6 @@ updates:
           - uvicorn
           - pydantic*
           - python-multipart
-          - orjson
         update-types: [minor, patch]
 
       data-stack:

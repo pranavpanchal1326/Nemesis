@@ -23,7 +23,6 @@ dependencies = [
     "redis>=5.2.0",
     "structlog>=24.4.0",
     "python-multipart>=0.0.17",
-    "orjson>=3.10.0",
     # Phase 4 promotes httpx from a test dependency to a runtime one: the
     # webhook dispatcher makes outbound HTTP calls, and it needs an async client
     # with per-request timeouts and redirect control. urllib in a threadpool
