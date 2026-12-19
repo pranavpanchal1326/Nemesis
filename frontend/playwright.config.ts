@@ -23,12 +23,18 @@ import { defineConfig, devices } from "@playwright/test";
  * the console specs need one, instead of seeing a green run that never ran
  * them (B-S6).
  *
- * Whole files match {@link LIVE_STACK_SPECS}. A single console test inside an
- * otherwise stack-free spec (density, the clay split, the portal's doors) is
- * tagged {@link LIVE_STACK_TAG} instead, so the file's other tests still run
- * in the `frontend` job. `e2e-live` runs both: the files by name, the tag by
- * `--grep`. Since ADR-0079 put `/console` behind a sign-in, a console test
- * that is in neither set fails in the job with no backend.
+ * Whole files match {@link LIVE_STACK_SPECS}. A single test that needs the
+ * stack inside an otherwise stack-free spec (the console's density control, the
+ * citizen loop, the published pages) is tagged {@link LIVE_STACK_TAG} instead,
+ * so the file's other tests still run in the `frontend` job. `e2e-live` runs
+ * both: the files by name, the tag by `--grep`. Since ADR-0079 put `/console`
+ * behind a sign-in, a console test that is in neither set fails in the job with
+ * no backend.
+ *
+ * A test that also waits on the pipeline's workers carries no tag, because
+ * `e2e-live` does not boot them: it skips by name in both jobs and runs on a
+ * machine with the whole stack. `tests/fixtures/stack.ts` is how any of them
+ * finds out whether there is one.
  */
 const LIVE_STACK_SPECS = /console(-gate|-real|-roadmap|-d1)?\.spec\.ts$/;
 const LIVE_STACK_TAG = /@live\b/;

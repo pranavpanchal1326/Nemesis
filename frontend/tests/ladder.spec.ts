@@ -1,6 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
+import { signInAsOperator } from "./fixtures/operator.ts";
 import { test } from "./fixtures/origin.ts";
+import { LIVE } from "./fixtures/stack.ts";
 import {
   TIERS,
   capabilitiesFor,
@@ -135,28 +137,31 @@ test.describe("§E13 — every rung renders what the table says it renders", () 
     await expect(page.locator(".clay__canvas")).toHaveCount(0);
   });
 
-  test("the sound layer is silent on a reduced-motion visit, and says why", async ({ page }) => {
-    // §E12's clause, on a real surface: the control is *rendered* rather than
-    // hidden (§E3.2), and it states the preference it is respecting. What the
-    // preference actually silences is asserted as arithmetic in
-    // `tests/sound.test.ts`; this asserts the person is told.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/console");
+  // The control is in the console's shell, which is behind a sign-in since
+  // ADR-0079. These two used to skip when it was not on the page, so from that
+  // day they skipped everywhere; now its absence is a failure.
+  test(
+    "the sound layer is silent on a reduced-motion visit, and says why",
+    LIVE,
+    async ({ page }) => {
+      // §E12's clause, on a real surface: the control is *rendered* rather than
+      // hidden (§E3.2), and it states the preference it is respecting. What the
+      // preference actually silences is asserted as arithmetic in
+      // `tests/sound.test.ts`; this asserts the person is told.
+      await signInAsOperator(page);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/console");
 
-    const control = page.locator(".sound");
-    if ((await control.count()) === 0) {
-      test.skip(true, "this deployment renders no console shell here");
-    }
-    await expect(control.locator(".sound__toggle")).toHaveAttribute("aria-pressed", "false");
-    await expect(control.locator(".sound__note")).toBeVisible();
-  });
+      const control = page.locator(".sound");
+      await expect(control.locator(".sound__toggle")).toHaveAttribute("aria-pressed", "false");
+      await expect(control.locator(".sound__note")).toBeVisible();
+    },
+  );
 
-  test("the unmute is designed rather than hidden, and persists", async ({ page }) => {
+  test("the unmute is designed rather than hidden, and persists", LIVE, async ({ page }) => {
+    await signInAsOperator(page);
     await page.goto("/console");
     const toggle = page.locator(".sound__toggle");
-    if ((await toggle.count()) === 0) {
-      test.skip(true, "this deployment renders no console shell here");
-    }
 
     // Muted by default — §E12, correcting §E2 defect #9.
     await expect(toggle).toHaveAttribute("aria-pressed", "false");

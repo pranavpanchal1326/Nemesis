@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
 import { test } from "./fixtures/origin.ts";
+import { LIVE, needsFilm } from "./fixtures/stack.ts";
 
 /**
  * F15's gate — §E8, §E8.1, ADR-0041, ADR-0048.
@@ -20,15 +21,15 @@ import { test } from "./fixtures/origin.ts";
  * browser, is here: that a figure on a real surface moves because the pipeline
  * said something, and not because a test clicked.
  *
- * **One clause of this gate is unexercised on this checkout, and it skips by
- * name rather than passing quietly.** Nothing in this system appends
- * `citizen_confirmed`: the event is registered, projected and shaped for the
- * wire, and the door that would write it — §E17.5's *close the loop* — is
- * Phase 15 on both sides and is unbuilt. Publishing a synthetic envelope from
- * this file would pass the gate by violating it, in the exact words the Phase
- * 20 gate uses: *a scene that can only be fired by a button fails.* The reasoning,
- * what it is not, and the three routes that would take it are in
- * `docs/reports/character-relief-gate.md`.
+ * **One clause of this gate is unexercised, and it skips by name rather than
+ * passing quietly.** Phase 15 appends `citizen_confirmed` when a reporter says
+ * the repair is real, so the door exists. No test walks through it yet: that
+ * answer is the last step of a whole repair — a work order, a closure whose
+ * photographs verify, a confirmation window — and nothing here performs one.
+ * Publishing a synthetic envelope from this file would pass the gate by
+ * violating it, in the exact words the Phase 20 gate uses: *a scene that can
+ * only be fired by a button fails.* `docs/reports/character-relief-gate.md` has
+ * the reasoning.
  *
  * **So the substance is asserted with the events this deployment does emit.**
  * `exif_check_completed` fires `shutter` and `pipeline_stage_degraded` fires
@@ -65,27 +66,16 @@ const PHOTO = join(
 const FIGURE = '[data-ink-figure="reporter"]';
 
 /**
- * Can this deployment produce a `citizen_confirmed` event at all?
+ * Can this *suite* produce a `citizen_confirmed` event?
  *
- * A constant rather than a probe, because there is nothing to probe. The event
- * is registered in `nemesis/events/catalog.py`, projected in
- * `projections/handlers.py` and shaped for the wire in `realtime/envelope.py` —
- * and **no route, worker, CLI task or seeder in this repository appends it.**
- * §E17.5's before/after slider is the door, and it is ROADMAP (Phase 15) on
- * both sides.
+ * The product can: `nemesis/closure/confirmation.py` appends one when the
+ * reporter answers. This suite cannot, because nothing in it carries a repair
+ * as far as the question.
  *
- * Written as a named boolean so the day that door lands, this file changes by
+ * Written as a named boolean so the day a fixture does, this file changes by
  * one line and the case below runs.
  */
 const CAN_CONFIRM_A_CLOSURE = false;
-
-/** The same question `tests/story.spec.ts` asks, and for the same reason: only
- *  a published city puts `<Walk>` — and therefore a figure — in the DOM. */
-async function cityIsPublished(page: Page): Promise<boolean> {
-  const response = await page.goto(`${PROOF}&t=0`);
-  if (response === null) return false;
-  return (await page.locator('[data-story="walk"]').count()) > 0;
-}
 
 async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle");
@@ -97,42 +87,44 @@ async function settle(page: Page): Promise<void> {
 // --------------------------------------------------------------------------
 
 test.describe("F15 — the Reporter on the film", () => {
-  test("stands in the state each act declares, at a pinned point on the spine", async ({
-    page,
-  }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test(
+    "stands in the state each act declares, at a pinned point on the spine",
+    LIVE,
+    async ({ page }) => {
+      await needsFilm(page);
 
-    // Every one of these is a **fresh page load at a position**, never a scroll
-    // through the film. That is the hard version of the assertion and it is the
-    // version that matters: a reader deep-links to Act 4, or reloads mid-scroll,
-    // and must see the figure that act describes rather than the one the top of
-    // the page starts with.
-    //
-    // **This case found a defect.** The first implementation declared each act's
-    // inputs and nothing else, so a machine loaded straight into Act 2 sat in
-    // `idle` — correctly, per §E8.1's chain, and wrongly for the reader.
-    // `StoryFigure.catchUp` is the fix, and it replays declarations rather than
-    // seeking a state, which is the distinction ADR-0041 exists to protect.
-    const positions: readonly (readonly [number, string])[] = [
-      [0.12, "walk"],
-      [0.27, "observe"],
-      [0.36, "dejected"],
-      [0.48, "report"],
-    ];
+      // Every one of these is a **fresh page load at a position**, never a scroll
+      // through the film. That is the hard version of the assertion and it is the
+      // version that matters: a reader deep-links to Act 4, or reloads mid-scroll,
+      // and must see the figure that act describes rather than the one the top of
+      // the page starts with.
+      //
+      // **This case found a defect.** The first implementation declared each act's
+      // inputs and nothing else, so a machine loaded straight into Act 2 sat in
+      // `idle` — correctly, per §E8.1's chain, and wrongly for the reader.
+      // `StoryFigure.catchUp` is the fix, and it replays declarations rather than
+      // seeking a state, which is the distinction ADR-0041 exists to protect.
+      const positions: readonly (readonly [number, string])[] = [
+        [0.12, "walk"],
+        [0.27, "observe"],
+        [0.36, "dejected"],
+        [0.48, "report"],
+      ];
 
-    for (const [t, expected] of positions) {
-      await page.goto(`${PROOF}&t=${String(t)}`);
-      await settle(page);
-      await expect(page.locator(FIGURE), `t=${String(t)}`).toHaveAttribute(
-        "data-ink-state",
-        expected,
-        { timeout: 30_000 },
-      );
-    }
-  });
+      for (const [t, expected] of positions) {
+        await page.goto(`${PROOF}&t=${String(t)}`);
+        await settle(page);
+        await expect(page.locator(FIGURE), `t=${String(t)}`).toHaveAttribute(
+          "data-ink-state",
+          expected,
+          { timeout: 30_000 },
+        );
+      }
+    },
+  );
 
-  test("leaves the stage once the film pulls back to the city", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test("leaves the stage once the film pulls back to the city", LIVE, async ({ page }) => {
+    await needsFilm(page);
     await page.goto(`${PROOF}&t=0.88`);
     await settle(page);
     // §E16 Acts 7–9 are the city, the survey frame and the workbench. A
@@ -140,8 +132,8 @@ test.describe("F15 — the Reporter on the film", () => {
     await expect(page.locator(FIGURE)).toHaveCount(0);
   });
 
-  test("describes itself in words that change with its state", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test("describes itself in words that change with its state", LIVE, async ({ page }) => {
+    await needsFilm(page);
 
     await page.goto(`${PROOF}&t=0.12`);
     await settle(page);
@@ -158,8 +150,8 @@ test.describe("F15 — the Reporter on the film", () => {
     expect(walking).not.toBe(dropped);
   });
 
-  test("is clean to axe on the surface it appears on", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+  test("is clean to axe on the surface it appears on", LIVE, async ({ page }) => {
+    await needsFilm(page);
     await page.goto(`${PROOF}&t=0.27`);
     await settle(page);
     const results = await new AxeBuilder({ page }).include('[data-story="walk"]').analyze();
@@ -173,7 +165,7 @@ test.describe("F15 — the Reporter on the film", () => {
 
 test.describe("F15 — the gate", () => {
   test("a real pipeline event moves the figure, with nobody touching it", async ({ page }) => {
-    test.skip(!(await cityIsPublished(page)), "no published city to film");
+    await needsFilm(page);
 
     await page.goto(LANDING);
     await settle(page);
@@ -222,13 +214,12 @@ test.describe("F15 — the gate", () => {
   test("a real citizen_confirmed event fires relief", async ({ page }) => {
     test.skip(
       !CAN_CONFIRM_A_CLOSURE,
-      "nothing in this system appends citizen_confirmed — §E17.5's close-the-loop " +
-        "door is Phase 15 and unbuilt on both sides, so no real event exists to " +
-        "fire relief (docs/reports/character-relief-gate.md)",
+      "no fixture here carries a repair as far as the reporter's answer, so no real " +
+        "citizen_confirmed arrives to fire relief (docs/reports/character-relief-gate.md)",
     );
 
     // Unreachable today, and written out rather than left as a comment: this is
-    // the assertion the day the door exists, and it is three lines.
+    // the assertion the day a fixture drives one, and it is three lines.
     await page.goto(LANDING);
     const figure = page.locator(FIGURE);
     await expect(figure).toHaveAttribute("data-ink-state", "confirmed", { timeout: 90_000 });

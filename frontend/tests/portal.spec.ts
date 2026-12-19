@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { signInAsOperator } from "./fixtures/operator.ts";
+import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
 /**
  * The two front doors, driven — ADR-0059.
@@ -31,13 +32,19 @@ async function cardHrefs(page: Page, path: string): Promise<string[]> {
 }
 
 test.describe("§E14.4 — the resident's door", () => {
-  test("names itself, and offers what a resident can do", async ({ page }) => {
+  test("names itself, and offers a way to report", async ({ page }) => {
     await page.goto("/citizen");
     await expect(page.locator("h1")).toHaveText("For residents");
+    expect(await cardHrefs(page, "/citizen"), "the report card").toContain("/report");
+  });
 
+  // Its own test because it is only true of a deployment that names a published
+  // city (`NEMESIS_STORY_TENANT`). One that does not leaves these two cards out
+  // rather than pointing them at a guess, which `tests/portal.test.ts` asserts.
+  test("offers what the city publishes", LIVE, async ({ page }) => {
+    await needsPublishedCity(page);
     const hrefs = await cardHrefs(page, "/citizen");
-    expect(hrefs, "the report card").toContain("/report");
-    expect(hrefs, "the city index").toContain(`/${CITY}`);
+    expect(hrefs, "the city index — is NEMESIS_STORY_TENANT set?").toContain(`/${CITY}`);
     expect(hrefs, "the honesty table").toContain(`/${CITY}/honesty`);
   });
 

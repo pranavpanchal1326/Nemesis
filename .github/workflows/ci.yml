@@ -590,7 +590,7 @@ jobs:
       - name: Browser gates
         run: npm run test:e2e
         env:
-          # No backend in this job. The console specs run in `e2e-live`.
+          # No backend in this job. What needs one runs in `e2e-live`.
           NEMESIS_E2E_WITHOUT_STACK: "1"
 
       - uses: actions/upload-artifact@v4
@@ -620,8 +620,10 @@ jobs:
   #
   # Not the ML workers: torch makes the image too slow to build per run. So the
   # review queue is empty here and the specs that need an item skip, visibly,
-  # in the report. NEMESIS_E2E_REQUIRE_STACK turns "backend unreachable" from a
-  # skip into a failure, so this job cannot go green having run nothing.
+  # in the report; and a spec that waits for the pipeline to stamp a report
+  # carries no `@live` tag and is not run here at all.
+  # NEMESIS_E2E_REQUIRE_STACK turns "backend unreachable" from a skip into a
+  # failure, so this job cannot go green having run nothing.
   e2e-live:
     name: frontend · e2e against a live stack
     runs-on: ubuntu-latest
@@ -671,6 +673,9 @@ jobs:
             echo "NEMESIS_API_URL=http://127.0.0.1:8000"
             echo "NEMESIS_TENANT_ID=$tenant"
             echo "NEMESIS_CONSOLE_SECRET=$(openssl rand -hex 32)"
+            # The slug seed_demo.py publishes. The resident's door offers the
+            # city's own pages only when a deployment names one.
+            echo "NEMESIS_STORY_TENANT=pune-demo"
           } > frontend/.env.local
 
       - name: Install the frontend and its browser
@@ -688,10 +693,13 @@ jobs:
           tests/console-real.spec.ts tests/console-roadmap.spec.ts
           tests/console-d1.spec.ts
 
-      # The console tests that live in otherwise stack-free specs (density, the
-      # clay split, the portal's doors). The `frontend` job leaves them out by
-      # this tag; without this step nothing would run them at all.
-      - name: Tagged console tests, signed in
+      # The tests that need a stack and live in otherwise stack-free specs: the
+      # console's (density, sound, the clay split, the portal's doors) and the
+      # public half — the citizen loop, the receipt, the published pages, the
+      # field app's sync, and the landing film with a city to be a film of. The
+      # `frontend` job leaves them out by this tag; without this step nothing
+      # would run them at all.
+      - name: Tagged live tests
         working-directory: frontend
         env:
           NEMESIS_E2E_REQUIRE_STACK: "1"

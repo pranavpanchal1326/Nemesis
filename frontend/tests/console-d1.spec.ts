@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { test } from "./fixtures/origin.ts";
 import { signInAsOperator } from "./fixtures/operator.ts";
+import { needsBackend } from "./fixtures/stack.ts";
 
 /**
  * D1's gate — the screens that became REAL when Phases 13–15 shipped: the work
@@ -26,21 +27,8 @@ import { signInAsOperator } from "./fixtures/operator.ts";
  * for a reason that has nothing to do with the screen.
  */
 
-async function stackIsUp(page: Page): Promise<boolean> {
-  try {
-    return (await page.request.get("/api/realtime")).ok();
-  } catch {
-    return false;
-  }
-}
-
 async function open(page: Page, href: string): Promise<void> {
-  if (!(await stackIsUp(page))) {
-    if (process.env["NEMESIS_E2E_REQUIRE_STACK"] === "1") {
-      throw new Error("NEMESIS_E2E_REQUIRE_STACK=1, but the backend is not reachable.");
-    }
-    test.skip(true, "the backend is not reachable — run `nem up`");
-  }
+  await needsBackend(page);
   await signInAsOperator(page);
   await page.goto(href);
   await expect(page.locator(".console")).toBeVisible();

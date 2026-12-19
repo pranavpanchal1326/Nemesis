@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
+
 /**
  * WCAG 2.2 AA — 2.5.8 Target Size (Minimum), 24 × 24 CSS px.
  *
@@ -36,15 +38,28 @@ import { expect, test, type Page } from "@playwright/test";
 
 const MINIMUM = 24;
 
-/** The surfaces a person reaches on a phone. */
+/** The surfaces a person reaches on a phone. None of these needs a backend. */
 const ROUTES: readonly (readonly [name: string, path: string])[] = [
+  ["the landing", "/"],
   ["the resident's door", "/citizen"],
   ["the staff door", "/staff"],
   ["the report flow", "/report"],
   ["the field app", "/field"],
+  ["the honesty table", "/pune-demo/honesty"],
+  // Where a stale link lands. Each is a sentence and one way back, so that link
+  // is the page rather than a detail of it, and it was 59 × 16. No city has this
+  // slug, so these render the same whether or not a backend is answering.
+  ["a city that publishes nothing", "/nowhere"],
+  ["a ward nobody publishes", "/nowhere/ward/W-NONE"],
+  ["a budget nobody publishes", "/nowhere/budget/W-NONE"],
+  ["a contractor nobody publishes", "/nowhere/contractor/00000000-0000-4000-8000-000000000000"],
+];
+
+/** The same public pages with a city behind them. */
+const LIVE_ROUTES: readonly (readonly [name: string, path: string])[] = [
   ["the city index", "/pune-demo"],
   ["a ward page", "/pune-demo/ward/W-AUNDH"],
-  ["the honesty table", "/pune-demo/honesty"],
+  ["a ward's budget", "/pune-demo/budget/W-AUNDH"],
 ];
 
 interface Undersized {
@@ -101,23 +116,34 @@ async function undersized(page: Page): Promise<Undersized[]> {
   }, MINIMUM);
 }
 
+async function expectRoomToTap(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("body")).toBeVisible();
+
+  const found = await undersized(page);
+  expect(
+    found
+      .map((t) => `${t.tag}.${t.cls} ${String(t.width)}×${String(t.height)} "${t.text}"`)
+      .join("\n"),
+    `${path} has ${String(found.length)} target(s) under ${String(MINIMUM)}px. ` +
+      "Grow the box, not the type: §E10's scale is a design decision and this is a hit area.",
+  ).toBe("");
+}
+
 test.describe("2.5.8 — every target is at least 24 × 24 on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   for (const [name, path] of ROUTES) {
     test(`${name} — ${path}`, async ({ page }) => {
-      await page.goto(path);
-      await page.waitForLoadState("networkidle");
-      await expect(page.locator("body")).toBeVisible();
+      await expectRoomToTap(page, path);
+    });
+  }
 
-      const found = await undersized(page);
-      expect(
-        found
-          .map((t) => `${t.tag}.${t.cls} ${String(t.width)}×${String(t.height)} "${t.text}"`)
-          .join("\n"),
-        `${path} has ${String(found.length)} target(s) under ${String(MINIMUM)}px. ` +
-          "Grow the box, not the type: §E10's scale is a design decision and this is a hit area.",
-      ).toBe("");
+  for (const [name, path] of LIVE_ROUTES) {
+    test(`${name} — ${path}`, LIVE, async ({ page }) => {
+      await needsPublishedCity(page);
+      await expectRoomToTap(page, path);
     });
   }
 });

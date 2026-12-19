@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { test } from "./fixtures/origin.ts";
 import { signInAsOperator } from "./fixtures/operator.ts";
+import { needsBackend } from "./fixtures/stack.ts";
 
 /**
  * F4, F5 and F6's gates — the three console screens that are **REAL** today.
@@ -32,30 +33,6 @@ import { signInAsOperator } from "./fixtures/operator.ts";
  */
 
 const CONSOLE = "/console";
-
-async function stackIsUp(page: Page): Promise<boolean> {
-  try {
-    const response = await page.request.get("/api/realtime");
-    return response.ok();
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Skip when there is no backend, unless this run was promised one.
- *
- * CI's `e2e-live` job sets `NEMESIS_E2E_REQUIRE_STACK=1` after booting the
- * stack, and there a missing backend is a broken job, not a reason to skip:
- * otherwise the job could go green having run none of these (B-S6).
- */
-async function skipUnlessStackIsUp(page: Page): Promise<void> {
-  if (await stackIsUp(page)) return;
-  if (process.env["NEMESIS_E2E_REQUIRE_STACK"] === "1") {
-    throw new Error("NEMESIS_E2E_REQUIRE_STACK=1, but the backend is not reachable.");
-  }
-  test.skip(true, "the backend is not reachable — run `nem up`");
-}
 
 /**
  * The slug of the city the e2e user belongs to: the tenant `nem seed-demo`
@@ -111,7 +88,7 @@ async function pinTo(page: Page, item: OpenItem): Promise<void> {
 
 test.describe("F4 — a decision is a write, and the log is where it lands", () => {
   test.beforeEach(async ({ page }) => {
-    await skipUnlessStackIsUp(page);
+    await needsBackend(page);
     // ADR-0062. After the stack check, because a missing backend is the more
     // useful thing to be told first: sign-in would fail too, and reporting the
     // session before the stack would send somebody looking at the wrong half.
@@ -259,7 +236,7 @@ test.describe("F4 — a decision is a write, and the log is where it lands", () 
 
 test.describe("F5 — the guardrail is the server's, and the screen says so", () => {
   test.beforeEach(async ({ page }) => {
-    await skipUnlessStackIsUp(page);
+    await needsBackend(page);
     // ADR-0062. After the stack check, because a missing backend is the more
     // useful thing to be told first: sign-in would fail too, and reporting the
     // session before the stack would send somebody looking at the wrong half.
@@ -361,7 +338,7 @@ test.describe("F5 — the guardrail is the server's, and the screen says so", ()
 
 test.describe("F6 — a city is provisioned through the UI, not through SQL", () => {
   test.beforeEach(async ({ page }) => {
-    await skipUnlessStackIsUp(page);
+    await needsBackend(page);
     // ADR-0062. After the stack check, because a missing backend is the more
     // useful thing to be told first: sign-in would fail too, and reporting the
     // session before the stack would send somebody looking at the wrong half.

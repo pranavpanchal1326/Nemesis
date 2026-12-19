@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { LIVE, needsBackend } from "./fixtures/stack.ts";
+
 /**
  * M5's gate — §E17, §E16.1, §E27, and the Phase 20 standard applied early.
  *
@@ -22,6 +24,11 @@ import { expect, test, type Page } from "@playwright/test";
  * this: *"a scene that can only be fired by a button fails the gate."*
  *
  * They skip, loudly, when the stack is down, rather than passing vacuously.
+ *
+ * **Where CI runs them.** What needs only the API and a seeded city is tagged
+ * `@live`: the `frontend` job leaves it out and `e2e-live` runs it. What waits
+ * on the pipeline's workers carries no tag, because that job does not boot
+ * them, so it runs on a machine with the whole stack.
  */
 
 const REPORT = "/report";
@@ -52,17 +59,6 @@ const PHOTO = join(
   "media",
   "pothole.jpg",
 );
-
-async function stackIsUp(page: Page): Promise<boolean> {
-  try {
-    const response = await page.request.get("/api/realtime");
-    if (!response.ok()) return false;
-    const body: unknown = await response.json();
-    return typeof body === "object" && body !== null && "available" in body;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Walk the flow to the point where a report has been filed, and return its id.
@@ -122,12 +118,9 @@ test.use({
   geolocation: { latitude: 18.5074, longitude: 73.8077 },
 });
 
-test.describe("M5 — the citizen loop, end to end", () => {
+test.describe("M5 — the citizen loop, end to end", LIVE, () => {
   test.beforeEach(async ({ page }) => {
-    test.skip(
-      !(await stackIsUp(page)),
-      "the backend is not reachable — run `nem up`, then `nem seed-demo`",
-    );
+    await needsBackend(page);
   });
 
   test("submit → receipt → tracked, with a real chain hash", async ({ page }) => {
@@ -200,22 +193,23 @@ test.describe("M5 — the citizen loop, end to end", () => {
     // Innermost first, joined — §E17.1's own reading order.
     await expect(page.locator(".place-card__name")).toContainText("Pune");
   });
+});
 
-  test("no request leaves the origin on the citizen route", async ({ page }) => {
-    // §6 Principle #6, widened past fonts (A13). The citizen surface is the one
-    // that runs on a phone with no network to spare, and a single CDN call here
-    // is what breaks Phase 29's air-gapped bootstrap.
-    const offOrigin: string[] = [];
-    page.on("request", (request) => {
-      const host = new URL(request.url()).host;
-      if (host !== "127.0.0.1:3210" && host !== "localhost:3210") offOrigin.push(request.url());
-    });
-
-    await page.goto(REPORT);
-    await page.waitForLoadState("networkidle");
-
-    expect(offOrigin, "the citizen route fetched something off-origin").toEqual([]);
+test("no request leaves the origin on the citizen route", async ({ page }) => {
+  // §6 Principle #6, widened past fonts (A13). The citizen surface is the one
+  // that runs on a phone with no network to spare, and a single CDN call here
+  // is what breaks Phase 29's air-gapped bootstrap. Outside the block above
+  // because it needs no backend.
+  const offOrigin: string[] = [];
+  page.on("request", (request) => {
+    const host = new URL(request.url()).host;
+    if (host !== "127.0.0.1:3210" && host !== "localhost:3210") offOrigin.push(request.url());
   });
+
+  await page.goto(REPORT);
+  await page.waitForLoadState("networkidle");
+
+  expect(offOrigin, "the citizen route fetched something off-origin").toEqual([]);
 });
 
 test.describe("§E16.1 — every gate is driven by its real event", () => {
@@ -233,10 +227,7 @@ test.describe("§E16.1 — every gate is driven by its real event", () => {
   test.describe.configure({ timeout: PIPELINE_TIMEOUT_MS + 30_000 });
 
   test.beforeEach(async ({ page }) => {
-    test.skip(
-      !(await stackIsUp(page)),
-      "the backend is not reachable — run `nem up`, then `nem seed-demo`",
-    );
+    await needsBackend(page);
   });
 
   test("the theatre's stamps come from the log, not from a timer", async ({ page }) => {
@@ -265,7 +256,9 @@ test.describe("§E16.1 — every gate is driven by its real event", () => {
     expect(seen, "no redaction on the chain — §22.1 fails closed").toContain("media_redacted");
   });
 
-  test("a gate the log has not reached yet says so instead of guessing", async ({ page }) => {
+  // Tagged where the case above is not: this one is about the moment before the
+  // pipeline answers, so it needs no worker.
+  test("a gate the log has not reached yet says so instead of guessing", LIVE, async ({ page }) => {
     // §E3.3, and the reason §E17.2 says *"do not show a spinner"*: an unresolved
     // gate is a named absence, not a placeholder and not an invented pass. This
     // catches the first render, before the pipeline has answered.

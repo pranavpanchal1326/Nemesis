@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { hideTransportNotice, LIVE, needsBackend } from "./fixtures/stack.ts";
+
 /**
  * The golden images — A8, §E24, and the Phase 20 gate brought forward.
  *
@@ -213,15 +215,6 @@ test.describe("§E18 — the four states a figure can be in, and the flagged fra
  * `citizen.spec.ts` makes, for the same reason: a screen rendered from a
  * fixture is a baseline of the fixture.
  */
-async function stackIsUp(page: Page): Promise<boolean> {
-  try {
-    const response = await page.request.get("/api/realtime");
-    return response.ok();
-  } catch {
-    return false;
-  }
-}
-
 const PHOTO = join(
   fileURLToPath(new URL(".", import.meta.url)),
   "fixtures",
@@ -266,11 +259,12 @@ test.describe("§E17.1 — the citizen's four screens", () => {
     // The only one of the four with no backend behind it, and therefore the
     // only one that baselines in CI as well as on a developer's machine.
     await page.goto(REPORT);
+    await hideTransportNotice(page);
     await shoot(page, page.locator('[data-phase="capture"]'), "citizen-1-capture.png");
   });
 
-  test("2 · place, stated", async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the stack is not running");
+  test("2 · place, stated", LIVE, async ({ page }) => {
+    await needsBackend(page);
 
     await fileAReport(page, "Golden baseline — the place card.");
     const place = page.locator('[data-phase="place"]');
@@ -288,8 +282,8 @@ test.describe("§E17.1 — the citizen's four screens", () => {
     ]);
   });
 
-  test("3 · sent — the optimistic receipt", async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the stack is not running");
+  test("3 · sent — the optimistic receipt", LIVE, async ({ page }) => {
+    await needsBackend(page);
 
     await fileAReport(page, "Golden baseline — the receipt.");
     const send = page.getByRole("button", { name: /^send$/i });
@@ -339,7 +333,7 @@ test.describe("§E17.1 — the citizen's four screens", () => {
   });
 
   test("4 · the tracking ledger", async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the stack is not running");
+    await needsBackend(page);
 
     await fileAReport(page, "Golden baseline — the tracking screen.");
     const send = page.getByRole("button", { name: /^send$/i });
