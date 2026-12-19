@@ -310,6 +310,16 @@ jobs:
           # findings, and the alert list silently describes one image.
           category: supply-chain-${{ matrix.slug }}
 
+      # The suite runs in every image but this one, and its extra is the one set
+      # of dependencies that is not locked. So a rebuild can pick up a release
+      # that breaks it and nothing else here would notice: PyAV 19 did that to
+      # every voice note. No weights and no network; seconds, on an image this
+      # job has already built. Last, and not skipped by a failed scan, so that
+      # neither answer hides the other.
+      - name: The ML image can do its job
+        if: ${{ !cancelled() && matrix.install_ml == 'true' }}
+        run: docker run --rm --network none ${{ matrix.tag }} python scripts/check_ml_image.py
+
   # The frontend half of the same question. Its own job rather than a third
   # matrix leg: this one scans a lockfile rather than an image, so it needs node
   # and not docker, and it finishes in seconds instead of minutes.
