@@ -13,7 +13,7 @@ the faces in it fill their eighth. The model does not change.
 **A window of gravel looks like a face surprisingly often**, and gravel is what
 these photographs are of. So a face found in a window is looked at twice more, at
 two other distances, and kept only if it is still there. On bare gravel, brick and
-grass that took the false ones from twenty to none at 2048 pixels wide and from 148
+grass that took the false ones from twenty to none at 2048 pixels wide and from 139
 to 49 at 4032, and lost no real one. The 49 are all gravel. Two looks more would
 have left 28, but each is another chance to drop a real face, and §22.1 would
 rather we blurred a stone.
@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Sequence
 from typing import Final, NamedTuple
 
-from nemesis.trust.detectors import FaceBox, FaceDetector
+from nemesis.trust.detectors import DETECTION_MARGIN_FRACTION, FaceBox, FaceDetector
 
 #: A face is found once it fills one part in this many of the long edge. Measured
 #: at 11% in frames from 640 to 4032 pixels wide, and taken as an eighth.
@@ -98,6 +98,42 @@ def _is_among(box: FaceBox, others: Iterable[FaceBox]) -> bool:
     return any(overlap(box, other) >= SAME_FACE for other in others)
 
 
+def _spanning(views: Sequence[FaceBox]) -> FaceBox:
+    """The box that holds all of these, as sure as the first."""
+    left, top = min(view.x for view in views), min(view.y for view in views)
+    return FaceBox(
+        x=left,
+        y=top,
+        width=max(view.x + view.width for view in views) - left,
+        height=max(view.y + view.height for view in views) - top,
+        confidence=views[0].confidence,
+    )
+
+
+def _one_each(faces: Iterable[FaceBox], *, width: int, height: int) -> tuple[FaceBox, ...]:
+    """Without the boxes whose blur is already inside a larger one's.
+
+    From far enough off the model sees a face at twice its size, which overlaps
+    the close view of it too little to be matched. Leaving out the inner box
+    changes nothing that is blurred. It is the count in the log it puts right.
+    """
+    kept: list[tuple[FaceBox, FaceBox | None]] = []
+    for face in sorted(faces, key=lambda face: face.width * face.height, reverse=True):
+        blur = face.expanded(DETECTION_MARGIN_FRACTION, image_width=width, image_height=height)
+        if blur is None or not any(_holds(larger, blur) for _, larger in kept if larger):
+            kept.append((face, blur))
+    return tuple(face for face, _ in kept)
+
+
+def _holds(outer: FaceBox, inner: FaceBox) -> bool:
+    return (
+        outer.x <= inner.x
+        and outer.y <= inner.y
+        and outer.x + outer.width >= inner.x + inner.width
+        and outer.y + outer.height >= inner.y + inner.height
+    )
+
+
 class TiledFaceDetector:
     """A ``FaceDetector`` that also looks closely.
 
@@ -127,12 +163,15 @@ class TiledFaceDetector:
         for window in windows(width, height, min_face=self._min_face):
             candidates.extend(self._look(picture, width, window))
 
-        # The surest view of each face speaks for it. A face the whole frame
-        # already gave is not looked at again: it was large enough to be plain.
+        # The surest view of each face goes first. A face the whole frame already
+        # gave is not looked at again: it was large enough to be plain.
         for box in sorted(candidates, key=lambda box: box.confidence, reverse=True):
-            if not _is_among(box, faces) and self._holds_up(picture, width, height, box):
-                faces.append(box)
-        return tuple(faces)
+            if _is_among(box, faces):
+                continue
+            face = self._look_again(picture, width, height, box)
+            if face is not None:
+                faces.append(face)
+        return _one_each(faces, width=width, height=height)
 
     def _look(self, picture: memoryview, frame_width: int, window: Window) -> list[FaceBox]:
         """Run the model on one window, and answer in the picture's own pixels."""
@@ -153,8 +192,16 @@ class TiledFaceDetector:
             for box in self._detector.detect(width=window.width, height=window.height, rgb=crop)
         ]
 
-    def _holds_up(self, picture: memoryview, width: int, height: int, box: FaceBox) -> bool:
-        """Is it still a face from a little nearer, and from further back?"""
+    def _look_again(
+        self, picture: memoryview, width: int, height: int, box: FaceBox
+    ) -> FaceBox | None:
+        """The whole face, if it is still one from nearer and from further back.
+
+        The window that found it may have cut it, and a cut view can be the surest
+        there is. These two are centred on it with room to spare, and the box kept
+        holds every view: what is outside it is not blurred.
+        """
+        views = [box]
         for distance in SECOND_LOOKS:
             edge = round(max(box.width, box.height) * distance)
             edge = min(max(edge, SMALLEST_LOOK), width, height)
@@ -164,9 +211,11 @@ class TiledFaceDetector:
                 width=edge,
                 height=edge,
             )
-            if not _is_among(box, self._look(picture, width, window)):
-                return False
-        return True
+            seen = [view for view in self._look(picture, width, window) if _is_among(view, [box])]
+            if not seen:
+                return None
+            views += seen
+        return _spanning(views)
 
 
 __all__ = [

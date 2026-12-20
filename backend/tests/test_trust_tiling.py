@@ -16,7 +16,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from nemesis.trust.detectors import FaceBox
-from nemesis.trust.tiling import FACE_SHARE, TiledFaceDetector, overlap, windows
+from nemesis.trust.tiling import FACE_SHARE, TiledFaceDetector, windows
 
 PROMISE = 20
 
@@ -52,7 +52,8 @@ class _ShortSighted:
 
 
 def _square(x: int, y: int, edge: int) -> FaceBox:
-    return FaceBox(x=x, y=y, width=edge, height=edge, confidence=1.0)
+    """A face, as the stand-in would report it if it saw all of it."""
+    return FaceBox(x=x, y=y, width=edge, height=edge, confidence=0.9)
 
 
 def test_the_gap_this_closes() -> None:
@@ -62,8 +63,7 @@ def test_the_gap_this_closes() -> None:
 
     assert _ShortSighted().detect(width=1600, height=1200, rgb=rgb) == ()
     tiled = TiledFaceDetector(_ShortSighted(), min_face_pixels=PROMISE)
-    (found,) = tiled.detect(width=1600, height=1200, rgb=rgb)
-    assert overlap(found, face) > 0.99
+    assert tiled.detect(width=1600, height=1200, rgb=rgb) == (face,)
 
 
 @settings(max_examples=60, deadline=None)
@@ -71,8 +71,7 @@ def test_the_gap_this_closes() -> None:
 def test_no_face_is_too_small_or_badly_placed(data: st.DataObject) -> None:
     """Any size from the promise up, anywhere, in any ordinary shape of picture.
 
-    The face keeps a pixel clear of the edge because the stand-in, unlike a real
-    detector, refuses one that touches it.
+    Found means all of it, in one box. What is outside the box is not blurred.
     """
     width = data.draw(st.integers(200, 900), label="width")
     height = data.draw(st.integers(max(200, width // 2), min(900, width * 2)), label="height")
@@ -84,11 +83,22 @@ def test_no_face_is_too_small_or_badly_placed(data: st.DataObject) -> None:
     detector = TiledFaceDetector(_EdgeTolerant(), min_face_pixels=PROMISE)
     found = detector.detect(width=width, height=height, rgb=_picture(width, height, [face]))
 
-    assert any(overlap(box, face) > 0.9 for box in found)
+    assert found == (face,)
+
+
+def test_a_window_that_cuts_a_face_does_not_decide_how_much_is_blurred() -> None:
+    """The first window to see this one holds 35 of its 60 pixels each way.
+
+    That is a third of the face, and the stand-in is as sure of it as it is of the
+    whole. The first version of this kept that view and dropped the others.
+    """
+    face = _square(125, 125, 60)
+    tiled = TiledFaceDetector(_EdgeTolerant(), min_face_pixels=PROMISE)
+    assert tiled.detect(width=800, height=600, rgb=_picture(800, 600, [face])) == (face,)
 
 
 class _EdgeTolerant(_ShortSighted):
-    """Accepts a face flush with the window, which a window's corner can make it."""
+    """Also accepts what a window's corner has left of a face, and reports only that."""
 
     def detect(self, *, width: int, height: int, rgb: bytes) -> Sequence[FaceBox]:
         first = rgb.find(FACE)
@@ -128,10 +138,20 @@ def test_a_face_that_vanishes_on_a_second_look_was_gravel() -> None:
 
 
 class _OnlyTheWholeFrame:
+    """Reports these for the whole picture, and nothing for any part of it."""
+
     detector_id = "whole@1"
 
+    def __init__(self, *faces: FaceBox) -> None:
+        self._faces = faces
+
     def detect(self, *, width: int, height: int, rgb: bytes) -> Sequence[FaceBox]:
-        return (_square(100, 100, 200),) if (width, height) == (800, 600) else ()
+        return self._faces if (width, height) == (800, 600) else ()
+
+
+def _found_at_once(*faces: FaceBox) -> Sequence[FaceBox]:
+    tiled = TiledFaceDetector(_OnlyTheWholeFrame(*faces), min_face_pixels=PROMISE)
+    return tiled.detect(width=800, height=600, rgb=_picture(800, 600, []))
 
 
 def test_what_the_whole_frame_shows_is_never_put_to_a_second_look() -> None:
@@ -140,9 +160,19 @@ def test_what_the_whole_frame_shows_is_never_put_to_a_second_look() -> None:
     A face large enough to see at once was found before this existed. Nothing here
     may lose it.
     """
-    tiled = TiledFaceDetector(_OnlyTheWholeFrame(), min_face_pixels=PROMISE)
-    found = tiled.detect(width=800, height=600, rgb=_picture(800, 600, []))
-    assert found == (_square(100, 100, 200),)
+    assert _found_at_once(_square(100, 100, 200)) == (_square(100, 100, 200),)
+
+
+def test_a_loose_box_and_a_tight_one_are_the_same_face() -> None:
+    """What the real model says of one 60-pixel face, from far off and from near."""
+    loose, tight = _square(270, 270, 120), _square(300, 300, 60)
+    assert _found_at_once(tight, loose) == (loose,)
+
+
+def test_a_face_only_partly_behind_another_is_still_blurred() -> None:
+    """Left out only if *all* of its blur is inside the other's. Here a strip is not."""
+    front, behind = _square(100, 100, 200), _square(290, 100, 60)
+    assert _found_at_once(front, behind) == (front, behind)
 
 
 @pytest.mark.parametrize(

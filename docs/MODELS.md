@@ -132,9 +132,10 @@ that is **444 px**, which is the person being photographed and nobody else.
 `trust/tiling.py` looks at the picture whole and then in overlapping windows, each
 small enough that a 20 px face fills its eighth, and looks twice more at anything
 it finds. Same model. Measured 2026-12-20 through the registered detector, on one
-real face placed in textured scenes, six per size:
+real face placed in textured scenes, six per size. A face counts when **all of it**
+is under the blur, not when a box overlaps it:
 
-| Face width | 16 px | 20 px | 24–900 px | Time per photo |
+| Faces wholly blurred, by width | 16 px | 20 px | 24–900 px | Time per photo |
 |---|---|---|---|---|
 | 1600×1200 | 0.33 | **1.00** | 1.00 | 0.6 s |
 | 4032×3024 | 0.33 | **1.00** | 1.00 | 4.6 s |
@@ -142,7 +143,9 @@ real face placed in textured scenes, six per size:
 20 px is the promise (`face_detector_min_face_pixels`): EN 62676-4 puts
 recognising somebody you know at 125 px per metre, and a face is about 16 cm wide.
 It is a promise about the copy we keep, which is why that copy's long edge is
-capped at 4096 px before anything is looked for.
+capped at 4096 px before anything is looked for. Another 360 placements at 800×600,
+from 20 to 140 px and wherever the windows happened to cut them, were all wholly
+blurred too.
 
 **It blurs some gravel too.** On the same scenes with nobody in them it found
 nothing at 1600×1200. At 4032×3024 it found nothing on brick or grass and 49 on

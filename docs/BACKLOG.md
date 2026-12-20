@@ -123,8 +123,8 @@ watching it fail.
 
 ### B-G2 · Close the §22.1 distant-face gap · **M** · ✅ **done**
 
-Closed by a tiled pass with the same model, `trust/tiling.py`: recall 1.00 from 20
-px at 1600 and 4032 px wide, in 0.6 s and 4.6 s a photograph.
+Closed by a tiled pass with the same model, `trust/tiling.py`: all of every
+face from 20 px at 1600 and 4032 px wide, in 0.6 s and 4.6 s a photograph.
 
 **The gap was about five times worse than this item said.** "80 px" was measured in
 a 640 px frame and is really a share of the frame, so in a 4032 px photograph
