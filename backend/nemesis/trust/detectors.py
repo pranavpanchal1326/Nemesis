@@ -338,10 +338,15 @@ def install_mediapipe_detector() -> bool:
         )
         return False
 
+    from nemesis.trust.tiling import TiledFaceDetector  # it imports this module
+
     register_detector(
-        MediaPipeFaceDetector(
-            model_path=str(model_path),
-            min_confidence=settings.models.face_detector_min_confidence,
+        TiledFaceDetector(
+            MediaPipeFaceDetector(
+                model_path=str(model_path),
+                min_confidence=settings.models.face_detector_min_confidence,
+            ),
+            min_face_pixels=settings.models.face_detector_min_face_pixels,
         )
     )
     return True

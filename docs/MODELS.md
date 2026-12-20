@@ -91,7 +91,7 @@ nem f1
 | Model | What was measured | Result |
 |---|---|---|
 | **multilingual-e5-small** | Per-category precision/recall/F1 over a stratified held-out set of authored citizen-voice complaints in `en`/`hi`/`mr` | macro **F1 0.595**, micro 0.629, coverage 0.72; p95 44 ms per example against §27.1's 10 s budget |
-| **BlazeFace short-range** | §22.1 distant-face recall as a function of face width, on a controlled stimulus in a 640×480 frame | **recall 1.00 at 80 px, 0.00 at 72 px** — a cliff, not a curve |
+| **BlazeFace short-range** | §22.1 distant-face recall as a function of face width, on a controlled stimulus in a 640×480 frame | **recall 1.00 at 80 px, 0.00 at 72 px** on its own — 12.5% of that frame, not a size; with `trust/tiling.py`, 1.00 from 20 px in any frame |
 | **CLIP ViT-B-32** | *Accuracy not measured.* No licence-clean corpus of photographed civic defects exists here, and scoring against rendered scenes would measure the renderer. The gate does prove the tower runs end to end on a real submission | — |
 
 ### Inference cost, per model
@@ -116,28 +116,48 @@ this reason).
 Full report, per-locale breakdown, confusion pairs and the caveats that matter:
 [`docs/reports/perception-f1.md`](reports/perception-f1.md).
 
-## Known limitation, now quantified
+## The distant-face limitation, and how it was closed
 
 `blaze_face_short_range` is tuned for faces within roughly 2 m of the camera.
 Street photography of infrastructure defects often contains **small, distant
 bystanders**, which is precisely the population §22.1 requires be blurred.
 MediaPipe 1.x's Tasks API no longer ships the legacy full-range detector.
 
-Recorded here rather than discovered later, and **Phase 9 measured it**: the
-detector finds the stimulus at 80 px of face width and misses it entirely at
-72 px, with no gradual falloff in between. In a 640×480 frame that is roughly
-the two metres the model documents, so the limitation is exactly as advertised
-and the consequence is now stated in pixels instead of adjectives — a bystander
-beyond a few metres is not blurred at all.
+**The limit was written down wrong.** Phase 9 measured it in a 640×480 frame —
+found at 80 px, missed at 72 — and it has been quoted as "80 px" since. The model
+scales whatever it is given to 128×128, so it is a share of the frame and not a
+size: about 11% of the width, whatever the width. In a photograph 4032 px wide
+that is **444 px**, which is the person being photographed and nobody else.
 
-The measurement does not fix it. The remedy is a tiled multi-scale detection
-pass or a general face detector, which is scheduled work rather than a
-configuration change, and it is a §22 obligation rather than a perception
-feature. `face_detector_min_confidence` remains biased low (0.4 rather than 0.5)
-on the reasoning that a missed face is a privacy breach while a false positive
-only blurs some pavement — and the curve above shows that bias buys nothing at
-all below the cliff, because the misses are not low-confidence detections, they
-are no detections.
+`trust/tiling.py` looks at the picture whole and then in overlapping windows, each
+small enough that a 20 px face fills its eighth, and looks twice more at anything
+it finds. Same model. Measured 2026-12-20 through the registered detector, on one
+real face placed in textured scenes, six per size. A face counts when **all of it**
+is under the blur, not when a box overlaps it:
+
+| Faces wholly blurred, by width | 16 px | 20 px | 24–900 px | Time per photo |
+|---|---|---|---|---|
+| 1600×1200 | 0.33 | **1.00** | 1.00 | 0.6 s |
+| 4032×3024 | 0.33 | **1.00** | 1.00 | 4.6 s |
+
+20 px is the promise (`face_detector_min_face_pixels`): EN 62676-4 puts
+recognising somebody you know at 125 px per metre, and a face is about 16 cm wide.
+It is a promise about the copy we keep, which is why that copy's long edge is
+capped at 4096 px before anything is looked for. Another 360 placements at 800×600,
+from 20 to 140 px and wherever the windows happened to cut them, were all wholly
+blurred too.
+
+**It blurs some gravel too.** On the same scenes with nobody in them it found
+nothing at 1600×1200. At 4032×3024 it found nothing on brick or grass and 49 on
+gravel, in a scene that is one texture laid out twelve times, so about four places.
+Two more looks would have left 28. They are not there because each is also a chance
+to drop a real face.
+
+What this does not establish is recall on real bystanders — turned away, in
+shadow, half behind a bus. That needs the photograph corpus (G1). The curve in
+[`reports/perception-f1.md`](reports/perception-f1.md) is the old detector's and
+stands until `nem f1` is next run. Photographs redacted before this carry a
+`detector_id` with no `+tiled:` in it, so they can be found and done again.
 
 ## Changing a model
 

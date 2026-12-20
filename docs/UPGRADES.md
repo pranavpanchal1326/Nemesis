@@ -27,7 +27,7 @@ are a floor, not a ceiling, and two of them are poor.
 | `multilingual-e5-small` | Text embeddings, dedup Stage 2 | No | macro F1 0.595 (text classification); dedup precision 0.600 | **The weak link.** Compresses same-domain civic complaints into a 0.82–0.88 similarity band. |
 | CLIP ViT-B-32 | Zero-shot category, dedup image side | No | **Not measured at all** | Unknown. The largest blind spot in the system. |
 | `faster-whisper` small/int8 | Transcription | No | Decodes real audio; **quality unmeasured** | Unknown for Hindi/Marathi. |
-| `blaze_face_short_range` | §22.1 face redaction | No | Recall 0.00 below 80 px, 1.00 above | **Insufficient for street photography.** |
+| `blaze_face_short_range` | §22.1 face redaction | No | Recall 1.00 from 20 px through `trust/tiling.py`; on its own, nothing under 11% of the frame's width | Measured on one face in textured scenes. **Unknown for real bystanders** (G1). |
 | `llama3.1:8b` | Investigation Agent (Phase 16) | No | Not built | — |
 
 ---
@@ -93,17 +93,18 @@ before you commit.
 
 ---
 
-### U-4 · Fix distant-face recall · **High value / Medium effort** — see **B-G2**
+### U-4 · Fix distant-face recall · ✅ **done** — see **B-G2**
 
 Listed in the backlog because it is a **privacy obligation**, not an optimisation.
-Repeated here because the options are model choices:
+Repeated here because the options are model choices. The first was enough:
 
-- **Tiled inference** with the existing detector — no new weights, multiplies cost per image.
+- **Tiled inference** with the existing detector — no new weights, multiplies cost per image. **Shipped.**
 - **`blaze_face_full_range`** — a different MediaPipe bundle, designed for exactly this.
 - **A general detector** (YOLO-family, face-tuned) — most capable, heaviest, new dependency.
 
-Try them in that order. The measurement harness already exists, so comparing
-three detectors is a morning's work once one of them is wired.
+The other two are worth trying if real photographs (G1) show it missing people. The
+measurement harness already exists, so comparing detectors is a morning's work once
+one of them is wired.
 
 ---
 
@@ -298,7 +299,7 @@ U-7 (`k6`) · U-8 (`toxiproxy`) · U-9 (mutation testing on `decide` and `resolv
 U-1 (fine-tune the text encoder) · U-3 (CLIP, if U-2 says so) · U-14 (weight digests)
 
 **Do with the phase that owns it**
-U-4 → **B-G2** · U-13 → Phase 25 · U-11 → before Phase 21 integration
+~~U-4 → **B-G2**~~ ✅ · U-13 → Phase 25 · U-11 → before Phase 21 integration
 
 ---
 

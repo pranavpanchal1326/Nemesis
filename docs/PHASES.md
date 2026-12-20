@@ -1886,8 +1886,10 @@ argument for it calling the shipped rule rather than its own copy:
   measure the renderer. The CLIP prompt sets therefore ship unmeasured. Phase 10
   needs image embeddings for dedup Stage 2 anyway, and is where that corpus has
   to arrive
-- **§22.1 does not hold for distant bystanders, and now there is a number for
-  it.** 80 px of face width in a 640×480 frame is roughly a person within two
+- ~~**§22.1 does not hold for distant bystanders, and now there is a number for
+  it.**~~ **Closed by the tiled pass**, `trust/tiling.py`, which also found the
+  number misread: 80 px is a share of the 640 px frame it was measured in, and in
+  a 4032 px photograph it is 444. The carry read: 80 px of face width in a 640×480 frame is roughly a person within two
   metres — which is exactly what `blaze_face_short_range` says on the tin, and
   exactly what Phase 0 warned about. The measurement does not fix it: the fix is
   a second detector or a tiled pass, and it is a §22 obligation rather than a

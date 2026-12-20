@@ -121,18 +121,19 @@ watching it fail.
 
 ---
 
-### B-G2 · Close the §22.1 distant-face gap · **M** · privacy obligation
+### B-G2 · Close the §22.1 distant-face gap · **M** · ✅ **done**
 
-Measured recall is **0.00 for faces below 80 px** and 1.00 at and above it.
-Bystanders in the background of a street photograph are not being blurred.
+Closed by a tiled pass with the same model, `trust/tiling.py`: all of every
+face from 20 px at 1600 and 4032 px wide, in 0.6 s and 4.6 s a photograph.
 
-**Do**
-- Evaluate a tiled detection pass (slice the image, detect per tile, merge boxes) against `blaze_face_short_range` — cheapest option, no new model.
-- If tiling is insufficient, add a second detector (`blaze_face_full_range` or an equivalent) behind the existing `detector_scope` seam.
-- Re-measure on the same harness curve. The curve already exists; only the detector changes.
-- Watch the §27.1 budget: a tiled pass multiplies inference cost per image.
+**The gap was about five times worse than this item said.** "80 px" was measured in
+a 640 px frame and is really a share of the frame, so in a 4032 px photograph
+nothing under 444 px was being blurred. `docs/MODELS.md` has the numbers and what
+they do not show.
 
-**Done when** full recall extends to a face width defensible for street photography, and the number is republished.
+**Left over:** photographs redacted before this are still as they were. Their
+`detector_id` has no `+tiled:` in it, so a re-run can find them, and can redo each
+one until its raw is purged (§22.4). Nothing does yet.
 
 ---
 

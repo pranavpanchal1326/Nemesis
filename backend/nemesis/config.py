@@ -282,6 +282,13 @@ class ModelSettings(BaseModel):
     breach while a false positive only blurs some pavement, so the threshold is
     biased toward over-blurring."""
 
+    face_detector_min_face_pixels: int = Field(default=20, ge=16)
+    """The narrowest face we promise to blur, in pixels of the copy we keep.
+
+    Twenty, because EN 62676-4 puts recognising somebody you know at 125 pixels
+    per metre and a face is about 16 cm wide. It is also where the model runs
+    out: at 20 every face is found, and at 16 one in three."""
+
     torch_num_threads: int = Field(default=4, ge=1)
     """Capped below core count so ML inference cannot starve Postgres/Redis."""
 
