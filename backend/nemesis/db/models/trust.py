@@ -195,7 +195,7 @@ class SubmissionMedia(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Ba
 
     faces_detected: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     faces_blurred: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    #: Model identity and version, e.g. ``mediapipe:blaze_face_short_range@1``.
+    #: Model, version and reach: ``mediapipe:blaze_face_short_range@1+tiled:20px``.
     detector_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     perceptual_hash: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

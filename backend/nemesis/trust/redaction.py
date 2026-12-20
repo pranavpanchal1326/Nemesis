@@ -92,6 +92,13 @@ OUTPUT_QUALITY: Final = 88
 #: with a 3 GB limit.
 MAX_DECODED_PIXELS: Final = 50_000_000
 
+#: The long edge of the copy we keep. The faces we promise to blur are measured
+#: in that copy's pixels, so a larger photograph is scaled down *before* they are
+#: looked for: the promise stays exact, and the looking stays bounded. Every
+#: window costs about 3 ms, and at full size a 50-megapixel upload would hold a
+#: worker for a quarter of a minute.
+MAX_KEPT_EDGE: Final = 4096
+
 #: Blur radius as a fraction of the box's smaller side, and a floor in pixels.
 #: Proportional because a fixed radius that anonymises a 40-pixel face merely
 #: softens a 400-pixel one; the floor because a fraction of a very small box
@@ -289,7 +296,9 @@ def _decode(source: bytes) -> tuple[Any, int, int]:
         # 16-bit TIFF all need to become 8-bit RGB before `tobytes()` produces
         # the layout the detector protocol promises, and getting that wrong
         # yields a detector that silently finds nothing on one format.
-        return image.convert("RGB"), width, height
+        picture = image.convert("RGB")
+        picture.thumbnail((MAX_KEPT_EDGE, MAX_KEPT_EDGE))
+        return picture, picture.width, picture.height
     except Exception as exc:
         image.close()
         raise RedactionFailedError(f"image could not be converted to RGB: {exc}") from exc

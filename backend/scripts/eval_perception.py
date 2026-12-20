@@ -664,10 +664,11 @@ def _markdown(report: harness.Report) -> str:
         add("")
         add(
             "This is Phase 0's carried-forward question and it is *not* discharged by "
-            'Phase 8\'s "a face was blurred". `blaze_face_short_range` is a two-metre '
-            "model; street photography is full of small bystanders, and small bystanders "
-            "are exactly the population §22.1 protects. A shortfall here means a second "
-            "detector or a tiled pass, not a footnote — and the number ships either way."
+            'Phase 8\'s "a face was blurred". Street photography is full of small '
+            "bystanders, and small bystanders are exactly the population §22.1 protects. "
+            f"These widths are in a {corpus_module.SCENE_WIDTH} by {corpus_module.SCENE_HEIGHT} "
+            "frame. The model scales every frame to 128 by 128, so unless the detector's name "
+            "says `+tiled:`, the limit is a share of the frame and grows with it."
         )
         add("")
     add("## What this does not establish")
