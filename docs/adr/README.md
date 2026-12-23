@@ -139,6 +139,7 @@ The concrete signal that should reopen this decision.
 | [0079](0079-the-console-signs-in-a-named-user-through-phase-13.md) | The console signs in a named user through Phase 13 | Accepted | PROD · SEC |
 | [0080](0080-deploy-to-an-in-country-hyperscaler-region-on-managed-containers.md) | Deploy to an in-country hyperscaler region, on managed containers | Proposed | SRE · SEC |
 | [0081](0081-a-report-hears-its-own-closure-on-the-stream-as-one-flag.md) | A report hears its own closure on the stream, as one flag | Accepted | SEC · PROD |
+| [0082](0082-single-sign-on-returns-to-a-page-of-ours.md) | Single sign-on returns to a page of ours before the console opens | Accepted | PROD · SEC |
 
 ## Reserved numbers
 
