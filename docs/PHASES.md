@@ -98,8 +98,8 @@ that satisfies more of these wins.
 | 11 | ML platform: labelling, drift & feedback loop | C · Intelligence | DATA | 9, 10 |
 | 12 | Severity, routing & SLA engine ✅ | C · Intelligence | DATA | 6, 10 |
 | 13 | Identity, authorization & org modelling ✅ | D · Accountability | SEC | 5 |
-| 14 | Department workflow & work orders | D · Accountability | PROD · PLT | 12, 13 |
-| 15 | Closure loop & evidence verification | D · Accountability | PLT | 14 |
+| 14 | Department workflow & work orders ✅ | D · Accountability | PROD · PLT | 12, 13 |
+| 15 | Closure loop & evidence verification ✅ | D · Accountability | PLT | 14 |
 | 16 | Investigation Agent & agent platform | D · Accountability | DATA | 9, 10 |
 | 17 | Contractor transparency, fraud & equity | D · Accountability | DATA · SEC | 15 |
 | 18 | Design system, application shell & i18n | E · Experience | PROD | 4, 13 |
