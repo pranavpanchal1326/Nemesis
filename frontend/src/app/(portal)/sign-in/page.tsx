@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { t } from "@/lib/i18n/strings";
 import { consoleAuthConfig, readConsoleOperator } from "@/server/console-session";
+import { signInProviders } from "@/server/sso";
 import { loadStrings, negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
 
 /**
@@ -39,7 +40,7 @@ export const metadata: Metadata = {
 
 /** Why the last attempt did not get in, from the `303` that brought them
  *  back. Anything else in the query string is ignored rather than echoed. */
-const REFUSALS = ["refused", "throttled", "unavailable", "unconfigured"] as const;
+const REFUSALS = ["refused", "throttled", "unavailable", "unconfigured", "sso"] as const;
 type Refusal = (typeof REFUSALS)[number];
 
 function readRefusal(value: string | undefined): Refusal | undefined {
@@ -62,6 +63,7 @@ export default async function SignIn({
   const refused = readRefusal(params.refused);
   const signedOut = params.signedOut !== undefined && refused === undefined;
   const config = consoleAuthConfig();
+  const providers = config.kind === "configured" ? await signInProviders() : [];
   const requestHeaders = await headers();
   const locale = negotiateLocale({
     acceptLanguage: requestHeaders.get("accept-language"),
@@ -144,6 +146,27 @@ export default async function SignIn({
 
           <p className="sign-in__shared type-caption">{t(strings, "signIn.named")}</p>
         </form>
+      )}
+
+      {providers.length === 0 ? null : (
+        /*
+         * A form each rather than a link each: leaving for the provider starts
+         * a flow, and a state change is a POST (ADR-0082). The name is the
+         * city's own word for its provider, printed as it was registered.
+         */
+        <section className="sign-in" aria-labelledby="sso-title">
+          <h2 className="sign-in__label type-micro" id="sso-title">
+            {t(strings, "signIn.sso.title")}
+          </h2>
+          {providers.map((provider) => (
+            <form key={provider.slug} method="post" action="/api/session/sso">
+              <input type="hidden" name="provider" value={provider.slug} />
+              <button className="sign-in__submit type-micro" type="submit">
+                {t(strings, "signIn.sso.submit", { provider: provider.name })}
+              </button>
+            </form>
+          ))}
+        </section>
       )}
     </main>
   );

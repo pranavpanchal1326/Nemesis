@@ -83,6 +83,7 @@ Phase 13 shipped (ADR-0063 to ADR-0067): users, a role library, scoped grants,
   of the user is revoked by the upstream).
 - **OIDC sign-in is not wired.** The backend's `/auth/oidc/*` exists and the
   door offers only the password form. Follow-up, when a deployment has a provider.
+  *Resolved at D1:* ADR-0082 adds a button for each provider the city registered.
 - **The shared control-plane token can now be removed from deployments that run
   this console** (ADR-0066's removal condition). Nothing here removes it from the
   backend.
