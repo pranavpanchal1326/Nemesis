@@ -42,14 +42,13 @@ Twenty phases of thirty-one are complete. Fifteen are gated outright, five
 carried, and one (1b) is deferred on the deploy-target decision, which ADR-0080
 now proposes. Ten have not started: 11, 16, 17 and 23–29.
 
-**`main`'s CI is red, and the backend figures below are not what it shows.**
-Seven jobs fail on `9f61081`. The largest cause is not the code: CI resolved
-`pyproject.toml`'s floors fresh on every run, picked up SQLAlchemy 2.1, and its
-`Result.tuples()` deprecation failed 107 tests and the type check under
-warnings-as-errors. PR #27 installs hash-pinned locks and stops `uv run`
-re-resolving them. The rest (high-severity CVEs in the images and the frontend
-tree, and two Lighthouse budgets) are real and tracked as Phase D0 in
-`docs/DELIVERY-PLAN.md`, whose gate is a green `main`.
+**`main`'s CI was red on 2026-12-09 and is green again.** Seven jobs failed on
+`9f61081`. The largest cause was not the code: CI resolved `pyproject.toml`'s
+floors fresh on every run, picked up SQLAlchemy 2.1, and its `Result.tuples()`
+deprecation failed 107 tests and the type check under warnings-as-errors. PR #27
+installs hash-pinned locks and stops `uv run` re-resolving them; PRs #30 and #31
+dealt with the Lighthouse budgets and the CVEs. Every job passed on `5cca7c7`
+(2026-12-23). What comes next is in [`DELIVERY-PLAN.md`](DELIVERY-PLAN.md).
 
 **Phase 12 closed on 2026-12-03.** It had carried ⚠️ for a month with its gate
 passing 4/4, because a gate is four clauses and not a ship list: two of §13.1's
