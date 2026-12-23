@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import io
 from collections.abc import Sequence
+from typing import Final
 
-from PIL import Image
+from PIL import ExifTags, Image
 
 from nemesis.trust.detectors import FaceBox
 
@@ -148,6 +149,74 @@ def image_with_exif(
     return buffer.getvalue()
 
 
+#: ``signpost``'s quadrants: top left, top right, bottom left, bottom right. No
+#: two alike, so every one of the eight orientations reads differently.
+UPRIGHT: Final = ("red", "green", "blue", "white")
+_COLOURS: Final = {
+    "red": (200, 40, 40),
+    "green": (40, 200, 40),
+    "blue": (40, 40, 200),
+    "white": (200, 200, 200),
+}
+
+
+def signpost(width: int = 300, height: int = 400) -> bytes:
+    """An upright picture that can be asked which way up it is. See ``way_up``."""
+    image = Image.new("RGB", (width, height))
+    middle, centre = width // 2, height // 2
+    corners = ((0, 0), (middle, 0), (0, centre), (middle, centre))
+    for name, (left, top) in zip(UPRIGHT, corners, strict=True):
+        image.paste(_COLOURS[name], (left, top, left + middle, top + centre))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def way_up(image: Image.Image) -> tuple[str, ...]:
+    """The colour nearest the middle of each quadrant. ``UPRIGHT`` if it is."""
+    rgb = image.convert("RGB")
+    read = []
+    for x, y in ((1, 1), (3, 1), (1, 3), (3, 3)):
+        seen = rgb.getpixel((rgb.width * x // 4, rgb.height * y // 4))
+        assert isinstance(seen, tuple)
+        read.append(
+            min(
+                _COLOURS,
+                key=lambda name: sum(abs(a - b) for a, b in zip(_COLOURS[name], seen, strict=True)),
+            )
+        )
+    return tuple(read)
+
+
+def as_taken(upright: bytes, *, orientation: int = 6, fmt: str = "JPEG") -> bytes:
+    """``upright``, as the file a phone held that way would have written.
+
+    A phone does not turn the picture. It stores the pixels in the order its
+    sensor read them and leaves a note in EXIF saying how to turn them, so a
+    portrait photograph is a landscape file with a tag on it. 6 is the ordinary
+    portrait hold, 8 is portrait the other way up, 3 is landscape upside down.
+    """
+    # The inverse of what a viewer does, which is why 6 and 8 look swapped.
+    turn = {
+        2: Image.Transpose.FLIP_LEFT_RIGHT,
+        3: Image.Transpose.ROTATE_180,
+        4: Image.Transpose.FLIP_TOP_BOTTOM,
+        5: Image.Transpose.TRANSPOSE,
+        6: Image.Transpose.ROTATE_90,
+        7: Image.Transpose.TRANSVERSE,
+        8: Image.Transpose.ROTATE_270,
+    }.get(orientation)
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = orientation
+    with Image.open(io.BytesIO(upright)) as image:
+        sensor = image.convert("RGB")
+    if turn is not None:
+        sensor = sensor.transpose(turn)
+    buffer = io.BytesIO()
+    sensor.save(buffer, format=fmt, quality=95, exif=exif)
+    return buffer.getvalue()
+
+
 def _to_dms(value: float) -> tuple[float, float, float]:
     degrees = int(value)
     minutes_float = (value - degrees) * 60
@@ -157,10 +226,14 @@ def _to_dms(value: float) -> tuple[float, float, float]:
 
 
 __all__ = [
+    "UPRIGHT",
     "ExplodingDetector",
     "FixedDetector",
+    "as_taken",
     "gradient_image",
     "image_with_exif",
     "noisy_patch_image",
     "region_variance",
+    "signpost",
+    "way_up",
 ]

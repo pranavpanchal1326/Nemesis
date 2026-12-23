@@ -22,6 +22,21 @@ submissions of the same photograph would produce hashes that differ by however
 much of the frame was faces. The fraud question is *"was this file sent
 before"*, which is a question about the file that was sent.
 
+**Why it is the hash of the picture upright, and which stored hashes that leaves
+behind.** A phone writes a portrait photograph on its side with a tag saying so,
+and a share flow turns it and drops the tag. Hashed as stored, the two are as
+far apart as unrelated photographs (31 bits, on the closure fixture), so the
+re-upload this module exists to catch was the one it missed. Rows written before
+it read the tag are not recomputed, and fall into two groups:
+
+* *Every photograph whose pixels were already upright still matches.* That is
+  every file with no tag, for which the hash is the same to the bit.
+* *A tagged original hashed on its side does not match the same file sent
+  again.* Accepted, rather than searching for both hashes for good. Such a row
+  could never match an upright copy either, it cannot be converted, because a
+  dHash keeps no vertical gradients to make horizontal ones from, and the hash
+  goes with the rest of what §22.4 purges after ``exif_days``.
+
 **Why the search is a scan and not an index.** Hamming distance has no B-tree
 ordering, and the extensions that would index it (``bktree``, ``pg_similarity``)
 are not in this deployment. What bounds the cost instead is the query's own
@@ -47,6 +62,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from nemesis.db.models.trust import SubmissionMedia
 from nemesis.observability.logging import get_logger
+from nemesis.trust.orientation import upright
 
 log = get_logger(__name__)
 
@@ -93,10 +109,11 @@ def perceptual_hash(source: bytes) -> int | None:
 
     try:
         with Image.open(io.BytesIO(source)) as image:
-            # Greyscale first, then resize. The other order resizes three
-            # channels and throws two away — same result, three times the work,
-            # on every submission.
-            small = image.convert("L").resize((HASH_SIDE + 1, HASH_SIDE), _resample_filter(Image))
+            # Greyscale first, then turn and resize. The other order does both
+            # to three channels and throws two away — same result, three times
+            # the work, on every submission.
+            grey = upright(image.convert("L"))
+            small = grey.resize((HASH_SIDE + 1, HASH_SIDE), _resample_filter(Image))
             # ``tobytes`` rather than ``getdata``: the latter is deprecated in
             # Pillow 12 and removed in 14, and this codebase runs its tests
             # under ``filterwarnings = ["error"]`` — so the deprecation would
