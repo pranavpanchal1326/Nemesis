@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { t } from "@/lib/i18n/strings";
+import "@/portal/portal.css";
 import { consoleAuthConfig, readConsoleOperator } from "@/server/console-session";
 import { signInProviders } from "@/server/sso";
 import { loadStrings, negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
