@@ -2793,13 +2793,13 @@ recorded below rather than absorbed, and the gate prints the last one itself.
   through the operator record's `confirmation_kind` and the citizen's own
   streak, which counts the first and reports the second *separately* rather than
   subtracting it. The public ward summary reports `auto_confirmed_resolutions`
-  on its own line. **The other two surfaces are not clean, and neither failure
-  is in the API.** `realtime/envelope.py` publishes `auto_confirmed` on
-  `citizen_confirmed` for exactly this reason and `frontend/src/clay/live.ts`
-  ignores it, so the signature scene renders a closure nobody answered
-  identically to one a citizen agreed to — a bug that was unreachable until this
-  phase appended the event, and is now B-15.9. And no code computes a contractor
-  rating at all, which is Phase 17's: the gate asserts the input is not
+  on its own line. **The other two surfaces were not clean at this gate, and
+  neither failure was in the API.** `realtime/envelope.py` publishes
+  `auto_confirmed` on `citizen_confirmed` for exactly this reason and
+  `frontend/src/clay/live.ts` ignored it, so the signature scene was written to
+  render a closure nobody answered identically to one a citizen agreed to. That
+  was B-15.9, and **it was closed on 2026-12-20 (G18)**. And no code computes a
+  contractor rating at all, which is Phase 17's: the gate asserts the input is not
   collapsed and that no closure writes `contractors.computed_rating` — a rating
   written here would be a number with no stated formula — and then **prints the
   gap rather than passing quietly**
@@ -2817,21 +2817,21 @@ recorded below rather than absorbed, and the gate prints the last one itself.
 > is not apathy
 >
 > **Four of the five events now drive surfaces that were already built, and
-> one of those surfaces renders the distinction wrongly.** This is the opposite
+> one of those surfaces rendered the distinction wrongly.** This is the opposite
 > of Phase 14's carry and worth stating precisely. `<EvidenceTrail>` has had
 > §E27 rows for `ssim_verification_completed`, `citizen_confirmation_requested`,
 > `citizen_confirmed` and `citizen_disputed` marked `driven: stream` since M5 —
 > Track E built against the contract before anything appended it — so Phase 15
 > is what makes them arrive. `complaint_closure_recorded` is the one in
 > `check_surface_traceability.py`'s `UNSURFACED`, because a report's status is
-> already rendered from the read path. **But `clay/live.ts` restates an entity
+> already rendered from the read path. **But `clay/live.ts` restated an entity
 > to `resolved` on `citizen_confirmed` without reading the `auto_confirmed` the
-> envelope carries for exactly this purpose**, so the signature scene currently
-> plays a closure nobody answered identically to one a citizen agreed to. The
-> envelope is right, the scene is not, and that is the UI half of clause 3
-> (B-15.9). What has no screen at all is the citizen's side: nothing in the
-> frontend calls `/closures/*`, so the confirmation prompt, the in-app inbox and
-> the streak exist only as HTTP
+> envelope carries for exactly this purpose**, so the signature scene was
+> written to play a closure nobody answered identically to one a citizen agreed
+> to. The envelope was right and the scene was not. That was the UI half of
+> clause 3 (B-15.9), **closed on 2026-12-20 (G18)**. What has no screen at all is
+> the citizen's side: nothing in the frontend calls `/closures/*`, so the
+> confirmation prompt, the in-app inbox and the streak exist only as HTTP
 >
 > **The streak is half-shipped on purpose.** §21.3's priority boost is not built
 > and the reason is in ADR-0078 and enforced by a check script. If a future phase

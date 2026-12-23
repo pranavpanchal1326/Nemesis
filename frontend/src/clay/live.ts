@@ -24,8 +24,19 @@
  * | `cluster_match_found` | confidence, report count, distance | **the merge** |
  * | `severity_scored` | a 0–10 score, on the *complaint's* id | glazes that entity, if it is one we hold |
  * | `safety_trigger_fired` | the detection source | the bloom, and only ever this |
- * | `citizen_confirmed` | whether it was auto-confirmed | the closure |
+ * | `work_order_created` | the cluster it is a repair of | nothing — it remembers whose job it is |
+ * | `citizen_confirmed` | whether it was auto-confirmed | the closure: one of two, below |
  * | `abuse_pattern_flagged` | nothing | the fluorescent hatch (ADR-0039) |
+ *
+ * **A closure has two endings and they are drawn apart (§44, G18).** A reporter
+ * who says the repair is real fires the resolved glaze — §E9.4's ✓. A window
+ * that ran out does not: the pin keeps the glaze its severity gave it, because
+ * nothing about the place was agreed, and the list beside the map says in words
+ * that nobody answered.
+ *
+ * **A closure also names a job, not a pin.** `citizen_confirmed` is published
+ * against a *work order* and a pin is a *cluster*, so it reaches the map only
+ * through `work_order_created`, the one shaped payload that joins the two.
  *
  * **And here is the honest gap, stated rather than papered over.** A pin on
  * this map is a *cluster*; a severity score is published against a *complaint*.
@@ -48,6 +59,7 @@
  */
 
 import { LENS } from "@/design/generated/tokens";
+import { closureEnding } from "@/lib/realtime/closure";
 import type { RealtimeEnvelope } from "@/lib/realtime/envelope";
 import { EVENT_SCORE_SCALE } from "@/lib/severity";
 import { order, type ClayEntity, type PinState } from "./entities";
@@ -56,6 +68,9 @@ import type { GeoPoint } from "./projection";
 export interface LiveClay {
   /** Keyed by entity id. Seeded from the read path, then amended by events. */
   readonly entities: ReadonlyMap<string, ClayEntity>;
+  /** Work order id → the pin it is a repair of. How a closure, which names a
+   *  job, finds the place it closed. */
+  readonly jobs: ReadonlyMap<string, string>;
   /**
    * The step the bloom stops at, or `null`.
    *
@@ -73,6 +88,7 @@ export interface LiveClay {
 export function seedLive(entities: readonly ClayEntity[]): LiveClay {
   return {
     entities: new Map(entities.map((entity) => [entity.id, entity])),
+    jobs: new Map(),
     bloomUntilStep: null,
     lastAppliedEvent: null,
   };
@@ -106,8 +122,11 @@ export function applyEnvelope(state: LiveClay, envelope: RealtimeEnvelope, step:
     case "severity_scored":
       return withEntity(state, envelope, glaze(state, envelope));
 
+    case "work_order_created":
+      return openJob(state, envelope);
+
     case "citizen_confirmed":
-      return withEntity(state, envelope, restate(state, envelope.entity_id, "resolved", null));
+      return withEntity(state, envelope, closeJob(state, envelope));
 
     case "abuse_pattern_flagged":
       return withEntity(state, envelope, restate(state, envelope.entity_id, "flagged", null));
@@ -194,6 +213,29 @@ function restate(
     state: next,
     reports: reports === null ? existing.reports : { kind: "known", value: reports },
   };
+}
+
+/**
+ * Remember which pin a job is a repair of, and draw nothing.
+ *
+ * A job on an incident this map is not holding is dropped rather than kept for
+ * later. Routing runs after clustering, so the `cluster_created` that would
+ * have made its pin has already been and gone.
+ */
+function openJob(state: LiveClay, envelope: RealtimeEnvelope): LiveClay {
+  const cluster = envelope.payload["cluster_id"];
+  if (typeof cluster !== "string" || !state.entities.has(cluster)) return state;
+  return { ...state, jobs: new Map(state.jobs).set(envelope.entity_id, cluster) };
+}
+
+/** The pin a closed job belongs to, in the state its ending leaves it in —
+ *  `null` for a job on no pin here, and for an ending the envelope did not
+ *  state. */
+function closeJob(state: LiveClay, envelope: RealtimeEnvelope): ClayEntity | null {
+  const pin = state.jobs.get(envelope.entity_id);
+  const ending = closureEnding(envelope);
+  if (pin === undefined || ending === null) return null;
+  return restate(state, pin, ending === "citizen_confirmed" ? "resolved" : ending, null);
 }
 
 function glaze(state: LiveClay, envelope: RealtimeEnvelope): ClayEntity | null {

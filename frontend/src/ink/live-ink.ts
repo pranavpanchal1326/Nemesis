@@ -7,7 +7,8 @@
  * > backend events**. When `citizen_confirmed` arrives on the WebSocket,
  * > `relief` fires.
  *
- * That sentence is this file. It is nine lines of table and a subscription, and
+ * That sentence is this file, with one condition the sentence leaves out: the
+ * confirmation has to be a person's. It is a table and a subscription, and
  * the smallness is the point: every other part of the character layer is a pure
  * function, so this is the only place where the outside world gets in, and it is
  * the only place a reviewer has to read to know what can move a figure.
@@ -33,6 +34,15 @@
  *   does not own is the one trigger the surface has already told the reader is
  *   not a claim about this deployment.
  *
+ * **Why `relief` reads the payload when nothing else here does.** The backend
+ * appends `citizen_confirmed` for both endings of §21.2's loop: a reporter who
+ * said yes, and a window that ran out with nobody answering. Relief at the
+ * second is a timer rendered as agreement (§44, ADR-0078), and on the console's
+ * quiet queue the figure's own label would then read *"it was confirmed"* over
+ * a closure nobody confirmed. An automatic closure moves nobody. It is not
+ * `disappointed` either: nothing was refused, and §E3.4 is why this table does
+ * not invent a pose for it.
+ *
  * **Why `shutter` is fired by `exif_check_completed` rather than by the shutter
  * button.** The button is what takes the photograph; the *state* the machine
  * moves to is `wait`, and what a citizen is waiting for is the city to have the
@@ -50,6 +60,7 @@
  * figure people actually see is the honest one.
  */
 
+import { closureEnding } from "@/lib/realtime/closure";
 import type { RealtimeEnvelope } from "@/lib/realtime/envelope";
 import { subscribeToEvents } from "@/lib/realtime/store";
 
@@ -70,8 +81,11 @@ export const EVENT_TRIGGERS: Readonly<Record<string, Trigger>> = {
 };
 
 /** The trigger an event fires, or `null` for the events that move nobody. */
-export function triggerFor(eventType: string): Trigger | null {
-  return EVENT_TRIGGERS[eventType] ?? null;
+export function triggerFor(envelope: RealtimeEnvelope): Trigger | null {
+  const trigger = EVENT_TRIGGERS[envelope.event_type] ?? null;
+  // Relief is for an answer, and only for an answer. See the module note.
+  if (trigger === "relief" && closureEnding(envelope) !== "citizen_confirmed") return null;
+  return trigger;
 }
 
 export interface BindOptions {
@@ -98,7 +112,7 @@ export function bindMachineToBus(machine: Machine, options: BindOptions = {}): (
   const entityId = options.entityId ?? null;
   return subscribeToEvents((envelope: RealtimeEnvelope) => {
     if (entityId !== null && envelope.entity_id !== entityId) return;
-    const trigger = triggerFor(envelope.event_type);
+    const trigger = triggerFor(envelope);
     if (trigger !== null) machine.fire(trigger);
   });
 }

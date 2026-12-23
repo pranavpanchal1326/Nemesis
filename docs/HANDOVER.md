@@ -527,21 +527,21 @@ on a six-hour **ratio** and why `closure-auto-confirmation.md` opens by saying
 the common cause is not apathy. A channel that records `unavailable` is
 deliberately not a channel that records `failed`.
 
-**2. Clause 3 is carried, and one surface renders the distinction wrongly
-today.** The clause is "auto-confirmed closures are distinguishable from
-citizen-confirmed in the API, the UI, and the contractor's computed rating".
+**2. Clause 3 is carried, and only on the contractor's rating now.** The clause
+is "auto-confirmed closures are distinguishable from citizen-confirmed in the
+API, the UI, and the contractor's computed rating".
 
 - *The API* carries it in three places — `confirmation_kind` on the operator
   record, the citizen's streak (which counts confirmations and reports
   auto-confirmations separately), and `auto_confirmed_resolutions` on the public
   ward summary — and nothing collapses it.
-- *The UI* partly exists and is wrong where it does. `realtime/envelope.py`
-  publishes `auto_confirmed` on `citizen_confirmed` precisely so a browser can
-  tell the two apart, and `frontend/src/clay/live.ts` ignores it: the handler
-  restates the entity to `resolved` either way. Before Phase 15 nothing appended
-  the event, so the bug was unreachable; it is reachable now. **If you touch
-  that file, read ADR-0078 first** — rendering silence as agreement is §3.1's
-  mechanism with an animation on it. B-15.9.
+- *The UI* was wrong on the map until 2026-12-20 (**G18**, closed).
+  `realtime/envelope.py` publishes `auto_confirmed` on `citizen_confirmed`
+  precisely so a browser can tell the two apart, and the two things that draw
+  that event, `frontend/src/clay/live.ts` and `frontend/src/ink/live-ink.ts`,
+  both ignored it. Both now ask `frontend/src/lib/realtime/closure.ts`. **If you
+  draw this event anywhere else, ask it too, and read ADR-0078 first** —
+  rendering silence as agreement is §3.1's mechanism with an animation on it.
 - *The contractor's computed rating* does not exist. Nothing computes one; it is
   Phase 17's (**G17**). The gate asserts the input is not collapsed and that no
   closure writes `contractors.computed_rating`, then **prints the gap** rather
@@ -625,7 +625,7 @@ whoever touches the relevant area next.
 | **G13** | **A drifted work-order status on an intact chain is found by a human noticing.** The detection paths are a 409 on the detail route (a row with *no* chain) and the nightly chain sweep (a chain that no longer recomputes). Neither sees a projection that simply disagrees with its log. | Phase 14 | The board and the log can differ without anything alerting. Procedure in `docs/runbooks/work-order-projection-drift.md`; the sweep that closes it is B-14.12, owned by Phase 23. |
 | **G15** | **A citizen's identity is a bearer string with no revocation.** `X-Nemesis-Device` is the whole of the authorisation on four closure routes: §22.1 collects no accounts and no contact details, so there is nothing else to check. A cleared browser loses a reporter their own confirmation window permanently; a shared kiosk leaks it to the next user. | Phase 15 | Disclosed rather than mitigated — ADR-0078 states it in those words and bounds the blast radius to one work order's status, which is a limit on the damage and not a defence. It becomes expensive the moment Phase 17 attaches money to a confirmation outcome. |
 | **G16** | **No notification a citizen will see, and no screen to answer on.** §21.1's chain reaches only its in-app hop, and nothing in the frontend calls `/closures/*` — so a confirmation request waits for a visit that may never happen, to a page that does not exist. | Phase 15 (Track E owes both) | The §21.2 loop is *present* and barely *exercised*; most closures auto-confirm. The ratio is alerted on and the runbook says so. |
-| **G18** | **The clay scene renders both endings of the loop identically.** `clay/live.ts` restates an entity to `resolved` on `citizen_confirmed` without reading the `auto_confirmed` the envelope carries for that purpose. | Track E (M8) → reachable at Phase 15 | §44's distinction holds in the API and breaks on the signature screen: a closure nobody answered animates as one a citizen agreed to. B-15.9. |
+| ~~**G18**~~ | ~~**The clay scene renders both endings of the loop identically.**~~ **Closed 2026-12-20** (B-15.9, part a). Only a citizen's yes fires the resolved glaze; a window that ran out keeps the pin's severity, and the place list says the citizen did not answer. The figure fires `relief` only on a yes. The closure now also finds its pin: the event names a work order and a pin is a cluster, so until this was fixed neither ending reached the map. | Track E (M8) → reachable at Phase 15 → closed 2026-12-20 | — |
 | **G17** | **Nothing computes a contractor rating**, so the third surface of Phase 15's §44 clause does not exist to carry the distinction. | Phase 15 → 17 | Phase 15's gate prints it as a declared gap and asserts no closure writes `contractors.computed_rating`. Phase 17 closes it, with the appeal path §17 requires in the same phase. |
 | **G14** | **The tenant guard is untested against CTEs, `UNION` arms and `exists()` subqueries.** Phase 14 added the join arm after the guard was found rejecting correct statements (ADR-0074); the other shapes are unexamined. | Phase 2 → 14 | The expensive failure is the *false positive*: an exemption gets written on a statement that never needed one, and stays after the guard is fixed. B-14.13. |
 
