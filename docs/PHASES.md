@@ -2822,9 +2822,10 @@ recorded below rather than absorbed, and the gate prints the last one itself.
 > §E27 rows for `ssim_verification_completed`, `citizen_confirmation_requested`,
 > `citizen_confirmed` and `citizen_disputed` marked `driven: stream` since M5 —
 > Track E built against the contract before anything appended it — so Phase 15
-> is what makes them arrive. `complaint_closure_recorded` is the one in
-> `check_surface_traceability.py`'s `UNSURFACED`, because a report's status is
-> already rendered from the read path. **But `clay/live.ts` restated an entity
+> is what makes them arrive. `complaint_closure_recorded` was the one in
+> `check_surface_traceability.py`'s `UNSURFACED`, because a report's status was
+> already rendered from the read path, until a report's own ledger began naming
+> its closure on 2026-12-23 and the event became a §E27 row. **But `clay/live.ts` restated an entity
 > to `resolved` on `citizen_confirmed` without reading the `auto_confirmed` the
 > envelope carries for exactly this purpose**, so the signature scene was
 > written to play a closure nobody answered identically to one a citizen agreed
