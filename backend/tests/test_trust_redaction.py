@@ -15,10 +15,12 @@ a re-encode does not.
 from __future__ import annotations
 
 import io
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from nemesis.trust.detectors import FaceBox, active_detector, detector_scope
 from nemesis.trust.errors import (
@@ -177,6 +179,108 @@ def test_the_redacted_copy_carries_no_exif(store: RedactedStore) -> None:
     with Image.open(store.resolve(result.uri)) as redacted:
         assert not redacted.getexif()
     assert result.exif_stripped
+
+
+MARK = b"reporter: Asha, flat 12"
+
+
+def _jpeg_saying(mark: bytes) -> bytes:
+    """A JPEG with ``mark`` in every segment Pillow can write one into."""
+    exif = Image.Exif()
+    exif[0x010E] = mark.decode()  # ImageDescription
+    buffer = io.BytesIO()
+    with Image.open(io.BytesIO(gradient_image())) as image:
+        image.save(
+            buffer, "JPEG", comment=mark, exif=exif, xmp=mark, icc_profile=mark, dpi=(301, 301)
+        )
+    return buffer.getvalue()
+
+
+def _png_saying(mark: bytes) -> bytes:
+    """A PNG with ``mark`` in its text chunks, one keyed the way Pillow keys a
+    JPEG comment, which is how text gets from one format into the other."""
+    text = PngInfo()
+    text.add_text("comment", mark.decode())
+    text.add_text("Description", mark.decode(), zip=True)
+    text.add_itxt("Author", mark.decode())
+    exif = Image.Exif()
+    exif[0x010E] = mark.decode()
+    buffer = io.BytesIO()
+    with Image.open(io.BytesIO(gradient_image())) as image:
+        image.info.clear()
+        image.save(buffer, "PNG", pnginfo=text, exif=exif, icc_profile=mark, dpi=(301, 301))
+    return buffer.getvalue()
+
+
+def _webp_saying(mark: bytes) -> bytes:
+    exif = Image.Exif()
+    exif[0x010E] = mark.decode()
+    buffer = io.BytesIO()
+    with Image.open(io.BytesIO(gradient_image())) as image:
+        image.save(buffer, "WEBP", exif=exif, xmp=mark, icc_profile=mark)
+    return buffer.getvalue()
+
+
+def _segments(jpeg: bytes) -> list[tuple[int, bytes]]:
+    """Marker and payload of every segment before the compressed scan."""
+    found = []
+    at = 2
+    while jpeg[at + 1] != 0xDA:
+        assert jpeg[at] == 0xFF
+        length = int.from_bytes(jpeg[at + 2 : at + 4], "big")
+        found.append((jpeg[at + 1], jpeg[at + 4 : at + 2 + length]))
+        at += 2 + length
+    return found
+
+
+@pytest.mark.parametrize(
+    ("build", "carried"),
+    [
+        (_jpeg_saying, {"comment", "exif", "xmp", "icc_profile", "dpi"}),
+        (_png_saying, {"comment", "Description", "Author", "exif", "icc_profile", "dpi"}),
+        (_webp_saying, {"exif", "xmp", "icc_profile"}),
+    ],
+    ids=["jpeg", "png", "webp"],
+)
+@pytest.mark.parametrize("boxes", [[], [FACE]], ids=["no-face", "face"])
+def test_nothing_the_source_file_says_reaches_the_redacted_copy(
+    store: RedactedStore,
+    build: Callable[[bytes], bytes],
+    carried: set[str],
+    boxes: list[FaceBox],
+) -> None:
+    """Every place an accepted format can hold text, not only EXIF.
+
+    Pillow's JPEG writer takes the comment from ``image.info`` when it is not
+    given one, so not passing metadata was never enough to leave it behind.
+
+    The segments are checked as well as the text. What is allowed is the JFIF
+    header with no density, and the tables a decoder needs: a carrier nobody has
+    thought of yet fails here rather than being served.
+    """
+    source = build(MARK)
+    with Image.open(io.BytesIO(source)) as original:
+        original.load()
+        assert carried <= original.info.keys(), "the fixture lost its metadata; nothing is proven"
+
+    result = redact_image(source, store=store, detector=FixedDetector(boxes))
+    redacted = store.resolve(result.uri).read_bytes()
+
+    assert MARK not in redacted
+    segments = _segments(redacted)
+    assert [body for marker, body in segments if marker == 0xE0] == [
+        b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    ]
+    # JFIF, quantisation tables, frame header, Huffman tables.
+    assert {marker for marker, _ in segments} == {0xE0, 0xDB, 0xC0, 0xC4}
+
+
+def test_a_comment_too_long_for_a_jpeg_does_not_stop_the_redaction(store: RedactedStore) -> None:
+    """A PNG comment has no 64 KB limit and a JPEG one does, so carrying it over
+    did not only leak it: a long one made a good photograph unredactable."""
+    source = _png_saying(b"x" * 70_000)
+    result = redact_image(source, store=store, detector=FixedDetector([FACE]))
+    assert result.faces_blurred == 1
 
 
 def test_the_output_is_always_jpeg_whatever_went_in(store: RedactedStore) -> None:
