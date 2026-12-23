@@ -53,7 +53,7 @@ import io
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from sqlalchemy import cast, func, select
 from sqlalchemy.dialects.postgresql import BIT
@@ -63,6 +63,9 @@ from sqlalchemy.sql.elements import ColumnElement
 from nemesis.db.models.trust import SubmissionMedia
 from nemesis.observability.logging import get_logger
 from nemesis.trust.orientation import upright
+
+if TYPE_CHECKING:
+    from PIL.Image import Image as Picture
 
 log = get_logger(__name__)
 
@@ -105,22 +108,103 @@ def perceptual_hash(source: bytes) -> int | None:
     something rarer, and losing the duplicate check for one submission is not a
     reason to halt a citizen's report.
     """
+    reduced = _reduce(source, on_its_side=False)
+    return None if reduced is None else _gradients(reduced[0])
+
+
+@dataclass(frozen=True, slots=True)
+class Nearest:
+    """How close two photographs come, and what has to be done to get there."""
+
+    distance: int
+    #: The ``PIL.Image.Transpose`` member, by name, that turns the second
+    #: photograph to meet the first. ``None`` when they already lie alike.
+    turn: str | None
+
+
+def nearest_turn(left: bytes, right: bytes) -> Nearest | None:
+    """How far apart two photographs are, however either has been turned or mirrored.
+
+    The smallest distance over the eight ways a rectangle can be laid down, or
+    ``None`` if either will not decode. A tie goes to the way up they arrived.
+
+    **Each way is measured twice and the larger reading kept.** A dHash reads
+    gradients from left to right only, so what it sees depends on which way up
+    the pair is lying: the closure fixture's repair is four bits upright and one
+    bit on its side. Turning ``right`` to meet ``left`` reads the pair as
+    ``left`` lies, and turning ``left`` to meet ``right`` reads it as ``right``
+    does. The same photograph is close both times. A changed one only has to
+    show it once. It also makes the distance the same in either order.
+
+    Not used by ``find_duplicates``, which has one stored hash per photograph
+    and cannot turn it: a dHash keeps nothing to turn it with.
+    """
+    ways_left, ways_right = _hash_every_way(left), _hash_every_way(right)
+    if ways_left is None or ways_right is None:
+        return None
+    distances = [
+        max(hamming(ways_left[0], ways_right[way]), hamming(ways_left[back], ways_right[0]))
+        for way, back in enumerate(_UNDONE_BY)
+    ]
+    closest = min(distances)
+    return Nearest(distance=closest, turn=_WAYS[distances.index(closest)])
+
+
+#: The order ``_hash_every_way`` answers in: four with the picture as it lies,
+#: then the same four mirrorings of it transposed.
+_WAYS: Final = (
+    None,
+    "FLIP_LEFT_RIGHT",
+    "FLIP_TOP_BOTTOM",
+    "ROTATE_180",
+    "TRANSPOSE",
+    "ROTATE_270",
+    "ROTATE_90",
+    "TRANSVERSE",
+)
+
+#: For each of ``_WAYS``, the index of the one that undoes it. Every way is its
+#: own inverse except the two quarter turns, which are each other's.
+_UNDONE_BY: Final = (0, 1, 2, 3, 4, 6, 5, 7)
+
+
+def _hash_every_way(source: bytes) -> tuple[int, ...] | None:
+    """The dHash of the picture laid down all eight ways, as it is first.
+
+    One decode and two reductions rather than eight of each. Mirroring a
+    picture and then shrinking it gives what shrinking and then mirroring does,
+    because the resampling kernel is symmetric. Only laying it on its side
+    changes the reduction itself, since a hash is nine wide and eight tall.
+    """
     from PIL import Image  # a decode dependency, not an import-time one
 
+    reduced = _reduce(source, on_its_side=True)
+    if reduced is None:
+        return None
+    flip = Image.Transpose
+    return tuple(
+        _gradients(small if mirror is None else small.transpose(mirror))
+        for small in reduced
+        for mirror in (None, flip.FLIP_LEFT_RIGHT, flip.FLIP_TOP_BOTTOM, flip.ROTATE_180)
+    )
+
+
+def _reduce(source: bytes, *, on_its_side: bool) -> tuple[Picture, ...] | None:
+    """The picture at hash size, and again transposed if ``on_its_side``."""
+    from PIL import Image  # a decode dependency, not an import-time one
+
+    size = (HASH_SIDE + 1, HASH_SIDE)
     try:
         with Image.open(io.BytesIO(source)) as image:
             # Greyscale first, then turn and resize. The other order does both
             # to three channels and throws two away — same result, three times
             # the work, on every submission.
             grey = upright(image.convert("L"))
-            small = grey.resize((HASH_SIDE + 1, HASH_SIDE), _resample_filter(Image))
-            # ``tobytes`` rather than ``getdata``: the latter is deprecated in
-            # Pillow 12 and removed in 14, and this codebase runs its tests
-            # under ``filterwarnings = ["error"]`` — so the deprecation would
-            # surface as a failure of the §11.1 check rather than as a warning.
-            # For an ``L`` image the buffer is one byte per pixel, row-major,
-            # which is exactly what the indexing below already assumes.
-            pixels = small.tobytes()
+            small = grey.resize(size, _resample_filter(Image))
+            if not on_its_side:
+                return (small,)
+            side = grey.transpose(Image.Transpose.TRANSPOSE)
+            return small, side.resize(size, _resample_filter(Image))
     except Exception as exc:
         log.info(
             "perceptual_hash_skipped",
@@ -129,6 +213,16 @@ def perceptual_hash(source: bytes) -> int | None:
         )
         return None
 
+
+def _gradients(small: Picture) -> int:
+    """The 64 left-to-right comparisons of a picture already at hash size."""
+    # ``tobytes`` rather than ``getdata``: the latter is deprecated in
+    # Pillow 12 and removed in 14, and this codebase runs its tests
+    # under ``filterwarnings = ["error"]`` — so the deprecation would
+    # surface as a failure of the §11.1 check rather than as a warning.
+    # For an ``L`` image the buffer is one byte per pixel, row-major,
+    # which is exactly what the indexing below already assumes.
+    pixels = small.tobytes()
     value = 0
     for row in range(HASH_SIDE):
         offset = row * (HASH_SIDE + 1)
@@ -262,9 +356,11 @@ __all__ = [
     "HASH_BITS",
     "HASH_SIDE",
     "DuplicateMatch",
+    "Nearest",
     "find_duplicates",
     "from_signed",
     "hamming",
+    "nearest_turn",
     "perceptual_hash",
     "to_signed",
 ]

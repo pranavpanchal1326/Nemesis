@@ -37,6 +37,7 @@ from tests.closure_fixtures import (
     flat_photograph,
     recoded,
     street_photograph,
+    turned,
     unreadable_photograph,
 )
 from tests.trust_fixtures import FixedDetector, as_taken
@@ -307,6 +308,66 @@ def test_the_comparison_reads_the_tag_on_a_photograph_that_still_has_one() -> No
     assert measured.hamming_distance == 0
 
 
+#: Every way an editor can turn a picture without redrawing it.
+TURNS = ["ROTATE_90", "ROTATE_180", "ROTATE_270"]
+MIRRORS = ["FLIP_LEFT_RIGHT", "FLIP_TOP_BOTTOM", "TRANSPOSE", "TRANSVERSE"]
+
+
+@pytest.mark.parametrize("way", TURNS + MIRRORS)
+def test_the_before_photograph_turned_in_an_editor_is_a_resubmission(
+    tmp_path: Path, way: str
+) -> None:
+    """**A free pass on any job, for anybody with a rotate button.**
+
+    A turned copy shares no structure with the original the way up it arrives, so
+    the lowest region scores under 0.3 and reads as a repair, and the hashes are
+    27 to 33 bits apart. Both guards have to turn it back first.
+    """
+    before = street_photograph()
+    after = turned(before, way)
+    as_it_lies, _ = region_scores(before, after)
+    measured = _compare_as_served(tmp_path, before, after, held=(1, 1))
+
+    assert min(as_it_lies) < 0.3
+    assert measured.hamming_distance == 0
+    assert measured.region_min is not None
+    assert measured.region_min > THRESHOLD
+    assert judge(measured, policy=ClosurePolicy()).failure_reason == "photograph_resubmitted"
+
+
+@pytest.mark.parametrize("way", TURNS + MIRRORS)
+def test_turning_a_photograph_of_an_unrepaired_road_does_not_pass_it(way: str) -> None:
+    """The case the hash cannot catch, which is why the SSIM is turned too.
+
+    Nine bits apart, so it is honestly not the same photograph, and the same is
+    true of a copy compressed hard enough to move the hash past the floor. Lying
+    straight, both are refused for showing no change. Turned, both used to pass.
+    """
+    measured = compare(street_photograph(), turned(street_photograph(extra=HASH_ONLY_CHANGE), way))
+
+    assert measured.hamming_distance == 9
+    assert judge(measured, policy=ClosurePolicy()).failure_reason == "no_structural_change"
+
+
+@pytest.mark.parametrize("way", TURNS + MIRRORS)
+def test_a_repair_is_still_a_repair_whichever_photograph_is_turned(way: str) -> None:
+    """The guard has to look past the turn without looking past the repair.
+
+    On its side this repair moves the hash one bit, under the floor of three. So
+    turning only the "after" photograph to meet the "before" is not enough: when
+    the "before" is the one on its side, as every portrait redacted before
+    ``trust.orientation`` existed still is, they would meet lying down and a
+    finished job would be called a resubmission.
+    """
+    before, after = street_photograph(), street_photograph(repaired=True)
+
+    for pair in ((before, turned(after, way)), (turned(before, way), after)):
+        measured = compare(*pair)
+        assert measured.hamming_distance == 4
+        assert measured.region_min == pytest.approx(0.418, abs=0.03)
+        assert judge(measured, policy=ClosurePolicy()).passed
+
+
 def test_two_featureless_frames_are_a_comparison_that_cannot_be_made() -> None:
     """A lens cap is not a failed verification.
 
@@ -346,12 +407,14 @@ def test_the_measurement_does_not_depend_on_the_order_of_the_arguments() -> None
     both.
     """
     before, after = street_photograph(), street_photograph(repaired=True)
-    forwards = compare(before, after)
-    backwards = compare(after, before)
+    for second in (after, turned(after, "ROTATE_90")):
+        forwards = compare(before, second)
+        backwards = compare(second, before)
 
-    assert forwards.region_min == backwards.region_min
-    assert forwards.frame_mean == backwards.frame_mean
-    assert forwards.hamming_distance == backwards.hamming_distance
+        # Not exactly: turned, the same windows are added up in another order.
+        assert forwards.region_min == pytest.approx(backwards.region_min)
+        assert forwards.frame_mean == pytest.approx(backwards.frame_mean)
+        assert forwards.hamming_distance == backwards.hamming_distance
 
 
 def test_a_comparison_carries_no_verdict() -> None:
