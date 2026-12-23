@@ -26,7 +26,7 @@
  * `<canvas>` fallback, which is what Safari took until recently.
  */
 
-import { hasMetadata, transplantMetadata } from "./exif";
+import { hasMetadata, transplantMetadata, withoutMetadata } from "./exif";
 
 export interface CompressionOptions {
   /** Longest edge, in pixels, after scaling. */
@@ -92,11 +92,16 @@ export async function compressPhoto(
   // A file that is not a walkable JPEG is sent as it is. HEIC arrives here
   // already transcoded by the browser and without the original's metadata, so
   // this is also that path — and it is stated rather than discovered.
-  if (photo.type !== "image/jpeg") return untouched(photo, carriesMetadata);
+  const pixels = withoutMetadata(original);
+  if (photo.type !== "image/jpeg" || pixels === null) return untouched(photo, carriesMetadata);
 
   let encoded: Blob | null = null;
   try {
-    encoded = await reencode(photo, options);
+    // Never `photo` itself: a decoder that sees the orientation tag turns the
+    // picture, and the tag put back below would turn it twice. Asking for
+    // `imageOrientation: "none"` is not the fix it looks like. Chromium, Firefox
+    // and WebKit all turn the picture anyway.
+    encoded = await reencode(new Blob([pixels], { type: "image/jpeg" }), options);
   } catch {
     encoded = null;
   }

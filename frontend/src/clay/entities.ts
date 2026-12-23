@@ -46,11 +46,17 @@ export type ClayEntityKind = "zone" | "cluster";
  *
  * Every member is reachable from an event this stream actually publishes —
  * which is Law 3 applied to an enum. `merging` is `cluster_match_found`,
- * `resolved` is `citizen_confirmed`, `flagged` is `abuse_pattern_flagged`, and
- * `settling` is the six steps after `cluster_created`. There is no `pending` or
- * `stale` here because nothing would ever set them.
+ * `flagged` is `abuse_pattern_flagged`, and `settling` is the six steps after
+ * `cluster_created`. There is no `pending` or `stale` here because nothing
+ * would ever set them.
+ *
+ * `citizen_confirmed` is the one event with two members, because it records two
+ * opposite facts (§44): `resolved` is a job a citizen agreed was done, and
+ * `auto_unconfirmed` is one that closed because nobody answered in time. Both
+ * jobs are closed. Only one was confirmed.
  */
-export type PinState = "settling" | "resting" | "merging" | "flagged" | "resolved";
+export type PinState =
+  "settling" | "resting" | "merging" | "flagged" | "resolved" | "auto_unconfirmed";
 
 export interface ClayEntity {
   readonly id: string;
@@ -76,7 +82,15 @@ export interface ClayEntity {
   readonly href: string | null;
 }
 
-/** The glaze this entity fires, or `null` for bare clay. */
+/**
+ * The glaze this entity fires, or `null` for bare clay.
+ *
+ * `resolved` is a claim — §E9.4 gives it the ✓ — so it takes a citizen's yes to
+ * fire it. `auto_unconfirmed` deliberately falls through to the severity: what
+ * the report was scored is still true of it, and "resolved" was never said.
+ * Both renderers and the badge ask this one function, so none of them can call
+ * a silence a resolution on its own.
+ */
 export function levelOf(entity: ClayEntity): SeverityLevel | null {
   if (entity.state === "resolved") return "resolved";
   return entity.severityScore === null ? null : levelFor(entity.severityScore);

@@ -85,6 +85,19 @@ ignore:
   - { vulnerability: CVE-2026-154740, fix-state: not-fixed, package: { name: libsqlite3-0, type: deb } }
   - { vulnerability: CVE-2026-154740, fix-state: wont-fix, package: { name: libsqlite3-0, type: deb } }
 
+  # Added 2026-12-23, published the day before. OpenSSL: a crafted certificate
+  # can cost a minute of CPU, but only where the verify callback accepts every
+  # error. Nothing under backend/ sets a verify callback or turns verification
+  # off. 3.5.10-1~deb13u1, the newest trixie-security has, is still vulnerable.
+  # Both unfixed states, for the reason above; it expires when Debian ships one.
+  # CVE-2026-120664 (High) libssl3t64, openssl, openssl-provider-legacy — trixie postponed: Minor issue, fix along with next DSA
+  - { vulnerability: CVE-2026-120664, fix-state: not-fixed, package: { name: libssl3t64, type: deb } }
+  - { vulnerability: CVE-2026-120664, fix-state: wont-fix, package: { name: libssl3t64, type: deb } }
+  - { vulnerability: CVE-2026-120664, fix-state: not-fixed, package: { name: openssl, type: deb } }
+  - { vulnerability: CVE-2026-120664, fix-state: wont-fix, package: { name: openssl, type: deb } }
+  - { vulnerability: CVE-2026-120664, fix-state: not-fixed, package: { name: openssl-provider-legacy, type: deb } }
+  - { vulnerability: CVE-2026-120664, fix-state: wont-fix, package: { name: openssl-provider-legacy, type: deb } }
+
   # ---------------------------------------------------------------------------
   # 2. Debian 13 GL stack — worker-ml image only.
   #

@@ -58,6 +58,20 @@ about sixty lines, with no dependency.
    between *smaller* and *verifiable*, §11.1 says verifiable — and the
    pathological case must not be the one that silently loses evidence.
 
+> **Amended 2026-12-20 with a fourth rule: the decoder is never shown the
+> metadata.** Every browser honours the EXIF orientation tag as it decodes, so a
+> portrait photograph came off the canvas already upright and was then handed
+> back, by rule 2, a tag saying it was not. Anything that honours the tag turned
+> it a second time. It went unnoticed because the server ignored the tag, and it
+> had to change before the server could stop (`nemesis/trust/orientation.py`).
+>
+> The pixels are now decoded from a copy with `APP1` cut out. They stay as the
+> camera stored them, and the tag copied back is still true. Editing the tag to
+> say *upright* instead was rejected: it breaks rule 2, and it leaves the client
+> rotating evidence, which the commitment at the end of this record forbids.
+> `imageOrientation: "none"` was measured and does nothing in Chromium, Firefox
+> or WebKit.
+
 **GPS is preserved along with everything else, and that is the decision, not an
 oversight.** EXIF `GPSInfo` is the most sensitive thing in the segment, and the
 argument for carrying it is specific rather than general:

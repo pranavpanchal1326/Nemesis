@@ -15,6 +15,8 @@ faking its input.
 > reporter answers, and their tracking page asks them. Route 1 is therefore open.
 > What is missing now is a test that carries a repair that far — a work order, a
 > closure whose photographs verify, the relay, and the reporter's own device.
+> That test has to end in an answer: since G18 closed, `relief` fires only when
+> the event says `auto_confirmed: false`, and a window that ran out moves nobody.
 > The rest of this report stands as it was written.
 
 ---

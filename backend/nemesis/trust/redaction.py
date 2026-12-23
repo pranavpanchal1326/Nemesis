@@ -60,6 +60,7 @@ from nemesis.trust.detectors import (
     active_detector,
 )
 from nemesis.trust.errors import MediaNotFoundError, RedactionFailedError
+from nemesis.trust.orientation import upright
 
 log = get_logger(__name__)
 
@@ -263,7 +264,7 @@ def redact_image(
 
 
 def _decode(source: bytes) -> tuple[Any, int, int]:
-    """Decode to RGB, refusing anything that would exhaust the worker.
+    """Decode to upright RGB, refusing anything that would exhaust the worker.
 
     The size check runs against the *header* — ``Image.open`` is lazy and has
     parsed the dimensions before any pixel is read — so a decompression bomb is
@@ -298,10 +299,14 @@ def _decode(source: bytes) -> tuple[Any, int, int]:
         # yields a detector that silently finds nothing on one format.
         picture = image.convert("RGB")
         picture.thumbnail((MAX_KEPT_EDGE, MAX_KEPT_EDGE))
-        return picture, picture.width, picture.height
     except Exception as exc:
-        image.close()
         raise RedactionFailedError(f"image could not be converted to RGB: {exc}") from exc
+    finally:
+        image.close()
+    # Here, before the detector and the re-encode: the boxes have to land on the
+    # picture that is stored, and what is stored has no tag left to turn it by.
+    picture = upright(picture)
+    return picture, picture.width, picture.height
 
 
 def _usable_boxes(

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -123,6 +124,48 @@ async function capture(page: Page): Promise<void> {
   // The platform camera path — `<input capture="environment">` — which is what
   // a field phone actually opens and what a headless browser can drive.
   await page.setInputFiles(".capture__input", PHOTO);
+}
+
+/**
+ * The spec photograph, as a phone held upright would have written it: the same
+ * landscape pixels, and a tag saying they go a quarter turn clockwise.
+ */
+function takenInPortrait(): Buffer {
+  const photo = readFileSync(PHOTO);
+  const payload = Buffer.concat([
+    Buffer.from("Exif\0\0MM\0*\0\0\0\u0008", "latin1"),
+    // One directory entry: tag 0x0112, a SHORT, one of them, value 6.
+    Buffer.from("0001" + "0112000300000001" + "00060000" + "00000000", "hex"),
+  ]);
+  const marker = Buffer.alloc(4);
+  marker.writeUInt16BE(0xffe1, 0);
+  marker.writeUInt16BE(payload.length + 2, 2);
+  return Buffer.concat([photo.subarray(0, 2), marker, payload, photo.subarray(2)]);
+}
+
+/** The queued photograph, as anything that honours its tag sees it. */
+async function queuedPhoto(page: Page): Promise<{ shape: string; bytes: number }> {
+  return await page.evaluate(async () => {
+    const rows = await new Promise<{ draft: { photo: Blob } }[]>((resolve, reject) => {
+      const open = indexedDB.open("nemesis.offline", 1);
+      open.onerror = () => {
+        reject(new Error("could not open the outbox"));
+      };
+      open.onsuccess = () => {
+        const all = open.result.transaction("outbox", "readonly").objectStore("outbox").getAll();
+        all.onsuccess = () => {
+          resolve(all.result as { draft: { photo: Blob } }[]);
+        };
+        all.onerror = () => {
+          reject(new Error("could not read the outbox"));
+        };
+      };
+    });
+    const photo = rows[0]?.draft.photo;
+    if (photo === undefined) throw new Error("nothing is queued");
+    const seen = await createImageBitmap(photo);
+    return { shape: seen.height > seen.width ? "portrait" : "landscape", bytes: photo.size };
+  });
 }
 
 async function waitForCapture(page: Page): Promise<void> {
@@ -290,6 +333,33 @@ test.describe("§E25 Phase 22 — the gate", () => {
     await page.locator(".outbox__drain").click();
     await page.waitForTimeout(2000);
     await expect(page.locator(ROWS)).toHaveCount(1);
+  });
+
+  test("a photograph taken in portrait is still portrait in the queue", async ({
+    page,
+    context,
+  }) => {
+    // ADR-0057's fourth rule, asked of a real decoder, because the fault was a
+    // real decoder's: it turned the picture, and the tag put back afterwards
+    // turned it again. `tests/offline.test.ts` can only check what the codec is
+    // handed.
+    await page.goto(FIELD);
+    await waitForCapture(page);
+    // Offline, so the row is still in the queue to be looked at.
+    await context.setOffline(true);
+
+    const taken = takenInPortrait();
+    await page.setInputFiles(".capture__input", {
+      name: "portrait.jpg",
+      mimeType: "image/jpeg",
+      buffer: taken,
+    });
+    await expect(page.locator(ROWS)).toHaveCount(1, { timeout: 30_000 });
+
+    const queued = await queuedPhoto(page);
+    // Sent as it came, it would be right without anybody having done anything.
+    expect(queued.bytes, "the photograph was not compressed").toBeLessThan(taken.length);
+    expect(queued.shape).toBe("portrait");
   });
 
   test("is usable end to end on a throttled 2G profile", async ({ page, context }) => {
