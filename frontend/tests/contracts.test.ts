@@ -83,9 +83,15 @@ describe("§E26.1 — the status vocabulary is complete, and every member render
   });
 });
 
+/** `event.<type>` names an event type; `event.<type>.<ending>` is one of the
+ *  sentences a single type can say, and is not a type of its own. */
+function isEventTypeKey(key: string): boolean {
+  return key.startsWith("event.") && !key.slice("event.".length).includes(".");
+}
+
 describe("§E26 — the evidence trail differs by filtering, never by code", () => {
   const entries: RealtimeEnvelope[] = Object.keys(base)
-    .filter((key) => key.startsWith("event."))
+    .filter(isEventTypeKey)
     .map((key, index) => ({
       event_type: key.slice("event.".length),
       entity_type: "complaint",
@@ -141,11 +147,21 @@ describe("§E26 — the evidence trail differs by filtering, never by code", () 
   it("the closure loop is visible to everyone, including the dispute", () => {
     // §E17.5: the citizen holds the last gate, and §E18 says a dispute enters
     // the contractor's public record. Both halves, or neither.
+    //
+    // `complaint_closure_recorded` is the same ending on the *report's* chain,
+    // and the only one a report's own ledger can show: the other three are on
+    // the work order's. Officer-only by default, it left `/t/[id]` with no
+    // closure on it at all.
     for (const view of ["citizen", "officer", "public"] as const) {
       const confirmed: RealtimeEnvelope = { ...template(), event_type: "citizen_confirmed" };
       const disputed: RealtimeEnvelope = { ...template(), event_type: "citizen_disputed" };
+      const recorded: RealtimeEnvelope = {
+        ...template(),
+        event_type: "complaint_closure_recorded",
+      };
       expect(visibleIn(confirmed, view)).toBe(true);
       expect(visibleIn(disputed, view)).toBe(true);
+      expect(visibleIn(recorded, view), `${view} cannot see a report's closure`).toBe(true);
     }
   });
 
@@ -153,9 +169,11 @@ describe("§E26 — the evidence trail differs by filtering, never by code", () 
     // §E27 is an audit: "a visual element not on this list, and not
     // classifiable as chrome, is a defect". The converse matters too — an event
     // that arrives with no label renders as a key on a citizen's ledger.
+    // The complaint chain is asserted type by type, through the renderer, in
+    // `tests/evidence-trail.test.ts`; this is the floor for the rest.
     const labelled = new Set(
       Object.keys(base)
-        .filter((key) => key.startsWith("event."))
+        .filter(isEventTypeKey)
         .map((key) => key.slice("event.".length)),
     );
     expect(labelled.size).toBeGreaterThanOrEqual(33);
