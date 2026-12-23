@@ -348,14 +348,21 @@ def _blur(image: Any, boxes: tuple[FaceBox, ...]) -> Any:
 def _encode(image: Any) -> bytes:
     """Re-encode from pixels. Nothing from the source file survives this.
 
-    ``exif`` and ``icc_profile`` are not passed, and that is the mechanism
-    rather than an omission: Pillow only writes the metadata it is handed, so
-    the EXIF GPS block, the XMP packet and the embedded thumbnail — a second
-    unblurred copy of the whole image — all end here.
+    The pixels are pasted onto a new image, and that is the mechanism. Not
+    passing ``exif`` or ``icc_profile`` is not enough on its own: Pillow carries
+    whatever it parsed along in ``image.info``, through ``convert`` and ``copy``,
+    and its JPEG writer takes the comment from there when it is not given one.
+    A new image has an empty ``info``, so the EXIF GPS block, the XMP packet, the
+    comment and the embedded thumbnail — a second unblurred copy of the whole
+    image — all end here, along with anything a later Pillow falls back to.
     """
+    from PIL import Image
+
     buffer = io.BytesIO()
     try:
-        image.save(buffer, format=OUTPUT_FORMAT, quality=OUTPUT_QUALITY, optimize=True)
+        bare = Image.new(image.mode, image.size)
+        bare.paste(image)
+        bare.save(buffer, format=OUTPUT_FORMAT, quality=OUTPUT_QUALITY, optimize=True)
     except Exception as exc:
         raise RedactionFailedError(f"redacted image could not be encoded: {exc}") from exc
     return buffer.getvalue()
