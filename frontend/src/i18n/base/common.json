@@ -204,7 +204,6 @@
   "clay.state.settling": "Just arrived",
   "clay.state.resting": "On the map",
   "clay.state.merging": "Merging with an earlier report",
-  "clay.state.flagged": "Flagged for review",
   "clay.state.resolved": "Confirmed by the citizen",
   "clay.state.auto_unconfirmed": "Auto-confirmed — the citizen did not answer",
   "clay.tier": "Rendering: {tier}",

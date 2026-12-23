@@ -43,6 +43,17 @@
  * `disappointed` either: nothing was refused, and §E3.4 is why this table does
  * not invent a pose for it.
  *
+ * **Why `relief` has two rows.** One closure is published on two chains:
+ * `citizen_confirmed` against the work order, and `complaint_closure_recorded`
+ * against every report the job answers, in the same transaction and with the
+ * same flag (ADR-0081). A figure that stands for one report — the film's, once
+ * the reader has filed — holds that report's id and never the job's, so the
+ * job's event cannot reach it, and until ADR-0081 the report's own event
+ * arrived empty. That figure could not be relieved at all. A figure that stands
+ * for the system hears both chains, and the second envelope of a closure finds
+ * it already `confirmed`, which `relief` does not leave, so one closure moves it
+ * once.
+ *
  * **Why `shutter` is fired by `exif_check_completed` rather than by the shutter
  * button.** The button is what takes the photograph; the *state* the machine
  * moves to is `wait`, and what a citizen is waiting for is the city to have the
@@ -71,11 +82,13 @@ import type { Machine, Trigger } from "./machine";
  *
  * Keyed by shaped event type (`REALTIME_SHAPED_EVENT_TYPES`). Deliberately
  * partial: most events say nothing about a person, and a table that found a
- * pose for all ten would be a table inventing meanings — §E3.4's *"a vocabulary
- * that means two things means nothing"*, applied to posture.
+ * pose for every one would be a table inventing meanings — §E3.4's *"a
+ * vocabulary that means two things means nothing"*, applied to posture. The two
+ * `relief` rows are one meaning on two chains; see the module note.
  */
 export const EVENT_TRIGGERS: Readonly<Record<string, Trigger>> = {
   citizen_confirmed: "relief",
+  complaint_closure_recorded: "relief",
   pipeline_stage_degraded: "disappointed",
   exif_check_completed: "shutter",
 };
@@ -97,6 +110,11 @@ export interface BindOptions {
    * the reader something untrue about their own. Omitted on a surface where the
    * figure stands for the system rather than for a report — a console empty
    * state, where any confirmation is good news.
+   *
+   * The id is a report's, so the figure hears that report's own chain:
+   * `exif_check_completed`, `pipeline_stage_degraded` and
+   * `complaint_closure_recorded`. A job's `citizen_confirmed` never matches it,
+   * which is why the report's own closure has a row in the table.
    */
   readonly entityId?: string | null;
 }

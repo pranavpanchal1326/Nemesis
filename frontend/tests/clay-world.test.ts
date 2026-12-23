@@ -223,7 +223,7 @@ describe("§E22 — one order, and a digest that can catch a divergence", () => 
     expect(entityDigest(base)).toBe(entityDigest([entity("a", { severityScore: 10 })]));
     expect(entityDigest(base)).not.toBe(entityDigest([entity("a", { severityScore: 11 })]));
     expect(entityDigest(base)).not.toBe(
-      entityDigest([entity("a", { severityScore: 10, state: "flagged" })]),
+      entityDigest([entity("a", { severityScore: 10, state: "merging" })]),
     );
     expect(entityDigest(base)).not.toBe(entityDigest([]));
   });

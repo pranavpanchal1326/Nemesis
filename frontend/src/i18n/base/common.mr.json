@@ -156,7 +156,6 @@
   "clay.state.settling": "नुकतेच आले",
   "clay.state.resting": "नकाशावर",
   "clay.state.merging": "आधीच्या तक्रारीशी जोडले जात आहे",
-  "clay.state.flagged": "पडताळणीसाठी खुणावलेले",
   "clay.state.resolved": "नागरिकाने पुष्टी केली",
   "clay.state.auto_unconfirmed": "आपोआप बंद — नागरिकाने उत्तर दिले नाही",
   "clay.weather.clear": "निरभ्र",

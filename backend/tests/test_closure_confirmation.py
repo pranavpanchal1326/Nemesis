@@ -25,6 +25,7 @@ asymmetry is deliberate:
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import AsyncIterator
 from datetime import timedelta
@@ -51,6 +52,7 @@ from nemesis.domain.lifecycle import (
     NotificationChannel,
     WorkOrderStatus,
 )
+from nemesis.outbox.relay import drain_once
 from nemesis.policy.documents import ClosurePolicy
 from nemesis.policy.resolver import RESOLVER
 from nemesis.tenancy.context import tenant_scope
@@ -889,6 +891,132 @@ async def test_an_auto_confirmed_closure_is_distinguishable_from_a_real_one(
                     if row["outcome"] == "confirmed"
                 ]
                 assert {row["auto_confirmed"] for row in rows} == {expected}
+
+
+# ---------------------------------------------------------------------------
+# What the socket is told
+# ---------------------------------------------------------------------------
+
+
+class _Socket:
+    """Stands in for the Redis channel and keeps what the relay published.
+
+    The transport is not under test; what reaches a publish is.
+    ``test_outbox_relay.RecordingChannel`` makes the same choice for the same
+    reason.
+    """
+
+    def __init__(self) -> None:
+        self.published: list[tuple[uuid.UUID, dict[str, Any]]] = []
+
+    async def publish(self, tenant_id: uuid.UUID, envelope: dict[str, Any]) -> int:
+        self.published.append((tenant_id, envelope))
+        return 1
+
+
+async def _relayed(
+    sessions: async_sessionmaker[AsyncSession], *, tenant_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    """Every envelope the relay publishes for this tenant, in cursor order.
+
+    The relay serves the whole deployment, so it also drains whatever earlier
+    tests left pending. Only this tenant's envelopes are kept.
+    """
+    socket = _Socket()
+    async with sessions() as session, session.begin():
+        while (await drain_once(session, socket)).published:  # type: ignore[arg-type]
+            pass
+    return [envelope for tenant, envelope in socket.published if tenant == tenant_id]
+
+
+async def _reports(
+    session: AsyncSession, *, tenant_id: uuid.UUID, cluster_id: uuid.UUID
+) -> set[str]:
+    rows = await session.execute(
+        select(Complaint.id).where(
+            Complaint.tenant_id == tenant_id, Complaint.cluster_id == cluster_id
+        )
+    )
+    return {str(complaint_id) for complaint_id in rows.scalars().all()}
+
+
+async def test_each_report_hears_how_its_own_closure_ended(
+    sessions: async_sessionmaker[AsyncSession], tenant_id: uuid.UUID, redacted_root: Path
+) -> None:
+    """ADR-0081, asserted on what the relay hands the socket.
+
+    A figure that follows one report holds that report's id, and
+    ``citizen_confirmed`` names the work order, so the figure can only hear the
+    closure on the report's own chain. Before ADR-0081 that envelope arrived
+    empty. Two jobs go through the real writer and the real relay, one answered
+    and one left to expire, and every report in each cluster is told which: on
+    its own id, with ``auto_confirmed`` and nothing else, at the same instant as
+    the job's ``citizen_confirmed``. That shared timestamp is the pairing the ADR
+    says the stream exposed before this field did.
+    """
+    async with sessions() as session, session.begin():
+        with tenant_scope(tenant_id):
+            answered_job, answered_cluster, org = await verified_work_order(
+                session, tenant_id=tenant_id, report_count=2
+            )
+            policy = await _policy(session, tenant_id=tenant_id)
+            asked = await _ask(session, tenant_id=tenant_id, work_order_id=answered_job)
+            await confirmation.respond(
+                session,
+                tenant_id=tenant_id,
+                confirmation_id=asked.confirmation_ids[0],
+                device_fingerprint=device_fingerprint(0),
+                confirmed=True,
+                policy=policy,
+                now=instant(8),
+            )
+
+            silent_job, silent_cluster, _ = await verified_work_order(
+                session, tenant_id=tenant_id, report_count=1, org=org
+            )
+            window = await _ask(session, tenant_id=tenant_id, work_order_id=silent_job)
+            await confirmation.sweep(
+                session,
+                now=window.expires_at + timedelta(minutes=1),
+                policy_for=lambda _tenant: _as_awaitable(policy),
+            )
+
+            reports = {
+                cluster: await _reports(session, tenant_id=tenant_id, cluster_id=cluster)
+                for cluster in (answered_cluster, silent_cluster)
+            }
+
+    relayed = await _relayed(sessions, tenant_id=tenant_id)
+    closed_jobs = {
+        envelope["entity_id"]: envelope
+        for envelope in relayed
+        if envelope["event_type"] == "citizen_confirmed"
+    }
+
+    for job, cluster, ending in (
+        (answered_job, answered_cluster, False),
+        (silent_job, silent_cluster, True),
+    ):
+        closed = closed_jobs[str(job)]
+        assert closed["entity_type"] == "work_order"
+        assert closed["payload"] == {"auto_confirmed": ending}
+
+        assert reports[cluster], "the fixture filed no report"
+        for report in reports[cluster]:
+            told = [
+                envelope
+                for envelope in relayed
+                if envelope["event_type"] == "complaint_closure_recorded"
+                and envelope["entity_id"] == report
+            ]
+            assert {envelope["entity_type"] for envelope in told} == {"complaint"}
+            # `verified` first, which is no ending, and then the ending itself.
+            assert [envelope["payload"] for envelope in told] == [
+                {"auto_confirmed": None},
+                {"auto_confirmed": ending},
+            ], report
+            assert told[-1]["timestamp"] == closed["timestamp"]
+            assert str(job) not in json.dumps(told)
 
 
 async def _as_awaitable(policy: ClosurePolicy) -> ClosurePolicy:
