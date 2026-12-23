@@ -66,9 +66,16 @@ export function FlatMap({
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const entitiesRef = useRef(entities);
+  /** Repaints the pins. `null` until there is an overlay to paint on. */
+  const drawRef = useRef<(() => void) | null>(null);
 
+  // **A pin that changed is repainted now, not when somebody next pans.** The
+  // map redraws itself only when it moves, so without this call a reader who
+  // sat still kept the city as it was when the page opened — and a repair a
+  // citizen had confirmed was the same disc as one nobody answered (G18).
   useEffect(() => {
     entitiesRef.current = entities;
+    drawRef.current?.();
   }, [entities]);
 
   useEffect(() => {
@@ -181,7 +188,9 @@ export function FlatMap({
         return;
       }
 
+      drawRef.current = draw;
       teardown = () => {
+        drawRef.current = null;
         map.off("move", draw);
         overlay.finalize();
         map.remove();

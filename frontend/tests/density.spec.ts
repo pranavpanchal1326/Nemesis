@@ -1,4 +1,7 @@
+import { signInAsOperator } from "./fixtures/operator";
 import { expect, test } from "./fixtures/origin";
+
+const LIVE = { tag: "@live" } as const;
 
 /**
  * A10's gate — §E19, *"three density modes … persisted per user"*.
@@ -25,7 +28,11 @@ const SURFACE = "/console";
 const STORAGE_KEY = "nemesis.density";
 
 test.describe("density is persisted (A10)", () => {
-  test("the control changes the document and the document remembers", async ({ page }) => {
+  // The control lives on the console, which is behind a sign-in since
+  // ADR-0079 — so these two run in `e2e-live` (playwright.config.ts). The
+  // first-paint test below reads a public route and stays in every run.
+  test("the control changes the document and the document remembers", LIVE, async ({ page }) => {
+    await signInAsOperator(page);
     await page.goto(SURFACE);
 
     const control = page.locator(".density");
@@ -42,7 +49,8 @@ test.describe("density is persisted (A10)", () => {
     await expect(control.getByRole("radio", { name: /dense/i })).toBeChecked();
   });
 
-  test("the choice follows the officer into a new tab", async ({ page, context }) => {
+  test("the choice follows the officer into a new tab", LIVE, async ({ page, context }) => {
+    await signInAsOperator(page);
     await page.goto(SURFACE);
     await page
       .locator(".density")

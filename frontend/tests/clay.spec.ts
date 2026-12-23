@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { signInAsOperator } from "./fixtures/operator.ts";
 import { test } from "./fixtures/origin.ts";
 import { BUDGET } from "../src/design/generated/tokens.ts";
 import { TIERS } from "../src/clay/tier.ts";
@@ -282,10 +283,12 @@ test.describe("§E24 — the same scene, at a fixed seed and camera", () => {
 });
 
 test.describe("§E19.1 — the console's own half of the split", () => {
-  test("the command view renders the map beside the queue", async ({ page }) => {
+  test("the command view renders the map beside the queue", { tag: "@live" }, async ({ page }) => {
     // The console reads a live control plane and renders its own unavailable
     // states when it cannot, so this asserts the *surface* rather than the data:
-    // the peer list is present whatever the upstream said.
+    // the peer list is present whatever the upstream said. Behind a sign-in
+    // since ADR-0079, hence the tag (playwright.config.ts).
+    await signInAsOperator(page);
     await page.goto(CONSOLE);
     await expect(page.locator(".console")).toBeVisible();
     await expect(page.locator("#command-map-peers")).toBeVisible();

@@ -8,6 +8,8 @@ import { COMPLAINT_STATUSES } from "@/generated/enums";
 import { useComplaint, useComplaintHistory } from "@/lib/api/queries";
 import { notTranslatable, t, type Strings } from "@/lib/i18n/strings";
 
+import { ClosureConfirm } from "./ClosureConfirm";
+import { ClosureInbox } from "./ClosureInbox";
 import { DedupPayoff } from "./DedupPayoff";
 import { SeverityWhy } from "./SeverityWhy";
 import "./citizen.css";
@@ -74,6 +76,10 @@ export function TrackScreen({
             <StatusChip status={asStatus(data.status)} strings={strings} explain />
           </div>
 
+          {/* §21.2 — directly under the status it would change, and only when
+              this device has an open question about this report. */}
+          <ClosureConfirm complaintId={complaintId} strings={strings} locale={strings.locale} />
+
           <DedupPayoff complaint={data} strings={strings} />
 
           <SeverityWhy complaint={data} strings={strings} />
@@ -90,6 +96,10 @@ export function TrackScreen({
          */}
         <EvidenceTrail entries={trailFromHistory(events)} view="citizen" strings={strings} />
       </section>
+
+      {/* §21.1's last hop: every message this device has been sent, about
+          any of its reports, and the §21.3 streak beneath them. */}
+      <ClosureInbox strings={strings} locale={strings.locale} />
 
       {history.data === undefined ? null : (
         <section className="track__receipt">

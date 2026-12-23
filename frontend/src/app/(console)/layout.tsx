@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { directionOf } from "@/lib/i18n/direction";
-import { readOperatorSession } from "@/server/console-session";
+import { readConsoleOperator } from "@/server/console-session";
 import { negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
 
 /**
@@ -27,22 +27,27 @@ import { negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
  */
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
   /**
-   * **The gate — ADR-0062, closing audit finding F5.** Before anything else,
+   * **The gate — ADR-0079, superseding ADR-0062.** Before anything else,
    * because everything after it reads or renders operator-only material: the
    * review queue carries redacted citizen photographs and the evidence behind
    * each stopped gate, which §25 treats as a disclosure surface.
    *
-   * In the layout rather than in a `middleware.ts`, and rather than in each of
-   * the thirteen pages. A layout cannot be forgotten by a fourteenth screen the
-   * way a per-page call can, and unlike middleware it is read by whoever opens
-   * the console's own layout instead of living as a path regex in a file far
-   * from the thing it protects — the argument ADR-0040 already makes about
-   * keeping the tenant header at the seam.
+   * It asks the API who is signed in (`GET /auth/session`) rather than trusting
+   * the cookie alone, so a session revoked elsewhere — signed out on another
+   * device, a deactivated user, a password reset — closes the console on the
+   * next navigation, not when the refresh token happens to expire. The answer
+   * is cached for the request, so the page and the shell below reuse it.
+   *
+   * In the layout rather than in `proxy.ts`, for ADR-0062's reason: a layout
+   * cannot be forgotten by a new screen. The proxy only keeps the token fresh.
    *
    * `redirect()` throws, so nothing below runs for an unauthenticated request.
-   * `/sign-in` is in the `(portal)` group precisely so it is not behind this.
+   * An API that is not answering is sent to the door with that reason rather
+   * than treated as signed out — the cookie survives the outage.
    */
-  if ((await readOperatorSession()) === null) redirect("/sign-in");
+  const session = await readConsoleOperator();
+  if (session.kind === "signed-out") redirect("/sign-in");
+  if (session.kind === "unavailable") redirect("/sign-in?refused=unavailable");
 
   const requestHeaders = await headers();
   const locale = negotiateLocale({

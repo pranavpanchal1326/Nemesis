@@ -13,14 +13,14 @@ import { fetchControlPlane } from "@/server/control-data";
  * rather than watchable.
  */
 export default async function Page() {
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("control");
   if (screen === undefined) throw new Error("unknown console screen: control");
 
   const data = await fetchControlPlane();
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <ControlPlane data={data} strings={strings} locale={locale} />
     </ConsoleShell>
   );

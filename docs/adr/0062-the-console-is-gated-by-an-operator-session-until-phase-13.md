@@ -1,6 +1,6 @@
 # 0062 — The console is gated by an operator session until Phase 13
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0079](0079-the-console-signs-in-a-named-user-through-phase-13.md) (2026-12-09)
 - **Date:** 2026-11-24
 - **Owner:** PROD · SEC
 - **Blueprint:** §E14.1, §E19, §25; ADR-0020, ADR-0040, ADR-0043

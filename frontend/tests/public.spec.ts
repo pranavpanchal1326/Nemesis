@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { collectOffOrigin } from "./fixtures/origin.ts";
+import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
 /**
  * M6's gate — §E18, §E13 Tier D, ADR-0021.
@@ -39,19 +40,6 @@ const PROOF = "/developers/proof/public";
 
 /** The demo city, provisioned by `nem seed-demo` and published by ADR-0046. */
 const CITY = "pune-demo";
-
-async function stackIsUp(page: Page): Promise<boolean> {
-  try {
-    const response = await page.request.get(`/${CITY}/honesty.json`);
-    if (!response.ok()) return false;
-    // The honesty page needs no backend, so it proves the *frontend* is up.
-    // The city index is the one that proves the API answers.
-    const city = await page.request.get(`/${CITY}`);
-    return city.ok() && (await city.text()).includes("Published by");
-  } catch {
-    return false;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // The gate: a withheld figure is never a zero
@@ -179,8 +167,8 @@ test.describe("§16.4 — a flag and its response are in the same frame", () => 
 test.describe("§E13 Tier D — correct with JavaScript disabled", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the city index lists its places with no script running", async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the stack is not running");
+  test("the city index lists its places with no script running", LIVE, async ({ page }) => {
+    await needsPublishedCity(page);
 
     await page.goto(`/${CITY}`);
     await expect(page.locator("h1")).toContainText(/places/i);
@@ -193,8 +181,8 @@ test.describe("§E13 Tier D — correct with JavaScript disabled", () => {
     await expect(places.first()).toHaveAttribute("href", new RegExp(`^/${CITY}/ward/`));
   });
 
-  test("a place's figures are in the server's HTML", async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the stack is not running");
+  test("a place's figures are in the server's HTML", LIVE, async ({ page }) => {
+    await needsPublishedCity(page);
 
     const href = await page
       .goto(`/${CITY}`)
@@ -229,8 +217,8 @@ test.describe("§E13 Tier D — correct with JavaScript disabled", () => {
 // ---------------------------------------------------------------------------
 
 test.describe("§16.2 — indexable, citable, shareable", () => {
-  test("a place page is indexable and canonical", async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the stack is not running");
+  test("a place page is indexable and canonical", LIVE, async ({ page }) => {
+    await needsPublishedCity(page);
 
     const href = await page
       .goto(`/${CITY}`)
@@ -243,8 +231,8 @@ test.describe("§16.2 — indexable, citable, shareable", () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/ward\//);
   });
 
-  test("the share card is a real PNG carrying the notice", async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the stack is not running");
+  test("the share card is a real PNG carrying the notice", LIVE, async ({ page }) => {
+    await needsPublishedCity(page);
 
     await page.goto(`/${CITY}`);
     const src = await page.locator('meta[property="og:image"]').getAttribute("content");

@@ -7323,6 +7323,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7401,6 +7405,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7446,6 +7454,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7522,6 +7534,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7620,6 +7636,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7652,6 +7672,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7728,6 +7752,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7807,6 +7835,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7846,6 +7878,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7892,6 +7928,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -7972,6 +8012,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8041,6 +8085,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8079,6 +8127,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8120,6 +8172,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8195,6 +8251,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8269,6 +8329,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8338,6 +8402,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8374,6 +8442,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8441,6 +8513,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8484,6 +8560,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8529,6 +8609,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8629,6 +8713,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
       };
       path?: never;
@@ -8676,6 +8764,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
       };
       path: {
@@ -8725,6 +8817,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
       };
       path: {
@@ -8774,6 +8870,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -8919,6 +9019,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -9028,6 +9132,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -9064,6 +9172,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -9168,6 +9280,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -9204,6 +9320,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -9240,6 +9360,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
@@ -9315,6 +9439,10 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
         "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };

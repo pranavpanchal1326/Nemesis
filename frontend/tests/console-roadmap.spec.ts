@@ -5,19 +5,23 @@ import { test } from "./fixtures/origin.ts";
 import { signInAsOperator } from "./fixtures/operator.ts";
 
 /**
- * F7's gate — the nine console screens with no backend behind them yet.
+ * F7's gate — the console screens with no backend behind them yet.
  *
  * > * **No ROADMAP screen is reachable from a public URL** — a route test, not
  * >   a convention.
  * > * Every screen compiles against generated types; a hand-written interface
  * >   describing a backend contract fails `check-guards`.
- * > * The closure screen renders `Resolved` **disabled with its unmet
- * >   conditions attached**, and no client-side check is ever the control
- * >   (§E19.4).
  * > * The blacklist action renders *"3 of 5 requirements met"* rather than
  * >   hiding itself (§E19.6).
  *
- * **Two of those four are asserted elsewhere, and deliberately so.** The route
+ * The work board, the closure console and the roles screen left this file at
+ * D1, when their backends shipped (Phases 13–15): they are REAL now, and what
+ * F7 asserted of them here — the closure rule legible before it is hit, met
+ * and unmet carried by a mark rather than a colour, the concentration warning
+ * that blocks nothing — is asserted against the live stack in
+ * `console-d1.spec.ts`.
+ *
+ * **Two of those three are asserted elsewhere, and deliberately so.** The route
  * guard is a property of the source — `tests/console-screens.test.ts` reads
  * every `page.tsx` in the registry and asserts that exactly the roadmap ones
  * call `devOnly()`, which holds for every deployment rather than for the one a
@@ -32,17 +36,14 @@ import { signInAsOperator } from "./fixtures/operator.ts";
  */
 
 const SCREENS = {
-  roles: "/console/roles",
   area: "/console/area",
-  work: "/console/work",
-  closure: "/console/closure",
   money: "/console/money",
   integrity: "/console/integrity",
   reports: "/console/reports",
 } as const;
 
 async function open(page: Page, href: string): Promise<void> {
-  // ADR-0062. These seven screens are 404 in a production build and gated in
+  // ADR-0062. These screens are 404 in a production build and gated in
   // every build, and the gate comes first — a redirect to /sign-in would make
   // "this route is not routed" and "you are not signed in" the same assertion.
   await signInAsOperator(page);
@@ -81,66 +82,12 @@ test.describe("§E24 — the chip is on the screen, not only in the rail", () =>
   }
 
   test("a roadmap screen names what it cannot draw at all", async ({ page }) => {
-    await open(page, SCREENS.work);
+    await open(page, SCREENS.area);
 
     // §E19's third kind of thing: a part of the section with no contract behind
     // it is a *named absence*, not an empty panel. An empty panel is
     // indistinguishable from a bug; a named absence is a work item.
     await expect(page.locator(".fixture__gap").first()).toBeVisible();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// §E19.4 — closure
-// ---------------------------------------------------------------------------
-
-test.describe("§E19.4 — the rule is legible before it is hit", () => {
-  test("Resolved is disabled with its unmet conditions attached", async ({ page }) => {
-    await open(page, SCREENS.closure);
-
-    const resolved = page.getByRole("button", { name: /mark resolved/i });
-    await expect(resolved).toBeDisabled();
-
-    // Attached, not in a tooltip. `aria-describedby` is what makes a
-    // screen-reader user hear *why* at the moment they reach the control, and
-    // it is asserted by following the reference rather than by checking that
-    // the attribute exists — an id pointing at nothing is the failure this
-    // catches.
-    const described = await resolved.getAttribute("aria-describedby");
-    expect(described, "the disabled control explains nothing").not.toBeNull();
-    for (const id of (described ?? "").split(/\s+/u).filter((value) => value !== "")) {
-      await expect(page.locator(`#${id}`)).toBeVisible();
-    }
-
-    // The count, and the unmet condition itself. A bare disabled control tells
-    // an officer nothing about how far away they are.
-    await expect(page.locator("#closure-count")).toContainText(/\d+ of \d+ conditions met/i);
-    await expect(page.locator('.roadmap__condition[data-met="false"]')).not.toHaveCount(0);
-
-    // And the screen says whose rule it is. §E19.4's warning is that a
-    // client-side check mistaken for the control is how somebody eventually
-    // ships a path around it.
-    await expect(page.locator(".roadmap__why").first()).toContainText(/backend enforces/i);
-  });
-
-  test("an ambiguous verification is printed, not rounded into a verdict", async ({ page }) => {
-    await open(page, SCREENS.closure);
-
-    // §E19.4 asks for the SSIM result *"honestly, including when ambiguous"*.
-    // A score that came back undecided is not a pass and not a failure, and
-    // rounding it into either would be the product deciding something the
-    // algorithm declined to.
-    await expect(page.locator(".roadmap__condition-detail")).toContainText(/ambiguous/i);
-  });
-
-  test("met-ness survives grayscale, because it is a mark and not a colour", async ({ page }) => {
-    await open(page, SCREENS.closure);
-
-    // §E9.4 rule 2, on a screen that is printed: the difference between met and
-    // unmet cannot be carried by colour alone, because on paper it is not
-    // carried at all.
-    const marks = await page.locator(".roadmap__condition-mark").allInnerTexts();
-    expect(new Set(marks.map((mark) => mark.trim())).size).toBeGreaterThan(1);
   });
 });
 
@@ -187,24 +134,6 @@ test.describe("§E19.6 — the action is shown, and its requirements with it", (
 // ---------------------------------------------------------------------------
 
 test.describe("F7 — the screens that were built to be read early", () => {
-  test("the work order warns about concentration without blocking on it", async ({ page }) => {
-    await open(page, SCREENS.work);
-
-    // §15.3. The warning's whole purpose is that it *blocks nothing* and makes
-    // the pattern impossible to not-know at the moment of the decision — so the
-    // assertion is that both halves are on the screen.
-    const warning = page.locator('[data-flag="concentration"]');
-    await expect(warning).toBeVisible();
-    await expect(warning).toContainText(/%/);
-    await expect(
-      page.locator(".roadmap__why").filter({ hasText: /blocks nothing/i }),
-    ).toBeVisible();
-
-    // And the rate-card variance, stated against the Schedule of Rates rather
-    // than as a bare number.
-    await expect(page.getByText(/over the schedule of rates/i)).toBeVisible();
-  });
-
   test("the area view states under-reporting as a signal, with what to do about it", async ({
     page,
   }) => {
@@ -235,7 +164,7 @@ test.describe("F7 — the screens that were built to be read early", () => {
   });
 
   test("every roadmap screen is axe-clean", async ({ page }) => {
-    // The nine screens joined the console at once, and a keyboard trap or an
+    // The roadmap screens joined the console at once, and a keyboard trap or an
     // unlabelled control on a fixture screen is exactly as unusable as one on a
     // wired screen. `console.spec.ts` sweeps the shell across densities and
     // scripts; this sweeps the screens.

@@ -104,17 +104,14 @@ CAVEATS: tuple[str, ...] = (
     "per-category column as an indication and the macro figure as the number, and treat "
     "a category moving between two runs of a prompt pass as noise unless the "
     "calibration-split work list moved with it.",
-    "**The per-model latency table meets the budget and the transcriber only meets it "
-    "for short clips.** Whisper runs at roughly 1.15x real time on this CPU — a "
-    "two-second clip costs ~2.3 s, against 116 ms for a CLIP image encode and 36 ms for "
-    "a text encode. The §27.1 budget is per *stage*, so a voice note longer than about "
-    "eight seconds breaches it, and `NEMESIS_PERCEPTION__MAX_AUDIO_SECONDS` currently "
-    "permits 300. Nothing breaks — the stage degrades to `pending_classification` and a "
-    "human plays the clip — but the practical ceiling is set by the recording length "
-    "rather than by the budget, and the number to watch is "
-    '`nemesis_perception_inference_seconds{operation="transcribe"}` against the audio '
-    "duration recorded on `media_transcribed`. This is a measurement, not a regression: "
-    "it is what the model costs, and it was previously unmeasured.",
+    "**The per-model latency table's `transcribe` row is a floor, not a speed.** It times "
+    "a two-second tone, so it is what finding no speech costs, and it must not be "
+    "multiplied up by a clip's length. Speech costs about 4 s for every thirty seconds of "
+    "audio, or part of thirty, and 32 ms a token after that; `docs/MODELS.md` has the "
+    "measurement. Voice notes end at `NEMESIS_PERCEPTION__MAX_AUDIO_SECONDS` for that "
+    "reason. The number to watch in production is "
+    '`nemesis_perception_inference_seconds{operation="transcribe"}` against the '
+    "`audio_seconds` on `media_transcribed`.",
     "The distant-face recall curve uses a **controlled synthetic stimulus**, not "
     "photographs. That is the right instrument for the question — recall as a function "
     "of face size in pixels is geometric — and it is the wrong instrument for absolute "
@@ -664,10 +661,11 @@ def _markdown(report: harness.Report) -> str:
         add("")
         add(
             "This is Phase 0's carried-forward question and it is *not* discharged by "
-            'Phase 8\'s "a face was blurred". `blaze_face_short_range` is a two-metre '
-            "model; street photography is full of small bystanders, and small bystanders "
-            "are exactly the population §22.1 protects. A shortfall here means a second "
-            "detector or a tiled pass, not a footnote — and the number ships either way."
+            'Phase 8\'s "a face was blurred". Street photography is full of small '
+            "bystanders, and small bystanders are exactly the population §22.1 protects. "
+            f"These widths are in a {corpus_module.SCENE_WIDTH} by {corpus_module.SCENE_HEIGHT} "
+            "frame. The model scales every frame to 128 by 128, so unless the detector's name "
+            "says `+tiled:`, the limit is a share of the frame and grows with it."
         )
         add("")
     add("## What this does not establish")

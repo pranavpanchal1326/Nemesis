@@ -41,6 +41,7 @@ updates:
           - torch
           - open-clip-torch
           - faster-whisper
+          - av
           - sentence-transformers
           - mediapipe
           - scikit-*
@@ -61,7 +62,6 @@ updates:
           - uvicorn
           - pydantic*
           - python-multipart
-          - orjson
         update-types: [minor, patch]
 
       data-stack:

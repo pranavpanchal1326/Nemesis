@@ -1,0 +1,18 @@
+/*
+ * The account screen. It borrows the work board's fields and actions
+ * (`work.css`); this file holds only the form's own layout. No colour,
+ * duration or type size is declared here.
+ */
+
+.account__form {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--density-gutter);
+  max-inline-size: 24rem;
+}
+
+.account__form .work__control,
+.account__form .work__field {
+  inline-size: 100%;
+}

@@ -40,8 +40,11 @@
   min-block-size: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-  grid-template-rows: max-content minmax(0, 1fr);
+  /* The banner row is empty — zero height — on every session that is not
+     impersonated, so it costs nothing until it has something to say. */
+  grid-template-rows: max-content max-content minmax(0, 1fr);
   grid-template-areas:
+    "banner   banner"
     "masthead masthead"
     "rail     screen";
 }
@@ -111,6 +114,43 @@
   display: flex;
   align-items: center;
   gap: var(--density-gutter);
+}
+
+/* Who is signed in, and the way out — ADR-0079. Secondary text: the name is a
+   fact the officer already knows, and it must not compete with the screen. */
+.console__operator {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--density-gutter) / 2);
+}
+
+.console__operator-name {
+  color: var(--role-text-secondary);
+}
+
+.console__sign-out {
+  background: none;
+  border: 1px solid var(--role-rule);
+  color: var(--role-text-primary);
+  padding-inline: calc(var(--density-gutter) / 2);
+  min-block-size: 1.75rem;
+  cursor: pointer;
+}
+
+/* An impersonated session, stated above everything (HANDOVER G10). Not
+   dismissible — the fact does not stop being true — and printed, because a
+   sheet produced during support access should say so too. */
+.console__impersonation {
+  grid-area: banner;
+  padding-inline: var(--density-gutter);
+  padding-block: calc(var(--density-gutter) / 2);
+  border-block-end: 2px solid var(--role-text-signal);
+  color: var(--role-text-primary);
+}
+
+.console__not-permitted {
+  color: var(--role-text-secondary);
+  max-inline-size: 60ch;
 }
 
 /* ------------------------------------------------------------------ *
@@ -563,8 +603,9 @@
 @media screen and (max-width: 48rem) {
   .console {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: max-content max-content minmax(0, 1fr);
+    grid-template-rows: max-content max-content max-content minmax(0, 1fr);
     grid-template-areas:
+      "banner"
       "masthead"
       "rail"
       "screen";

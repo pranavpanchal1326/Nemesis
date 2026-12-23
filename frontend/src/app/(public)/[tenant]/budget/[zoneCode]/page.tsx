@@ -94,7 +94,7 @@ export default async function Budget({
         locales={locales}
       >
         <h1 className="type-display-1">{t(strings, "place.notFound")}</h1>
-        <p className="type-caption">
+        <p className="public__place-nav type-caption">
           <Link href={`/${tenant}`}>{t(strings, "place.back")}</Link>
         </p>
       </PublicShell>
@@ -178,7 +178,7 @@ export default async function Budget({
 
       <p className="budget__note type-caption">{t(strings, "budget.notSuppressed")}</p>
 
-      <nav className="type-caption">
+      <nav className="public__place-nav type-caption">
         <Link href={`/${tenant}/ward/${zoneCode}`}>
           {t(strings, "place.summary", { place: zoneCode })}
         </Link>

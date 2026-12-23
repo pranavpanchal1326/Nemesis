@@ -266,6 +266,7 @@ def _check(_: list[str]) -> int:
             # down — and they fail for reasons that are cheap to fix.
             ("runbooks", [sys.executable, "scripts/check_runbooks.py"]),
             ("parity", [sys.executable, "scripts/check_env_parity.py"]),
+            ("dependency locks", [sys.executable, "scripts/check_dependency_locks.py"]),
             ("observability", [sys.executable, "scripts/check_observability.py"]),
             # Phase 2 gates. `tenant scoping` and `event catalog` are host-side
             # AST checks; the schema *fingerprint* half needs Pydantic and
@@ -1072,6 +1073,20 @@ def _seed_demo(args: list[str]) -> int:
     anybody running locally had ever seen.
     """
     return run([sys.executable, "scripts/seed_demo.py", *args])
+
+
+@task(
+    "console-operator",
+    "Create a named console user in a city tenant — `nem console-operator --tenant <id> --email <addr>`",
+)
+def _console_operator(args: list[str]) -> int:
+    """The console signs in through Phase 13 now, so a city needs a first user.
+
+    Prints a generated password once. See the script's docstring for why it is
+    not a known default and why an existing account is left alone without
+    ``--reset``.
+    """
+    return run([sys.executable, "scripts/console_operator.py", *args])
 
 
 @task("web-openapi", "Export the OpenAPI document the frontend generates against")

@@ -33,12 +33,12 @@ The three clauses of the gate, executed in order:
    the citizen's own streak, which counts the first and reports the second
    separately.
 
-   **The screen that does react to this gets it wrong, and the gate cannot see
-   that.** ``realtime/envelope.py`` publishes ``auto_confirmed`` on
-   ``citizen_confirmed`` so that a browser can tell the two apart, and
-   ``frontend/src/clay/live.ts`` ignores it — the scene renders both endings
-   identically. A gate that drives HTTP cannot catch a browser ignoring a field
-   it was given; it is recorded as B-15.9 and G18 instead.
+   **The screens that react to this are outside what this gate can see.**
+   ``realtime/envelope.py`` publishes ``auto_confirmed`` on
+   ``citizen_confirmed`` so that a browser can tell the two apart, and the map
+   ignored it until G18 closed. A gate that drives HTTP cannot catch a browser
+   ignoring a field it was given, so that half is asserted in
+   ``frontend/tests/clay-live.test.ts`` and ``ink-machine.test.ts`` instead.
 
    **The third surface is a declared gap and the gate says so rather than
    passing quietly.** A contractor's computed rating is Phase 17's; nothing

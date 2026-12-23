@@ -20,10 +20,16 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from nemesis.db.models.trust import SubmissionMedia
 from nemesis.tenancy.context import tenant_scope
 from nemesis.trust import phash
-from nemesis.trust.phash import HASH_BITS, find_duplicates, hamming, perceptual_hash
+from nemesis.trust.phash import (
+    HASH_BITS,
+    find_duplicates,
+    hamming,
+    nearest_turn,
+    perceptual_hash,
+)
 from tests.conftest import postgres_required
 from tests.test_trust_review import make_complaint
-from tests.trust_fixtures import gradient_image, noisy_patch_image
+from tests.trust_fixtures import as_taken, gradient_image, noisy_patch_image
 
 BASE = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 
@@ -48,6 +54,15 @@ def _photograph(seed: int, *, width: int = 96, height: int = 72) -> bytes:
             )
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _laid(data: bytes, way: str | None) -> bytes:
+    """The same pixels turned or mirrored, losslessly, with nothing saying so."""
+    with Image.open(io.BytesIO(data)) as image:
+        picture = image.convert("RGB")
+    buffer = io.BytesIO()
+    (picture if way is None else picture.transpose(Image.Transpose[way])).save(buffer, format="PNG")
     return buffer.getvalue()
 
 
@@ -141,6 +156,36 @@ def test_a_brightness_shift_barely_moves_the_hash() -> None:
     brighter = perceptual_hash(brighter_buffer.getvalue())
     assert original is not None and brighter is not None
     assert hamming(original, brighter) == 0
+
+
+@pytest.mark.parametrize("orientation", [3, 6, 8])
+def test_a_portrait_photograph_matches_the_copy_a_share_flow_made_of_it(orientation: int) -> None:
+    """The re-upload §11.1 is after, for the way most people hold a phone.
+
+    A share flow turns the picture upright and drops the metadata. Hashed in the
+    order the sensor wrote it, the original is about as far from that copy as
+    from a photograph of somewhere else.
+    """
+    original = perceptual_hash(as_taken(_photograph(1), orientation=orientation))
+    forwarded = perceptual_hash(_recompress(_photograph(1), quality=70))
+    assert original is not None and forwarded is not None
+    assert hamming(original, forwarded) <= 8
+
+
+@pytest.mark.parametrize(
+    ("seed", "stored"),
+    [(1, 0x040C0C0C08081818), (2, 0x1818181810113131), (3, 0x1111333333332222)],
+)
+def test_a_photograph_with_no_tag_still_matches_the_hash_it_was_stored_under(
+    seed: int, stored: int
+) -> None:
+    """Rows are never rehashed, so these values are a contract with the database.
+
+    They were written by the hash as it was before it read the orientation tag.
+    A change that moves them cuts every earlier submission off from §11.1's
+    search, and nothing would report it: the search would just find less.
+    """
+    assert perceptual_hash(_photograph(seed)) == stored
 
 
 def test_unrelated_images_are_far_apart() -> None:
@@ -492,3 +537,45 @@ def test_the_fixture_images_are_not_accidentally_identical() -> None:
     hashes = {perceptual_hash(_photograph(seed)) for seed in range(6)}
     assert len(hashes) == 6
     assert perceptual_hash(noisy_patch_image()) not in hashes
+
+
+@pytest.mark.parametrize("size", [(96, 72), (301, 211)])
+def test_the_eight_hashes_are_the_hashes_of_the_eight_turned_pictures(
+    size: tuple[int, int],
+) -> None:
+    """The shortcut, held to the long way round.
+
+    All eight come from two reductions, on the claim that mirroring a small
+    picture is the same as shrinking a mirrored one. Exact, to the bit, or the
+    first of them would stop matching the hashes already stored.
+    """
+    photograph = _photograph(1, width=size[0], height=size[1])
+
+    assert phash._hash_every_way(photograph) == tuple(
+        perceptual_hash(_laid(photograph, way)) for way in phash._WAYS
+    )
+
+
+@pytest.mark.parametrize("way", phash._WAYS)
+def test_a_turned_copy_is_no_distance_from_its_original(way: str | None) -> None:
+    """And the turn it reports is the one that puts the copy back."""
+    original = _photograph(1)
+    copy = _laid(original, way)
+
+    nearest = nearest_turn(original, copy)
+    assert nearest is not None
+    assert nearest.distance == 0
+    assert perceptual_hash(_laid(copy, nearest.turn)) == perceptual_hash(original)
+
+
+def test_looking_past_a_turn_does_not_make_different_photographs_alike() -> None:
+    """Eight chances to match is eight chances to match by accident."""
+    nearest = nearest_turn(_photograph(1), _photograph(4))
+
+    assert nearest is not None
+    assert nearest.distance > 8
+
+
+def test_a_photograph_that_will_not_decode_has_no_distance() -> None:
+    assert nearest_turn(_photograph(1), b"not an image") is None
+    assert nearest_turn(b"not an image", _photograph(1)) is None

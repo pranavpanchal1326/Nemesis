@@ -1,0 +1,7 @@
+# Findings reviewed and confirmed not to be secrets. One fingerprint per line,
+# with the reason above it.
+
+# A deliberately malformed sealed-session value ("v1.<base64 JSON>.<base64
+# 'signature'>") that the test asserts is rejected. It decodes to {"iat":1} and
+# the literal word "signature"; generic-api-key matches it on entropy alone.
+890242f51cf85070a278dfe531ecffa702715087:frontend/tests/console-auth.test.ts:generic-api-key:75

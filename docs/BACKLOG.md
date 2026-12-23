@@ -121,18 +121,19 @@ watching it fail.
 
 ---
 
-### B-G2 · Close the §22.1 distant-face gap · **M** · privacy obligation
+### B-G2 · Close the §22.1 distant-face gap · **M** · ✅ **done**
 
-Measured recall is **0.00 for faces below 80 px** and 1.00 at and above it.
-Bystanders in the background of a street photograph are not being blurred.
+Closed by a tiled pass with the same model, `trust/tiling.py`: all of every
+face from 20 px at 1600 and 4032 px wide, in 0.6 s and 4.6 s a photograph.
 
-**Do**
-- Evaluate a tiled detection pass (slice the image, detect per tile, merge boxes) against `blaze_face_short_range` — cheapest option, no new model.
-- If tiling is insufficient, add a second detector (`blaze_face_full_range` or an equivalent) behind the existing `detector_scope` seam.
-- Re-measure on the same harness curve. The curve already exists; only the detector changes.
-- Watch the §27.1 budget: a tiled pass multiplies inference cost per image.
+**The gap was about five times worse than this item said.** "80 px" was measured in
+a 640 px frame and is really a share of the frame, so in a 4032 px photograph
+nothing under 444 px was being blurred. `docs/MODELS.md` has the numbers and what
+they do not show.
 
-**Done when** full recall extends to a face width defensible for street photography, and the number is republished.
+**Left over:** photographs redacted before this are still as they were. Their
+`detector_id` has no `+tiled:` in it, so a re-run can find them, and can redo each
+one until its raw is purged (§22.4). Nothing does yet.
 
 ---
 
@@ -291,13 +292,13 @@ everything they read from exists.
   comparison, and a re-encode is a 201 whose verdict names the hash.
 - ⚠️ Auto-confirmed is distinguishable in the API, the UI, **and the
   contractor's computed rating**. Carried: the first is proven in three places,
-  the second is Track E, and the third does not exist — see **B-17.1** and
-  **G17**.
+  the second was Track E's and closed with **G18**, and the third does not
+  exist — see **B-17.1** and **G17**.
 
 | Carried | Effort | Notes |
 |---|---|---|
 | **B-15.8** A notification a citizen will actually see (closes **G16**) | M | **[serves FE]** §21.1's chain reaches only its in-app hop: push needs a service-worker subscription from the console and SMS is ROADMAP with nowhere to send it (§22.1 collects no contact details). Until then most closures auto-confirm, which is alerted on as a ratio and explained in `docs/runbooks/closure-auto-confirmation.md`. `register_provider` is the seam; the closure path needs no change. |
-| **B-15.9** The citizen's side of the loop, and one scene that reads it wrongly (closes **G18**) | M | **[serves FE]** Two different jobs. (a) **A bug that Phase 15 made reachable**: `clay/live.ts` restates an entity to `resolved` on `citizen_confirmed` and never reads the `auto_confirmed` the envelope carries for exactly that purpose, so the signature scene plays silence as agreement — §44's distinction holds in the API and breaks on the screen. (b) **Screens that do not exist**: nothing in `frontend/src` calls `/closures/*`, so the confirmation prompt, the in-app inbox and the streak are HTTP only. Not a gap: `<EvidenceTrail>` has had §E27 rows for the four work-order closure events marked `driven: stream` since M5, and Phase 15 is what makes them arrive. `complaint_closure_recorded` is in `check_surface_traceability.py`'s `UNSURFACED`, because a report's status is already rendered from the read path. Also unblocks §E17.5's closure dissolve — which must not dissolve a closure nobody answered. |
+| **B-15.9** The citizen's side of the loop, and one scene that reads it wrongly (closes **G18**) | M | **[serves FE]** Two different jobs. (a) ~~**A bug that Phase 15 made reachable**: `clay/live.ts` restates an entity to `resolved` on `citizen_confirmed` and never reads the `auto_confirmed` the envelope carries for exactly that purpose, so the signature scene plays silence as agreement — §44's distinction holds in the API and breaks on the screen.~~ ✅ **Closed 2026-12-20.** Only a citizen's yes fires the resolved glaze. A window that ran out leaves the pin the glaze its severity gave it, and the place list says *Auto-confirmed — the citizen did not answer*, in both languages. The figure had the same fault and now fires `relief` only on a yes. Two more faults were underneath: `citizen_confirmed` names a work order and a pin is a cluster, so no closure of either kind reached a pin until the reducer joined them through `work_order_created`; and the flat map repainted a changed pin only when somebody panned. (b) **Screens that do not exist**: nothing in `frontend/src` calls `/closures/*`, so the confirmation prompt, the in-app inbox and the streak are HTTP only. Not a gap: `<EvidenceTrail>` has had §E27 rows for the four work-order closure events marked `driven: stream` since M5, and Phase 15 is what makes them arrive. `complaint_closure_recorded` is in `check_surface_traceability.py`'s `UNSURFACED`, because a report's status is already rendered from the read path. Also unblocks §E17.5's closure dissolve — which must not dissolve a closure nobody answered. |
 | **B-15.10** The §21.3 priority boost | M | Not built, and not a missing feature: ADR-0078 argues a queue-position lever on a resettable device string is a fraud mechanism, and a check script enforces the absence. If a later phase wants it, the citizen identity has to change first. |
 | **B-15.11** A grid finer than 4×4, as policy | S | The regional minimum separates a ~5%-of-frame repair comfortably. A single cracked kerbstone may not, and the honest answer is a per-category grid set by a `closure_policy` field rather than a constant. Nothing is blocked; ADR-0076 records the revisit condition. |
 

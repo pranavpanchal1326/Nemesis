@@ -82,12 +82,21 @@ test.describe("metric-matched fallbacks (A1)", () => {
       /** Height of one line at `line-height: normal` — which is exactly
        *  (ascent + descent + line gap), the three descriptors under test. */
       async function lineBox(family: string, text: string): Promise<number | null> {
-        // `load` resolves with the faces that matched. For a `local()`-only
-        // face that is empty on a machine without any of the named system
-        // faces, and a role measured there would be measuring the generic
-        // fallback instead — a passing assertion about nothing.
-        const matched = await document.fonts.load(`100px "${family}"`, text);
-        if (family.endsWith("Fallback") && matched.length === 0) return null;
+        // A `local()`-only face matches nothing on a machine without any of the
+        // named system faces, and a role measured there would be measuring the
+        // generic fallback instead — a passing assertion about nothing.
+        // Chromium says so by *rejecting* with a `NetworkError` rather than by
+        // resolving empty, so the two answers mean one thing here. A real face
+        // gets no such allowance: one that will not load is a broken file.
+        const adjusted = family.endsWith("Fallback");
+        const matched = await document.fonts
+          .load(`100px "${family}"`, text)
+          .catch((error: unknown): FontFace[] => {
+            const absent = error instanceof DOMException && error.name === "NetworkError";
+            if (adjusted && absent) return [];
+            throw error;
+          });
+        if (adjusted && matched.length === 0) return null;
 
         const probe = document.createElement("div");
         probe.textContent = text;

@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
+import { LIVE, needsBackend } from "./fixtures/stack.ts";
+
 /**
  * §E22, §E6.2 — **text stays legible after the press**, measured in a browser.
  *
@@ -88,15 +90,6 @@ async function inkOnPaper(element: Locator): Promise<number> {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-async function stackIsUp(page: Page): Promise<boolean> {
-  try {
-    const response = await page.request.get("/api/realtime");
-    return response.ok();
-  } catch {
-    return false;
-  }
-}
-
 /**
  * A report to look at. Filed through the product rather than fixtured, for the
  * same reason `citizen.spec.ts` does it: the receipt under test has to be one
@@ -121,9 +114,9 @@ test.use({
   geolocation: { latitude: 18.5074, longitude: 73.8077 },
 });
 
-test.describe("§E22 — the press never costs text its legibility", () => {
+test.describe("§E22 — the press never costs text its legibility", LIVE, () => {
   test.beforeEach(async ({ page }) => {
-    test.skip(!(await stackIsUp(page)), "the backend is not reachable — run `nem up`");
+    await needsBackend(page);
   });
 
   test("§E17.3's receipt clears the floor on every line", async ({ page }) => {

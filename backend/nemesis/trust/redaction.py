@@ -60,6 +60,7 @@ from nemesis.trust.detectors import (
     active_detector,
 )
 from nemesis.trust.errors import MediaNotFoundError, RedactionFailedError
+from nemesis.trust.orientation import upright
 
 log = get_logger(__name__)
 
@@ -91,6 +92,13 @@ OUTPUT_QUALITY: Final = 88
 #: 30000x30000 PNG that turns a 200 KB upload into 2.7 GB of RAM on a worker
 #: with a 3 GB limit.
 MAX_DECODED_PIXELS: Final = 50_000_000
+
+#: The long edge of the copy we keep. The faces we promise to blur are measured
+#: in that copy's pixels, so a larger photograph is scaled down *before* they are
+#: looked for: the promise stays exact, and the looking stays bounded. Every
+#: window costs about 3 ms, and at full size a 50-megapixel upload would hold a
+#: worker for a quarter of a minute.
+MAX_KEPT_EDGE: Final = 4096
 
 #: Blur radius as a fraction of the box's smaller side, and a floor in pixels.
 #: Proportional because a fixed radius that anonymises a 40-pixel face merely
@@ -256,7 +264,7 @@ def redact_image(
 
 
 def _decode(source: bytes) -> tuple[Any, int, int]:
-    """Decode to RGB, refusing anything that would exhaust the worker.
+    """Decode to upright RGB, refusing anything that would exhaust the worker.
 
     The size check runs against the *header* — ``Image.open`` is lazy and has
     parsed the dimensions before any pixel is read — so a decompression bomb is
@@ -289,10 +297,16 @@ def _decode(source: bytes) -> tuple[Any, int, int]:
         # 16-bit TIFF all need to become 8-bit RGB before `tobytes()` produces
         # the layout the detector protocol promises, and getting that wrong
         # yields a detector that silently finds nothing on one format.
-        return image.convert("RGB"), width, height
+        picture = image.convert("RGB")
+        picture.thumbnail((MAX_KEPT_EDGE, MAX_KEPT_EDGE))
     except Exception as exc:
-        image.close()
         raise RedactionFailedError(f"image could not be converted to RGB: {exc}") from exc
+    finally:
+        image.close()
+    # Here, before the detector and the re-encode: the boxes have to land on the
+    # picture that is stored, and what is stored has no tag left to turn it by.
+    picture = upright(picture)
+    return picture, picture.width, picture.height
 
 
 def _usable_boxes(
@@ -339,14 +353,21 @@ def _blur(image: Any, boxes: tuple[FaceBox, ...]) -> Any:
 def _encode(image: Any) -> bytes:
     """Re-encode from pixels. Nothing from the source file survives this.
 
-    ``exif`` and ``icc_profile`` are not passed, and that is the mechanism
-    rather than an omission: Pillow only writes the metadata it is handed, so
-    the EXIF GPS block, the XMP packet and the embedded thumbnail — a second
-    unblurred copy of the whole image — all end here.
+    The pixels are pasted onto a new image, and that is the mechanism. Not
+    passing ``exif`` or ``icc_profile`` is not enough on its own: Pillow carries
+    whatever it parsed along in ``image.info``, through ``convert`` and ``copy``,
+    and its JPEG writer takes the comment from there when it is not given one.
+    A new image has an empty ``info``, so the EXIF GPS block, the XMP packet, the
+    comment and the embedded thumbnail — a second unblurred copy of the whole
+    image — all end here, along with anything a later Pillow falls back to.
     """
+    from PIL import Image
+
     buffer = io.BytesIO()
     try:
-        image.save(buffer, format=OUTPUT_FORMAT, quality=OUTPUT_QUALITY, optimize=True)
+        bare = Image.new(image.mode, image.size)
+        bare.paste(image)
+        bare.save(buffer, format=OUTPUT_FORMAT, quality=OUTPUT_QUALITY, optimize=True)
     except Exception as exc:
         raise RedactionFailedError(f"redacted image could not be encoded: {exc}") from exc
     return buffer.getvalue()

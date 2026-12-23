@@ -39,6 +39,7 @@ from nemesis.perception.encoders import (
 )
 from nemesis.perception.errors import ModelLoadError
 from nemesis.perception.registry import REGISTRY
+from nemesis.trust.orientation import upright
 
 log = get_logger(__name__)
 
@@ -50,6 +51,13 @@ log = get_logger(__name__)
 CLIP_SUBDIRECTORY: Final = "clip"
 TEXT_SUBDIRECTORY: Final = "text"
 WHISPER_SUBDIRECTORY: Final = "whisper"
+
+#: What Whisper was trained on, and what faster-whisper takes a bare array to be.
+WHISPER_SAMPLE_RATE: Final = 16_000
+
+#: A recorder that stops itself at the limit can be a moment late. A clip that
+#: runs over by less than this is not one that was cut short.
+LATE_TIMER_SECONDS: Final = 1.0
 
 
 class OpenClipEncoder:
@@ -141,7 +149,11 @@ class OpenClipEncoder:
             # palettised JPEG has one or zero channels and the transform stack
             # fails deep inside torchvision on the first real photograph rather
             # than in any test — and a CMYK scan silently embeds inverted.
-            tensor = preprocess(image.convert("RGB")).unsqueeze(0)
+            #
+            # ``upright`` is for the evaluation corpus, whose files come off the
+            # disk with their tags. The pipeline sends redacted copies, which
+            # are already upright, and ``nem f1`` has to score the same picture.
+            tensor = preprocess(upright(image.convert("RGB"))).unsqueeze(0)
         with torch.no_grad():
             features = model.encode_image(tensor)
         metrics.perception_inference_seconds.labels(operation="encode_image").observe(
@@ -282,14 +294,16 @@ class WhisperTranscriber:
         return self._model
 
     def transcribe(self, data: bytes, *, locales: Sequence[str]) -> Transcript:
+        from nemesis.config import get_settings
+
         model = self._ensure()
         started = time.monotonic()
-        # A file-like object rather than a temporary file: faster-whisper hands
-        # it to av/ffmpeg, which reads a stream perfectly well, and a temp file
-        # would put a citizen's unredacted audio on a second disk location with
-        # a second retention story to get wrong (ADR-0031).
+        # Decoded in memory rather than through a temporary file, which would put
+        # a citizen's unredacted audio on a second disk location with a second
+        # retention story to get wrong (ADR-0031).
+        samples, cut_short = decode_audio(data, at_most=get_settings().perception.max_audio_seconds)
         segments, info = model.transcribe(
-            io.BytesIO(data),
+            samples,
             beam_size=1,
             vad_filter=True,
             # Whichever language the model detects. The hint below is applied
@@ -310,7 +324,63 @@ class WhisperTranscriber:
             language_confidence=confidence,
             duration_seconds=duration,
             model_id=self.model_id,
+            cut_short=cut_short,
         )
+
+
+def decode_audio(data: bytes, *, at_most: float) -> tuple[Any, bool]:
+    """A clip as the 16 kHz mono float samples Whisper reads, and whether it ran on.
+
+    **It stops after ``at_most`` seconds**, while decoding and not afterwards. An
+    hour of speech fits inside the upload limit, and takes half a minute and a
+    third of a gigabyte to decode before anything has been transcribed.
+
+    **Ours, because faster-whisper's own stopped working and nothing said so.**
+    It opens the clip with a ``metadata_errors`` argument that PyAV 19 removed,
+    so on a freshly built image every voice note raised a ``TypeError``. The
+    stage caught it, as it should, and the report went on with nothing to read.
+    Holding PyAV back would have cured that by putting untrusted audio back
+    through an FFmpeg with forty-three known CVEs (``.grype.yaml``, group 3a).
+
+    The suite cannot run this: PyAV is in the one image it does not run in.
+    ``scripts/check_ml_image.py`` does, in CI, on a clip of every type we accept.
+
+    One packet at a time, so a corrupt one is a gap in the recording rather than
+    the end of it.
+    """
+    import av
+    import numpy as np
+
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=WHISPER_SAMPLE_RATE)
+    chunks: list[Any] = []
+    over = round((at_most + LATE_TIMER_SECONDS) * WHISPER_SAMPLE_RATE)
+    decoded = 0
+
+    def resample(frame: Any) -> None:
+        # ``None`` in flushes the resampler, and comes straight back out when the
+        # clip was already 16 kHz mono and there was nothing to resample.
+        nonlocal decoded
+        for out in resampler.resample(frame):
+            if out is not None:
+                chunks.append(out.to_ndarray())
+                decoded += out.samples
+
+    with av.open(io.BytesIO(data), mode="r") as container:
+        for packet in container.demux(audio=0):
+            if decoded >= over:
+                break
+            try:
+                frames = packet.decode()
+            except av.error.InvalidDataError:
+                continue
+            for frame in frames:
+                resample(frame)
+    resample(None)
+
+    if not chunks:
+        return np.zeros(0, dtype=np.float32), False
+    heard = np.concatenate(chunks, axis=1)[0][: round(at_most * WHISPER_SAMPLE_RATE)]
+    return heard.astype(np.float32) / 32768.0, decoded >= over
 
 
 def _prefer_declared(language: str, confidence: float, locales: Sequence[str]) -> tuple[str, float]:
@@ -473,6 +543,7 @@ __all__ = [
     "E5TextEncoder",
     "OpenClipEncoder",
     "WhisperTranscriber",
+    "decode_audio",
     "install_perception_encoders",
     "warm_encoders",
 ]

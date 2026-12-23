@@ -16,12 +16,12 @@ import { AreaView } from "@/console/roadmap/AreaView";
  */
 export default async function Page() {
   devOnly();
-  const { strings, locale, city } = await consoleContext();
+  const { strings, locale, city, operator } = await consoleContext();
   const screen = screenById("area");
   if (screen === undefined) throw new Error("unknown console screen: area");
 
   return (
-    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen}>
+    <ConsoleShell strings={strings} locale={locale} city={city} screen={screen} operator={operator}>
       <AreaView strings={strings} locale={locale} />
       <RoadmapFooter screenId="area" strings={strings} tenant={publishedTenant() ?? null} />
     </ConsoleShell>

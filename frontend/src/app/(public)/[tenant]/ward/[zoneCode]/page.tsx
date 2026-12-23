@@ -77,7 +77,7 @@ export default async function Place({
       >
         <h1 className="type-display-1">{t(strings, "place.notFound")}</h1>
         <p className="type-body">{t(strings, "place.notFoundWhy")}</p>
-        <p className="type-caption">
+        <p className="public__place-nav type-caption">
           <Link href={`/${tenant}`}>{t(strings, "place.back")}</Link>
         </p>
       </PublicShell>

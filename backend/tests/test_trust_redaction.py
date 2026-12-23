@@ -15,10 +15,12 @@ a re-encode does not.
 from __future__ import annotations
 
 import io
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from nemesis.trust.detectors import FaceBox, active_detector, detector_scope
 from nemesis.trust.errors import (
@@ -26,13 +28,22 @@ from nemesis.trust.errors import (
     RedactionFailedError,
     RedactionUnavailableError,
 )
-from nemesis.trust.redaction import MAX_DECODED_PIXELS, RedactedStore, redact_image
+from nemesis.trust.redaction import (
+    MAX_DECODED_PIXELS,
+    MAX_KEPT_EDGE,
+    RedactedStore,
+    redact_image,
+)
 from tests.trust_fixtures import (
+    UPRIGHT,
     FixedDetector,
+    as_taken,
     gradient_image,
     image_with_exif,
     noisy_patch_image,
     region_variance,
+    signpost,
+    way_up,
 )
 
 FACE = FaceBox(x=4, y=4, width=24, height=16, confidence=0.9)
@@ -170,6 +181,108 @@ def test_the_redacted_copy_carries_no_exif(store: RedactedStore) -> None:
     assert result.exif_stripped
 
 
+MARK = b"reporter: Asha, flat 12"
+
+
+def _jpeg_saying(mark: bytes) -> bytes:
+    """A JPEG with ``mark`` in every segment Pillow can write one into."""
+    exif = Image.Exif()
+    exif[0x010E] = mark.decode()  # ImageDescription
+    buffer = io.BytesIO()
+    with Image.open(io.BytesIO(gradient_image())) as image:
+        image.save(
+            buffer, "JPEG", comment=mark, exif=exif, xmp=mark, icc_profile=mark, dpi=(301, 301)
+        )
+    return buffer.getvalue()
+
+
+def _png_saying(mark: bytes) -> bytes:
+    """A PNG with ``mark`` in its text chunks, one keyed the way Pillow keys a
+    JPEG comment, which is how text gets from one format into the other."""
+    text = PngInfo()
+    text.add_text("comment", mark.decode())
+    text.add_text("Description", mark.decode(), zip=True)
+    text.add_itxt("Author", mark.decode())
+    exif = Image.Exif()
+    exif[0x010E] = mark.decode()
+    buffer = io.BytesIO()
+    with Image.open(io.BytesIO(gradient_image())) as image:
+        image.info.clear()
+        image.save(buffer, "PNG", pnginfo=text, exif=exif, icc_profile=mark, dpi=(301, 301))
+    return buffer.getvalue()
+
+
+def _webp_saying(mark: bytes) -> bytes:
+    exif = Image.Exif()
+    exif[0x010E] = mark.decode()
+    buffer = io.BytesIO()
+    with Image.open(io.BytesIO(gradient_image())) as image:
+        image.save(buffer, "WEBP", exif=exif, xmp=mark, icc_profile=mark)
+    return buffer.getvalue()
+
+
+def _segments(jpeg: bytes) -> list[tuple[int, bytes]]:
+    """Marker and payload of every segment before the compressed scan."""
+    found = []
+    at = 2
+    while jpeg[at + 1] != 0xDA:
+        assert jpeg[at] == 0xFF
+        length = int.from_bytes(jpeg[at + 2 : at + 4], "big")
+        found.append((jpeg[at + 1], jpeg[at + 4 : at + 2 + length]))
+        at += 2 + length
+    return found
+
+
+@pytest.mark.parametrize(
+    ("build", "carried"),
+    [
+        (_jpeg_saying, {"comment", "exif", "xmp", "icc_profile", "dpi"}),
+        (_png_saying, {"comment", "Description", "Author", "exif", "icc_profile", "dpi"}),
+        (_webp_saying, {"exif", "xmp", "icc_profile"}),
+    ],
+    ids=["jpeg", "png", "webp"],
+)
+@pytest.mark.parametrize("boxes", [[], [FACE]], ids=["no-face", "face"])
+def test_nothing_the_source_file_says_reaches_the_redacted_copy(
+    store: RedactedStore,
+    build: Callable[[bytes], bytes],
+    carried: set[str],
+    boxes: list[FaceBox],
+) -> None:
+    """Every place an accepted format can hold text, not only EXIF.
+
+    Pillow's JPEG writer takes the comment from ``image.info`` when it is not
+    given one, so not passing metadata was never enough to leave it behind.
+
+    The segments are checked as well as the text. What is allowed is the JFIF
+    header with no density, and the tables a decoder needs: a carrier nobody has
+    thought of yet fails here rather than being served.
+    """
+    source = build(MARK)
+    with Image.open(io.BytesIO(source)) as original:
+        original.load()
+        assert carried <= original.info.keys(), "the fixture lost its metadata; nothing is proven"
+
+    result = redact_image(source, store=store, detector=FixedDetector(boxes))
+    redacted = store.resolve(result.uri).read_bytes()
+
+    assert MARK not in redacted
+    segments = _segments(redacted)
+    assert [body for marker, body in segments if marker == 0xE0] == [
+        b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    ]
+    # JFIF, quantisation tables, frame header, Huffman tables.
+    assert {marker for marker, _ in segments} == {0xE0, 0xDB, 0xC0, 0xC4}
+
+
+def test_a_comment_too_long_for_a_jpeg_does_not_stop_the_redaction(store: RedactedStore) -> None:
+    """A PNG comment has no 64 KB limit and a JPEG one does, so carrying it over
+    did not only leak it: a long one made a good photograph unredactable."""
+    source = _png_saying(b"x" * 70_000)
+    result = redact_image(source, store=store, detector=FixedDetector([FACE]))
+    assert result.faces_blurred == 1
+
+
 def test_the_output_is_always_jpeg_whatever_went_in(store: RedactedStore) -> None:
     """One decoder path for everything served, whatever a citizen's phone produced."""
     result = redact_image(noisy_patch_image(), store=store, detector=FixedDetector([]))
@@ -214,8 +327,92 @@ def test_a_palette_image_is_converted_before_detection(store: RedactedStore) -> 
 
 
 # ---------------------------------------------------------------------------
+# Which way up
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+def test_a_portrait_photograph_is_stored_the_way_up_it_was_taken(
+    store: RedactedStore, fmt: str
+) -> None:
+    """The last place this can be got right, in every type the ingest accepts.
+
+    The re-encode drops the tag along with the rest of the metadata, so a
+    photograph stored on its side stays on its side for everyone after: the
+    reviewer, the public page, the classifier and the §21.2 comparison.
+    """
+    source = as_taken(signpost(300, 400), fmt=fmt)
+    with Image.open(io.BytesIO(source)) as taken:
+        assert taken.size == (400, 300), "a phone stores portrait as landscape plus a tag"
+
+    result = redact_image(source, store=store, detector=FixedDetector([]))
+
+    with Image.open(store.resolve(result.uri)) as stored:
+        assert stored.size == (300, 400)
+        assert way_up(stored) == UPRIGHT
+        assert not stored.getexif(), "a surviving tag would turn it a second time"
+
+
+def test_a_portrait_photograph_too_large_to_keep_is_scaled_and_still_upright(
+    store: RedactedStore,
+) -> None:
+    """Scaling happens before turning, and must not lose the tag on the way."""
+    source = as_taken(signpost(MAX_KEPT_EDGE // 2, MAX_KEPT_EDGE + 400))
+
+    result = redact_image(source, store=store, detector=FixedDetector([]))
+
+    with Image.open(store.resolve(result.uri)) as stored:
+        assert stored.height == MAX_KEPT_EDGE
+        assert stored.width < stored.height
+        assert way_up(stored) == UPRIGHT
+
+
+def test_the_detector_and_the_blur_both_work_on_the_upright_picture(store: RedactedStore) -> None:
+    """A box is only a place in the picture it was found in.
+
+    Turning the picture between the detection and the blur would put every blur
+    somewhere else and leave the face, with both counters agreeing it was done.
+    """
+    upright = noisy_patch_image(width=48, height=64)
+    face = FaceBox(x=4, y=4, width=16, height=24, confidence=0.9)
+    box = (face.x, face.y, face.x + face.width, face.y + face.height)
+    detector = FixedDetector([face])
+
+    result = redact_image(as_taken(upright, fmt="PNG"), store=store, detector=detector)
+
+    assert detector.last_size == (48, 64)
+    assert region_variance(upright, box) > 3000, "nothing high-frequency left to blur"
+    stored = store.resolve(result.uri).read_bytes()
+    assert region_variance(stored, box) < region_variance(upright, box) / 10
+
+
+# ---------------------------------------------------------------------------
 # Failure modes
 # ---------------------------------------------------------------------------
+
+
+def test_unreadable_metadata_does_not_cost_the_report_its_photograph(store: RedactedStore) -> None:
+    """Reading the tag must not become a new way for a report to fail.
+
+    A refusal here halts the whole report for review, and these pixels are fine.
+    """
+    buffer = io.BytesIO()
+    with Image.open(io.BytesIO(signpost())) as image:
+        image.save(buffer, format="PNG", exif=b"Exif\x00\x00not a TIFF header")
+
+    result = redact_image(buffer.getvalue(), store=store, detector=FixedDetector([]))
+
+    with Image.open(store.resolve(result.uri)) as stored:
+        assert way_up(stored) == UPRIGHT
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG"])
+def test_a_portrait_photograph_cut_short_is_still_refused(store: RedactedStore, fmt: str) -> None:
+    """Tolerating a bad tag must not turn into tolerating a bad picture."""
+    source = as_taken(noisy_patch_image(width=200, height=300), fmt=fmt)
+
+    with pytest.raises(RedactionFailedError):
+        redact_image(source[: len(source) // 2], store=store, detector=FixedDetector([]))
 
 
 def test_undecodable_bytes_are_refused_rather_than_stored(store: RedactedStore) -> None:

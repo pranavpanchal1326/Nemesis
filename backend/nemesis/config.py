@@ -282,6 +282,13 @@ class ModelSettings(BaseModel):
     breach while a false positive only blurs some pavement, so the threshold is
     biased toward over-blurring."""
 
+    face_detector_min_face_pixels: int = Field(default=20, ge=16)
+    """The narrowest face we promise to blur, in pixels of the copy we keep.
+
+    Twenty, because EN 62676-4 puts recognising somebody you know at 125 pixels
+    per metre and a face is about 16 cm wide. It is also where the model runs
+    out: at 20 every face is found, and at 16 one in three."""
+
     torch_num_threads: int = Field(default=4, ge=1)
     """Capped below core count so ML inference cannot starve Postgres/Redis."""
 
@@ -558,10 +565,19 @@ class PerceptionSettings(BaseModel):
     for. A worker that has not finished warming reports unready, which is a
     deployment concern the orchestrator already knows how to handle."""
 
-    max_audio_seconds: float = Field(default=300.0, gt=0)
-    """Longest clip transcribed. Above §26.1's practical upload size at any sane
-    bitrate, and finite because a caller who uploads an hour of audio would
-    otherwise hold an `ml` worker for the length of the recording."""
+    max_audio_seconds: float = Field(default=30.0, gt=0)
+    """How much of a voice note is listened to.
+
+    Whisper reads thirty seconds at a time. Each thirty costs four seconds
+    whatever is in it, and then 32 ms a token: about 7 s for English, and an
+    estimated 14 for Hindi and 18 for Marathi, whose words take four to six times
+    as many. One fits the thirty seconds §27.1 gives the whole pipeline, in every
+    language. Two do not.
+
+    The recorder stops itself at the same length (``VOICE_NOTE_SECONDS`` in
+    ``frontend/src/citizen/Viewfinder.tsx``), so nothing said into this product is
+    cut. This is for a clip that arrives some other way, which nothing but its
+    size would bound: 11 MB of Opus is an hour of speech."""
 
     max_prompts_per_pass: int = Field(default=512, gt=0)
     """Prompts embedded in one text-tower pass. A tenant with four hundred

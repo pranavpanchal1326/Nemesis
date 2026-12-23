@@ -1,4 +1,5 @@
 import { Press } from "@/press/Press";
+import { CLEAR } from "@/clay/sun";
 import { devOnly } from "@/lib/dev-only";
 import { atAct, ACT_IDS, clampT, type ActId } from "@/story/acts";
 import { shotOf } from "@/story/camera-keys";
@@ -141,7 +142,10 @@ export default async function StoryProof({
             locale="en"
             entities={world.entities}
             origin={world.origin}
-            weather={world.weather}
+            // Frozen with the clock and the sun. The weather is the SLA
+            // calendar's, read for *today* (`clay-data.ts`), so a baseline
+            // photographed in December would fail the week the monsoon opens.
+            weather={live ? world.weather : CLEAR}
             surface="story"
             city={world.cityName ?? cityNameFallback(slug)}
             citySlug={slug}

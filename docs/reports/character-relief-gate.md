@@ -9,6 +9,16 @@ This report exists for the same reason
 be taken on this checkout is published, not quietly dropped, and not passed by
 faking its input.
 
+> **Update, 2026-12-20.** The reason given below has expired, and the clause is
+> still not taken. Phase 15 shipped the writer:
+> `backend/nemesis/closure/confirmation.py` appends `citizen_confirmed` when the
+> reporter answers, and their tracking page asks them. Route 1 is therefore open.
+> What is missing now is a test that carries a repair that far — a work order, a
+> closure whose photographs verify, the relay, and the reporter's own device.
+> That test has to end in an answer: since G18 closed, `relief` fires only when
+> the event says `auto_confirmed: false`, and a window that ran out moves nobody.
+> The rest of this report stands as it was written.
+
 ---
 
 ## What the clause asks for
