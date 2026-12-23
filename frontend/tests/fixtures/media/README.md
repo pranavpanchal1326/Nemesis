@@ -29,6 +29,13 @@ run a Python script before it can assert is a gate that fails differently on a
 machine without Pillow. The bytes are ours, they are reproducible from the
 command above, and regenerating them is a deliberate act with a visible diff.
 
+## The repaired one
+
+`pothole-repaired.jpg` is the same road from the same seed with a patch where
+the hole was (`demo_imagery.pothole_repaired(4242)`). `tests/journey.spec.ts`
+submits the pair to the real comparison, so the two must differ in the repair
+and in nothing else.
+
 ## What it is not
 
 It is not a photograph of a street, and the classifier's opinion of it is

@@ -57,6 +57,9 @@ test.describe("without an operator session", () => {
     await expect(page.locator("#identifier")).toBeVisible();
     await expect(page.locator("#password")).toBeVisible();
     await expect(page.locator("#passphrase")).toHaveCount(0);
+    // Opened directly, not from the home page, which used to be the only
+    // thing that loaded this stylesheet: the fields drew with no outline.
+    await expect(page.locator("#identifier")).toHaveCSS("border-top-width", "1px");
     // §E3.3: the page must state what signing in means, and under Phase 13
     // that is the opposite of ADR-0062's sentence.
     await expect(page.getByText(/recorded under your name/i)).toBeVisible();
