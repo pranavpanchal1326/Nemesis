@@ -67,6 +67,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from nemesis.observability.logging import get_logger
+from nemesis.trust.orientation import upright
 from nemesis.trust.phash import HASH_BITS, perceptual_hash
 
 log = get_logger(__name__)
@@ -77,7 +78,8 @@ log = get_logger(__name__)
 #: SSIM is defined for two images of identical dimensions, and a "before"
 #: photographed by a citizen on a phone and an "after" photographed by a crew on
 #: a different phone agree on nothing — not the resolution, not the aspect
-#: ratio, not the orientation. Something has to normalise them.
+#: ratio, not which way up the file is. ``trust.orientation`` settles the last
+#: and this settles the other two.
 #:
 #: What that costs: resampling to a square *discards aspect ratio*, so a
 #: portrait and a landscape photograph of the same repaired road are stretched
@@ -315,8 +317,11 @@ def _greyscale_canvas(source: bytes) -> bytes:
 
     try:
         with Image.open(io.BytesIO(source)) as image:
-            small = image.convert("L").resize((CANVAS, CANVAS), _resample_filter(Image))
-            return small.tobytes()
+            # A no-op on the redacted copies §21.2 compares, which are upright
+            # with no tag. It is here because ``perceptual_hash`` honours one,
+            # and both halves of ``compare`` have to be of the same picture.
+            grey = upright(image.convert("L"))
+            return grey.resize((CANVAS, CANVAS), _resample_filter(Image)).tobytes()
     except Exception as exc:
         raise VerificationFailedError(
             f"a closure photograph would not decode ({type(exc).__name__}). The "

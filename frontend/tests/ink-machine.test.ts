@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   afterInput,
@@ -12,8 +12,14 @@ import {
   TRIGGERS,
   type FigureState,
 } from "../src/ink/machine.ts";
-import { EVENT_TRIGGERS, triggerFor } from "../src/ink/live-ink.ts";
+import { bindMachineToBus, EVENT_TRIGGERS, triggerFor } from "../src/ink/live-ink.ts";
 import { REALTIME_SHAPED_EVENT_TYPES } from "../src/generated/enums.ts";
+import type { RealtimeEnvelope } from "../src/lib/realtime/envelope.ts";
+import {
+  clearEnvelopeListeners,
+  publishEnvelope,
+  realtimeStore,
+} from "../src/lib/realtime/store.ts";
 
 /**
  * §E8.1's contract, asserted — F15, M9.6.
@@ -211,9 +217,38 @@ describe("§E8.1 — relief and disappointment arrive from anywhere", () => {
   });
 });
 
+function event(
+  eventType: RealtimeEnvelope["event_type"],
+  payload: Record<string, unknown> = {},
+): RealtimeEnvelope {
+  return {
+    event_type: eventType,
+    entity_type: "work_order",
+    entity_id: "w1",
+    sequence: 1,
+    timestamp: "2026-12-20T10:00:00Z",
+    cursor: 1,
+    payload,
+  };
+}
+
+/** A reporter answered yes. */
+const ANSWERED = event("citizen_confirmed", { auto_confirmed: false });
+/** The window ran out and nobody answered. Same event type, and the opposite fact. */
+const UNANSWERED = event("citizen_confirmed", { auto_confirmed: true });
+
 describe("F15's gate, the half that needs no browser", () => {
-  it("binds relief to citizen_confirmed, which is what §E8.1 says", () => {
-    expect(triggerFor("citizen_confirmed")).toBe("relief");
+  it("binds relief to a citizen's yes, which is what §E8.1 says", () => {
+    expect(triggerFor(ANSWERED)).toBe("relief");
+  });
+
+  it("**is not relieved by silence** — §44, ADR-0078, G18", () => {
+    // Relief at a closure nobody answered is a timer rendered as agreement, and
+    // the figure's own label would then say "it was confirmed" when it was not.
+    expect(triggerFor(UNANSWERED)).toBeNull();
+    // Nor by a closure that does not say which it was.
+    expect(triggerFor(event("citizen_confirmed"))).toBeNull();
+    expect(triggerFor(event("citizen_confirmed", { auto_confirmed: null }))).toBeNull();
   });
 
   it("binds every trigger it binds to an event this system actually publishes", () => {
@@ -229,7 +264,7 @@ describe("F15's gate, the half that needs no browser", () => {
   it("moves a figure when a real event fires, and records that it moved", () => {
     const machine = createMachine("wait");
     const before = machine.snapshot().transitions;
-    const trigger = triggerFor("citizen_confirmed");
+    const trigger = triggerFor(ANSWERED);
     expect(trigger).not.toBeNull();
     if (trigger !== null) machine.fire(trigger);
     expect(machine.snapshot().state).toBe("confirmed");
@@ -240,8 +275,27 @@ describe("F15's gate, the half that needs no browser", () => {
     // §E3.4: a vocabulary that means two things means nothing. Most of the
     // stream is about clusters, severities and work orders, and inventing a
     // pose for each would be exactly that failure.
-    expect(triggerFor("cluster_match_found")).toBeNull();
-    expect(triggerFor("severity_scored")).toBeNull();
-    expect(triggerFor("work_order_created")).toBeNull();
+    expect(triggerFor(event("cluster_match_found"))).toBeNull();
+    expect(triggerFor(event("severity_scored"))).toBeNull();
+    expect(triggerFor(event("work_order_created"))).toBeNull();
+  });
+});
+
+describe("a figure that hears the whole stream — the film's, and the quiet queue's", () => {
+  afterEach(() => {
+    clearEnvelopeListeners();
+    realtimeStore.getState().reset();
+  });
+
+  it("stands where it was through a closure nobody answered, then moves for one somebody did", () => {
+    const machine = createMachine("wait");
+    const unbind = bindMachineToBus(machine);
+
+    publishEnvelope(UNANSWERED);
+    expect(machine.snapshot()).toMatchObject({ state: "wait", transitions: 0 });
+
+    publishEnvelope(ANSWERED);
+    expect(machine.snapshot()).toMatchObject({ state: "confirmed", transitions: 1 });
+    unbind();
   });
 });

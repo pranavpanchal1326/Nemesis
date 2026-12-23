@@ -84,10 +84,11 @@ export function CommandView({
               §E8.2 puts the Officer in *"console empty states, onboarding,
               'nothing breaches today'"* — and an empty queue is the one state
               this screen reaches that is genuinely good news. `live`, so the
-              figure straightens up when a `citizen_confirmed` lands while
+              figure straightens up when a citizen confirms a repair while
               somebody is looking at a quiet queue: the only figure in the
               product that answers to the whole stream rather than to one
               report, because on this screen any confirmation is the officer's.
+              A closure nobody answered is not one, and moves nobody (§44).
             */}
             {summary.open === 0 ? (
               <div className="command__quiet">

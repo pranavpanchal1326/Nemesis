@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ROLE, ROLE_GROUNDS } from "../src/design/generated/tokens.ts";
 import { contrastRatio } from "../scripts/generate-tokens.ts";
@@ -7,8 +7,9 @@ import {
   metadataSegments,
   segments,
   transplantMetadata,
+  withoutMetadata,
 } from "../src/lib/media/exif.ts";
-import { fitWithin } from "../src/lib/media/compress.ts";
+import { compressPhoto, fitWithin } from "../src/lib/media/compress.ts";
 import {
   MAX_ATTEMPTS,
   drainable,
@@ -132,6 +133,31 @@ function jpeg(options: { readonly exif?: string; readonly jfif?: boolean } = {})
   return new Uint8Array(bytes);
 }
 
+/** Stands where the browser's codec does, and keeps what it was asked to decode. */
+function stubCodec(): { readonly decoded: Uint8Array[] } {
+  const decoded: Uint8Array[] = [];
+  vi.stubGlobal("createImageBitmap", async (blob: Blob) => {
+    decoded.push(new Uint8Array(await blob.arrayBuffer()));
+    return { width: 4000, height: 3000, close: () => undefined };
+  });
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      getContext() {
+        return { drawImage: () => undefined };
+      }
+      convertToBlob() {
+        return Promise.resolve(new Blob([new Uint8Array(jpeg({ jfif: true }))]));
+      }
+    },
+  );
+  return { decoded };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("ADR-0057 — compression keeps what makes a photograph evidence", () => {
   it("walks a JPEG's segments and stops at the scan", () => {
     const walked = segments(jpeg({ exif: "Exif\0\0DATA", jfif: true }));
@@ -189,6 +215,45 @@ describe("ADR-0057 — compression keeps what makes a photograph evidence", () =
     const notJpeg = new Uint8Array([1, 2, 3, 4]);
     expect(transplantMetadata(jpeg({ exif: "Exif\0\0X" }), notJpeg)).toBeNull();
     expect(transplantMetadata(notJpeg, jpeg({ exif: "Exif\0\0X" }))).toBeNull();
+  });
+
+  it("cuts the metadata out and leaves every other byte alone", () => {
+    const bare = withoutMetadata(jpeg({ exif: "Exif\0\0TAG", jfif: true }));
+    expect(Array.from(bare ?? [])).toEqual(Array.from(jpeg({ jfif: true })));
+    expect(withoutMetadata(new Uint8Array([1, 2, 3, 4]))).toBeNull();
+  });
+
+  it("never shows the decoder a tag it is about to put back", async () => {
+    // A phone held upright writes a sideways picture and a tag that says so. A
+    // browser shown both turns the picture, and the same tag on the result then
+    // turns it again: the crew's portrait photographs arrived upright with a
+    // tag saying they were not, and only a server that ignored it saw them
+    // right. `tests/field.spec.ts` asks a real engine the same question.
+    const { decoded } = stubCodec();
+    const exif = `Exif\0\0TAG${"-".repeat(64)}`;
+    const original = jpeg({ exif, jfif: true });
+
+    const result = await compressPhoto(
+      new Blob([new Uint8Array(original)], { type: "image/jpeg" }),
+    );
+
+    expect(decoded).toHaveLength(1);
+    expect(hasMetadata(decoded[0] ?? new Uint8Array())).toBe(false);
+    expect(result).toMatchObject({ compressed: true, metadataPreserved: true });
+    const sent = new Uint8Array(await result.blob.arrayBuffer());
+    expect(metadataSegments(sent)).toEqual(metadataSegments(original));
+  });
+
+  it("sends a JPEG it cannot walk exactly as it came", async () => {
+    // Rule 3. It used to be re-encoded, which is compressed and stripped.
+    const { decoded } = stubCodec();
+    const photo = new Blob([new Uint8Array(200).fill(7)], { type: "image/jpeg" });
+
+    const result = await compressPhoto(photo);
+
+    expect(result.blob).toBe(photo);
+    expect(result.compressed).toBe(false);
+    expect(decoded).toHaveLength(0);
   });
 
   it("scales the long edge and keeps the aspect ratio", () => {
