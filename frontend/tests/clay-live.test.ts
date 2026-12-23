@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import type { RealtimeEnvelope } from "../src/lib/realtime/envelope.ts";
 import { EVENT_SCORE_SCALE, levelFor } from "../src/lib/severity.ts";
+import { rampIndexOf } from "../src/clay/clay-tsl.ts";
+import { entityDigest, levelOf, type ClayEntity } from "../src/clay/entities.ts";
 import {
   applyEnvelope,
   BLOOM_HOLD_STEPS,
   bloomActive,
   liveEntities,
   seedLive,
+  type LiveClay,
 } from "../src/clay/live.ts";
-import { levelOf, type ClayEntity } from "../src/clay/entities.ts";
+import { pinInstances } from "../src/clay/pins.ts";
+import { createProjection } from "../src/clay/projection.ts";
 
 /**
  * Law 3, in the one place it can be asserted without a browser.
@@ -146,17 +150,6 @@ describe("§E27 — a pin exists because an event said so", () => {
     expect(pin?.state).toBe("flagged");
   });
 
-  it("turns a confirmed resolution into the resolved glaze, whatever it was scored", () => {
-    const state = applyEnvelope(
-      seedLive([existing("c1", { severityScore: 95 })]),
-      envelope("citizen_confirmed", "c1"),
-      0,
-    );
-    const [pin] = liveEntities(state);
-    expect(pin?.state).toBe("resolved");
-    expect(levelOf(pin ?? existing("x"))).toBe("resolved");
-  });
-
   it("ignores an event about something this map is not showing", () => {
     // The stream is tenant-wide and a ward view is a filter on it. Not an
     // error, and not a reason to invent a pin.
@@ -168,6 +161,116 @@ describe("§E27 — a pin exists because an event said so", () => {
   it("treats an unshaped event as a signal to refetch, not as a picture", () => {
     const before = seedLive([existing("c1")]);
     expect(applyEnvelope(before, envelope("complaint_submitted", "c1"), 0)).toBe(before);
+  });
+});
+
+/**
+ * The two endings of §21.2's loop, in the shape the wire sends them.
+ *
+ * `citizen_confirmed` belongs to a **work order**, so its `entity_id` is a job
+ * and never a pin. These cases therefore open the job first, as routing does.
+ * The case they replace addressed the closure to the cluster itself, passed,
+ * and hid the fact that no closure could reach a pin at all.
+ */
+describe("§44 — a closure nobody answered is not one a citizen agreed to (G18)", () => {
+  const JOB = "w1";
+
+  function onJob(
+    eventType: RealtimeEnvelope["event_type"],
+    payload: Record<string, unknown>,
+    job = JOB,
+  ): RealtimeEnvelope {
+    return { ...envelope(eventType, job, payload), entity_type: "work_order" };
+  }
+
+  /** One incident on the map, and the job the department opened for it. */
+  function underRepair(overrides: Partial<ClayEntity> = {}): LiveClay {
+    return applyEnvelope(
+      seedLive([existing("c1", overrides)]),
+      onJob("work_order_created", { cluster_id: "c1" }),
+      0,
+    );
+  }
+
+  function closed(before: LiveClay, autoConfirmed: boolean): LiveClay {
+    return applyEnvelope(before, onJob("citizen_confirmed", { auto_confirmed: autoConfirmed }), 1);
+  }
+
+  function pinOf(state: LiveClay): ClayEntity {
+    const [pin] = liveEntities(state);
+    if (pin === undefined) throw new Error("the map lost its pin");
+    return pin;
+  }
+
+  it("fires the resolved glaze on a citizen's yes, whatever the report was scored", () => {
+    const state = closed(underRepair({ severityScore: 95 }), false);
+    expect(pinOf(state).state).toBe("resolved");
+    expect(levelOf(pinOf(state))).toBe("resolved");
+    expect(state.lastAppliedEvent).toBe("citizen_confirmed");
+  });
+
+  it("**never fires it for a window that ran out**, and says which ending it was", () => {
+    const state = closed(underRepair({ severityScore: 95 }), true);
+    expect(pinOf(state).state).toBe("auto_unconfirmed");
+    // What the report was scored is still true of it. "Resolved" never was.
+    expect(levelOf(pinOf(state))).toBe(levelFor(95));
+    expect(state.lastAppliedEvent).toBe("citizen_confirmed");
+  });
+
+  it("does not glaze an unscored pin because a timer ran out", () => {
+    // The common case: no shaped payload carries a cluster's severity, so a pin
+    // the stream created is bare clay when its job closes.
+    expect(levelOf(pinOf(closed(underRepair(), true)))).toBeNull();
+    expect(levelOf(pinOf(closed(underRepair(), false)))).toBe("resolved");
+  });
+
+  it("hands the scene two different pins, and the list two different digests", () => {
+    const projection = createProjection(PUNE);
+    const glazeOf = (state: LiveClay) =>
+      pinInstances(liveEntities(state), projection, 1)[0]?.severityIndex;
+
+    const before = underRepair({ severityScore: 95 });
+    const agreed = closed(before, false);
+    const silent = closed(before, true);
+
+    expect(glazeOf(agreed)).toBe(rampIndexOf("resolved"));
+    expect(glazeOf(silent)).toBe(glazeOf(before));
+    expect(glazeOf(silent)).not.toBe(glazeOf(agreed));
+    expect(entityDigest(liveEntities(silent))).not.toBe(entityDigest(liveEntities(agreed)));
+    expect(entityDigest(liveEntities(silent))).not.toBe(entityDigest(liveEntities(before)));
+  });
+
+  it("claims neither ending when the flag did not arrive", () => {
+    // ADR-0016 is default-deny, so a field can legitimately stop arriving. Not
+    // knowing who closed a job is not a reason to say somebody agreed to it,
+    // nor a reason to say nobody answered.
+    const before = underRepair();
+    for (const payload of [{}, { auto_confirmed: null }, { auto_confirmed: "false" }]) {
+      expect(applyEnvelope(before, onJob("citizen_confirmed", payload), 1)).toBe(before);
+    }
+  });
+
+  it("finds the pin through the job, and ignores a job it was never told about", () => {
+    const before = underRepair();
+    const stranger = onJob("citizen_confirmed", { auto_confirmed: false }, "w2");
+    expect(applyEnvelope(before, stranger, 1)).toBe(before);
+  });
+
+  it("does not remember a job on an incident this map is not showing", () => {
+    // The stream is tenant-wide and a ward view is a filter on it.
+    const before = seedLive([existing("c1")]);
+    for (const payload of [{ cluster_id: "elsewhere" }, {}, { cluster_id: null }]) {
+      expect(applyEnvelope(before, onJob("work_order_created", payload), 0)).toBe(before);
+    }
+  });
+
+  it("changes nothing on the map when a job is opened", () => {
+    // The link is bookkeeping. A pin that moved because a department was
+    // assigned would be a picture of something nobody asked the map to show.
+    const before = seedLive([existing("c1", { severityScore: 40 })]);
+    const state = applyEnvelope(before, onJob("work_order_created", { cluster_id: "c1" }), 0);
+    expect(liveEntities(state)).toEqual(liveEntities(before));
+    expect(state.lastAppliedEvent).toBeNull();
   });
 });
 
@@ -205,6 +308,7 @@ describe("§E7.3 — the bloom fires for one event and holds for a stated window
       "cluster_match_found",
       "cluster_merge_reverted",
       "severity_scored",
+      "work_order_created",
       "citizen_confirmed",
       "abuse_pattern_flagged",
       "complaint_submitted",
