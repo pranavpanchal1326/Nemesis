@@ -453,6 +453,7 @@ nem seed-demo --reports 140
 | `nem up` · `down` · `nuke` | Stack lifecycle (`nuke` destroys volumes) |
 | `nem check` · `web-check` | Every quality gate CI runs, backend and frontend |
 | `nem seed-demo` | Provision the demo city |
+| `nem journey` | Walk one report from a phone to the public record, in a browser, as three signed-in roles |
 | `nem migrate` · `makemigration` · `rollback` | Alembic |
 | `nem web-types` · `web-openapi` | Regenerate the typed client from the live document |
 | `nem obs` · `obs-verify` | Observability stack, and prove metric → alert end to end |

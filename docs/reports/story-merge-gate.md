@@ -74,6 +74,19 @@ test that published a synthetic `cluster_match_found` would be firing the scene
 itself — a button in a costume — and would pass the gate by violating it. The
 gate's own words are the reason the skip exists instead.
 
+## Measured again, 2026-12-23: it was the words, not the picture
+
+The same `pothole.jpg` **clears the floor when the report describes a pothole**.
+Filed through `POST /complaints` with *"a deep pothole in the road surface
+outside the school gate"* it scored **0.235** against 0.150, and was clustered,
+scored and routed. The 0.142 above belongs to the sentence the film's test files
+with it. Text is the majority of the signal by calibration
+(`image_weight = 0.45`), so for a drawn photograph the sentence decides.
+
+This does not take the gate clause; nobody has run Act 6 with the new sentence.
+It does put a fourth and cheaper route at the head of the list below, one that
+changes no threshold and no photograph.
+
 ## What would take it
 
 Any one of these, in order of honesty:
