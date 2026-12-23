@@ -7,7 +7,9 @@ real decode runs in CI against the real image: ``scripts/check_ml_image.py``.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +17,8 @@ from typing import Any
 import pytest
 
 from nemesis.perception import backends
+from nemesis.trust.redaction import RedactedStore, redact_image
+from tests.trust_fixtures import UPRIGHT, FixedDetector, as_taken, signpost, way_up
 
 
 class _Whisper:
@@ -59,3 +63,45 @@ def test_whisper_is_handed_samples_and_never_the_clip(
     assert transcript.text == "रस्त्यावर खड्डा"
     assert (transcript.language, transcript.language_confidence) == ("mr-IN", 0.91)
     assert transcript.duration_seconds == 1.5
+
+
+class _Clip:
+    """Stands where both halves of CLIP do, and keeps the picture it was shown."""
+
+    def __init__(self) -> None:
+        self.shown: Any = None
+
+    def preprocess(self, image: Any) -> Any:
+        self.shown = image.copy()
+        return SimpleNamespace(unsqueeze=lambda _: self)
+
+    def encode_image(self, _: Any) -> list[Any]:
+        return [SimpleNamespace(tolist=lambda: [3.0, 4.0])]
+
+
+@pytest.mark.parametrize("redacted", [True, False])
+def test_clip_is_shown_a_portrait_photograph_the_right_way_up(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, redacted: bool
+) -> None:
+    """Both photographs it is ever given.
+
+    The pipeline sends the redacted copy, where the tag is already gone and only
+    the pixels can be right. ``nem f1`` sends files straight off the disk, tag
+    and all, and a score measured on sideways photographs would describe a
+    classifier nobody runs.
+    """
+    photograph = as_taken(signpost())
+    if redacted:
+        store = RedactedStore(tmp_path)
+        result = redact_image(photograph, store=store, detector=FixedDetector([]))
+        photograph = store.resolve(result.uri).read_bytes()
+
+    clip = _Clip()
+    encoder = backends.OpenClipEncoder(
+        model_name="ViT-B-32", pretrained="test", cache_dir=tmp_path, dimensions=2, threads=1
+    )
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(no_grad=nullcontext))
+    monkeypatch.setattr(encoder, "_ensure", lambda: (clip, clip.preprocess, None))
+
+    assert encoder.encode_image(photograph) == pytest.approx((0.6, 0.8))
+    assert way_up(clip.shown) == UPRIGHT

@@ -39,6 +39,7 @@ from nemesis.perception.encoders import (
 )
 from nemesis.perception.errors import ModelLoadError
 from nemesis.perception.registry import REGISTRY
+from nemesis.trust.orientation import upright
 
 log = get_logger(__name__)
 
@@ -144,7 +145,11 @@ class OpenClipEncoder:
             # palettised JPEG has one or zero channels and the transform stack
             # fails deep inside torchvision on the first real photograph rather
             # than in any test — and a CMYK scan silently embeds inverted.
-            tensor = preprocess(image.convert("RGB")).unsqueeze(0)
+            #
+            # ``upright`` is for the evaluation corpus, whose files come off the
+            # disk with their tags. The pipeline sends redacted copies, which
+            # are already upright, and ``nem f1`` has to score the same picture.
+            tensor = preprocess(upright(image.convert("RGB"))).unsqueeze(0)
         with torch.no_grad():
             features = model.encode_image(tensor)
         metrics.perception_inference_seconds.labels(operation="encode_image").observe(

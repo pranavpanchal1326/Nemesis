@@ -97,6 +97,34 @@ export function metadataSegments(bytes: Uint8Array): readonly Uint8Array[] | nul
 }
 
 /**
+ * The same JPEG with its `APP1` segments cut out, or `null` if it will not walk.
+ *
+ * For decoding, never for sending. A browser that can see the orientation tag
+ * acts on it and hands back upright pixels, and the tag `transplantMetadata`
+ * then copies across would turn them again for whoever opens the file. Shown a
+ * file with no tag, it leaves the pixels as the camera stored them, and the
+ * copied tag goes on being true.
+ */
+export function withoutMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> | null {
+  const walked = segments(bytes);
+  if (walked === null) return null;
+
+  const kept = [
+    bytes.subarray(0, 2),
+    ...walked
+      .filter((segment) => segment.marker !== APP1)
+      .map((segment) => bytes.subarray(segment.start, segment.end)),
+  ];
+  const out = new Uint8Array(kept.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of kept) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+/**
  * Put `original`'s metadata into `encoded`.
  *
  * Both must be JPEGs this module can walk; anything else answers `null`, and

@@ -23,7 +23,7 @@ from nemesis.trust import phash
 from nemesis.trust.phash import HASH_BITS, find_duplicates, hamming, perceptual_hash
 from tests.conftest import postgres_required
 from tests.test_trust_review import make_complaint
-from tests.trust_fixtures import gradient_image, noisy_patch_image
+from tests.trust_fixtures import as_taken, gradient_image, noisy_patch_image
 
 BASE = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 
@@ -141,6 +141,36 @@ def test_a_brightness_shift_barely_moves_the_hash() -> None:
     brighter = perceptual_hash(brighter_buffer.getvalue())
     assert original is not None and brighter is not None
     assert hamming(original, brighter) == 0
+
+
+@pytest.mark.parametrize("orientation", [3, 6, 8])
+def test_a_portrait_photograph_matches_the_copy_a_share_flow_made_of_it(orientation: int) -> None:
+    """The re-upload §11.1 is after, for the way most people hold a phone.
+
+    A share flow turns the picture upright and drops the metadata. Hashed in the
+    order the sensor wrote it, the original is about as far from that copy as
+    from a photograph of somewhere else.
+    """
+    original = perceptual_hash(as_taken(_photograph(1), orientation=orientation))
+    forwarded = perceptual_hash(_recompress(_photograph(1), quality=70))
+    assert original is not None and forwarded is not None
+    assert hamming(original, forwarded) <= 8
+
+
+@pytest.mark.parametrize(
+    ("seed", "stored"),
+    [(1, 0x040C0C0C08081818), (2, 0x1818181810113131), (3, 0x1111333333332222)],
+)
+def test_a_photograph_with_no_tag_still_matches_the_hash_it_was_stored_under(
+    seed: int, stored: int
+) -> None:
+    """Rows are never rehashed, so these values are a contract with the database.
+
+    They were written by the hash as it was before it read the orientation tag.
+    A change that moves them cuts every earlier submission off from §11.1's
+    search, and nothing would report it: the search would just find less.
+    """
+    assert perceptual_hash(_photograph(seed)) == stored
 
 
 def test_unrelated_images_are_far_apart() -> None:
