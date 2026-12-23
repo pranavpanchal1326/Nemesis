@@ -66,6 +66,19 @@ def test_schema_lock_matches_the_registered_catalog() -> None:
     assert not problems, "\n".join(problems)
 
 
+def test_a_voice_note_from_before_the_limit_was_heard_to_the_end() -> None:
+    """Nothing enforced a length before v2, so an old transcript is a whole one."""
+    stored = {
+        "transcript": "इथे मोठा खड्डा आहे",
+        "language": "mr",
+        "language_confidence": 0.94,
+        "audio_seconds": 75.0,
+        "model_id": "faster_whisper:small/int8",
+    }
+    read = upcast("media_transcribed", 1, stored)
+    assert read == {**stored, "cut_short": False}
+
+
 def test_every_registered_event_has_a_complete_upcaster_chain() -> None:
     for event in registered_events():
         for version in range(2, event.version + 1):

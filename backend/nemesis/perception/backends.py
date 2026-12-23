@@ -54,6 +54,10 @@ WHISPER_SUBDIRECTORY: Final = "whisper"
 #: What Whisper was trained on, and what faster-whisper takes a bare array to be.
 WHISPER_SAMPLE_RATE: Final = 16_000
 
+#: A recorder that stops itself at the limit can be a moment late. A clip that
+#: runs over by less than this is not one that was cut short.
+LATE_TIMER_SECONDS: Final = 1.0
+
 
 class OpenClipEncoder:
     """CLIP ViT-B-32, both towers, through ``open_clip``.
@@ -285,13 +289,16 @@ class WhisperTranscriber:
         return self._model
 
     def transcribe(self, data: bytes, *, locales: Sequence[str]) -> Transcript:
+        from nemesis.config import get_settings
+
         model = self._ensure()
         started = time.monotonic()
         # Decoded in memory rather than through a temporary file, which would put
         # a citizen's unredacted audio on a second disk location with a second
         # retention story to get wrong (ADR-0031).
+        samples, cut_short = decode_audio(data, at_most=get_settings().perception.max_audio_seconds)
         segments, info = model.transcribe(
-            decode_audio(data),
+            samples,
             beam_size=1,
             vad_filter=True,
             # Whichever language the model detects. The hint below is applied
@@ -312,11 +319,16 @@ class WhisperTranscriber:
             language_confidence=confidence,
             duration_seconds=duration,
             model_id=self.model_id,
+            cut_short=cut_short,
         )
 
 
-def decode_audio(data: bytes) -> Any:
-    """A clip as the 16 kHz mono float samples Whisper reads.
+def decode_audio(data: bytes, *, at_most: float) -> tuple[Any, bool]:
+    """A clip as the 16 kHz mono float samples Whisper reads, and whether it ran on.
+
+    **It stops after ``at_most`` seconds**, while decoding and not afterwards. An
+    hour of speech fits inside the upload limit, and takes half a minute and a
+    third of a gigabyte to decode before anything has been transcribed.
 
     **Ours, because faster-whisper's own stopped working and nothing said so.**
     It opens the clip with a ``metadata_errors`` argument that PyAV 19 removed,
@@ -336,14 +348,22 @@ def decode_audio(data: bytes) -> Any:
 
     resampler = av.AudioResampler(format="s16", layout="mono", rate=WHISPER_SAMPLE_RATE)
     chunks: list[Any] = []
+    over = round((at_most + LATE_TIMER_SECONDS) * WHISPER_SAMPLE_RATE)
+    decoded = 0
 
     def resample(frame: Any) -> None:
         # ``None`` in flushes the resampler, and comes straight back out when the
         # clip was already 16 kHz mono and there was nothing to resample.
-        chunks.extend(out.to_ndarray() for out in resampler.resample(frame) if out is not None)
+        nonlocal decoded
+        for out in resampler.resample(frame):
+            if out is not None:
+                chunks.append(out.to_ndarray())
+                decoded += out.samples
 
     with av.open(io.BytesIO(data), mode="r") as container:
         for packet in container.demux(audio=0):
+            if decoded >= over:
+                break
             try:
                 frames = packet.decode()
             except av.error.InvalidDataError:
@@ -353,8 +373,9 @@ def decode_audio(data: bytes) -> Any:
     resample(None)
 
     if not chunks:
-        return np.zeros(0, dtype=np.float32)
-    return np.concatenate(chunks, axis=1)[0].astype(np.float32) / 32768.0
+        return np.zeros(0, dtype=np.float32), False
+    heard = np.concatenate(chunks, axis=1)[0][: round(at_most * WHISPER_SAMPLE_RATE)]
+    return heard.astype(np.float32) / 32768.0, decoded >= over
 
 
 def _prefer_declared(language: str, confidence: float, locales: Sequence[str]) -> tuple[str, float]:

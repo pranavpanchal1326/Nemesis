@@ -76,11 +76,15 @@ def _media_transcribed(payload: Mapping[str, Any]) -> dict[str, Any]:
     below the tenant's confidence floor the locale-specific prompt set was *not*
     used, and a reader wondering why a Marathi report was scored against the
     default locale's prompts deserves the answer from the record.
+
+    ``cut_short`` is how the person who sent a long note learns that only its
+    beginning was heard, and that the rest is worth saying again.
     """
     return {
         "language": payload.get("language"),
         "language_uncertain": payload.get("language_uncertain"),
         "audio_seconds": payload.get("audio_seconds"),
+        "cut_short": payload.get("cut_short", False),
     }
 
 
