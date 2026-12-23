@@ -1181,6 +1181,7 @@ registered events appeared on no row at all. See [`docs/reports/e27-audit.md`](d
 | `citizen_confirmation_requested` | Tracking | Pending gate |
 | `citizen_confirmed` | Tracking, map, character | Stamp; Modak; closure dissolve; Rive `relief` |
 | `citizen_disputed` | Tracking, contractor profile | Dispute row on the public record |
+| `complaint_closure_recorded` | Tracking ledger, officer evidence trail | Closure row naming the ending — marked fixed, confirmed by a citizen, closed automatically with no answer, closed by the department, disputed, reopened — and claiming neither where the record does not say |
 | `taxonomy_published` / `organisation_changed` / `tenant_provisioned` | Console control plane | Tree updates |
 | `admin_action` | Audit view | Ledger row |
 | `evaluation_set_retired` / `policy_certification_waived` | **Nowhere — F18 finding, register row A18** | The guardrail being switched off, and the activation that bypassed it, are on the chain and on no screen *(Phase 17)* |

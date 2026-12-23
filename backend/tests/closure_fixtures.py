@@ -185,6 +185,21 @@ def recoded(data: bytes, *, quality: int = 70) -> bytes:
     return buffer.getvalue()
 
 
+def turned(data: bytes, way: str) -> bytes:
+    """The same photograph with its *pixels* turned or mirrored, as an editor saves it.
+
+    No EXIF tag, which is the whole difference from ``trust_fixtures.as_taken``:
+    nothing in the file says it was turned, so nothing can undo it on the way in.
+    ``way`` is a member of ``PIL.Image.Transpose`` by name.
+    """
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data)) as image:
+        buffer = io.BytesIO()
+        image.convert("RGB").transpose(Image.Transpose[way]).save(buffer, format="JPEG", quality=90)
+    return buffer.getvalue()
+
+
 def flat_photograph(grey: int = 128) -> bytes:
     """A uniform frame. Two of these are a comparison that cannot be made.
 

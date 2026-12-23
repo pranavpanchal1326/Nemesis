@@ -361,8 +361,12 @@ async def test_a_tenant_with_no_prompts_at_all_abstains_rather_than_crashing(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("cut_short", [False, True])
 async def test_a_transcript_is_emitted_and_then_scored(
-    migrated_engine: AsyncEngine, tenant_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+    migrated_engine: AsyncEngine,
+    tenant_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+    cut_short: bool,
 ) -> None:
     """Transcription runs first because everything after it reads the transcript.
 
@@ -370,6 +374,9 @@ async def test_a_transcript_is_emitted_and_then_scored(
     ``media_transcribed`` event has to precede ``classification_scored`` on the
     chain, and the classification has to have been decided on text that only
     existed after transcription.
+
+    A note that ran past the limit is scored on what was heard of it, and the
+    event is the only place that says there was more.
     """
     spoken = "the street light is out"
     transcript = Transcript(
@@ -378,6 +385,7 @@ async def test_a_transcript_is_emitted_and_then_scored(
         language_confidence=0.95,
         duration_seconds=4.2,
         model_id="fake-whisper@1",
+        cut_short=cut_short,
     )
 
     async def _always_on(*args: object, **kwargs: object) -> bool:
@@ -412,6 +420,7 @@ async def test_a_transcript_is_emitted_and_then_scored(
     assert result.emitted[0].payload["transcript"] == spoken
     assert result.emitted[0].payload["language"] == "en"
     assert result.emitted[0].payload["language_uncertain"] is False
+    assert result.emitted[0].payload["cut_short"] is cut_short
     assert result.emitted[1].payload["category"] == "garbage_pile"
 
 

@@ -11,18 +11,18 @@
 
 > **Read this before doing anything.** The system is behaving as designed.
 > §24.2's degraded path is real shipped behaviour: a report the perception layer
-> cannot classify is parked as `pending_classification` and reaches a human, with
-> its photograph, its description and its transcript intact. Nothing is lost and
-> nothing is silently mis-routed — which is the whole reason the layer abstains
-> rather than guessing (ADR-0034).
+> cannot classify is parked as `pending_classification` and reaches a human with
+> its photograph. Its description and its transcript are kept, though no screen
+> shows them (G19 in `docs/HANDOVER.md`). Nothing is silently mis-routed — which is
+> the whole reason the layer abstains rather than guessing (ADR-0034).
 >
 > **Safety is unaffected.** §11.2's keyword pass runs on `worker-io` against the
 > `safety` queue and needs no models at all, so a hazard report still bypasses
 > the pipeline and reaches a reviewer at top priority. What is lost while this is
 > broken is the *second* safety pass — the one that reads transcripts and
-> photographs — so a gas leak reported only by voice will not be caught until a
-> human plays the clip. That is the part to weigh when deciding how urgent this
-> is.
+> photographs — so a gas leak reported only by voice **is not caught at all**.
+> Nobody can play the clip: no route serves it. That is the part to weigh when
+> deciding how urgent this is.
 
 ## Symptoms
 
@@ -104,8 +104,9 @@ worker (seconds per report against milliseconds for an embedding):
 docker compose exec api python -m nemesis.flags disable perception_audio_transcription
 ```
 
-Voice reports then park for a human who can play the clip, and photograph and
-text reports classify normally.
+Photograph and text reports classify normally. A report that is only a voice note
+parks unread, and nobody can play it, so a hazard spoken into one goes unnoticed
+for as long as the switch is off. Turn it back on as soon as the queue allows.
 
 **3. If the worker is up and the models load but nothing classifies**, check that
 `worker-ml` is actually consuming the `ml` queue and that no other worker is:

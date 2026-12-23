@@ -165,8 +165,8 @@ async def _transcribe(
     Every failure here is survivable and none of them stops the stage. A report
     with audio *and* a photograph still classifies on the photograph; a report
     with audio alone reaches the scoring step with no text and abstains, which
-    routes it to a human — who can play the clip, which is what they would have
-    done anyway.
+    parks it for a human. That is the weak one: no route hands anybody the clip,
+    so there is little a human can do with it.
     """
     try:
         audio = media.audio_bytes(ctx.state)
@@ -224,6 +224,15 @@ async def _transcribe(
         )
         return
 
+    if transcript.cut_short:
+        # Not from this product, whose recorder stops itself at the same length.
+        log.warning(
+            "voice_note_cut_short",
+            complaint_id=str(ctx.complaint_id),
+            heard_seconds=round(transcript.duration_seconds, 1),
+            consequence="what was said after that reached neither scoring nor the safety re-check",
+        )
+
     if not transcript.text:
         # Silence, or speech the model could not resolve into words. Not an
         # error and not an event: recording an empty transcript would put a
@@ -250,6 +259,7 @@ async def _transcribe(
             "audio_seconds": round(max(transcript.duration_seconds, 0.0), 3),
             "model_id": transcript.model_id,
             "language_uncertain": uncertain,
+            "cut_short": transcript.cut_short,
         },
     )
 

@@ -98,8 +98,8 @@ that satisfies more of these wins.
 | 11 | ML platform: labelling, drift & feedback loop | C · Intelligence | DATA | 9, 10 |
 | 12 | Severity, routing & SLA engine ✅ | C · Intelligence | DATA | 6, 10 |
 | 13 | Identity, authorization & org modelling ✅ | D · Accountability | SEC | 5 |
-| 14 | Department workflow & work orders | D · Accountability | PROD · PLT | 12, 13 |
-| 15 | Closure loop & evidence verification | D · Accountability | PLT | 14 |
+| 14 | Department workflow & work orders ✅ | D · Accountability | PROD · PLT | 12, 13 |
+| 15 | Closure loop & evidence verification ✅ | D · Accountability | PLT | 14 |
 | 16 | Investigation Agent & agent platform | D · Accountability | DATA | 9, 10 |
 | 17 | Contractor transparency, fraud & equity | D · Accountability | DATA · SEC | 15 |
 | 18 | Design system, application shell & i18n | E · Experience | PROD | 4, 13 |
@@ -1789,7 +1789,10 @@ to be disappointing on purpose.
   note beyond roughly eight seconds breaches the budget, while
   `MAX_AUDIO_SECONDS` permits 300. Nothing breaks — the stage degrades and a
   human plays the clip — but the practical ceiling is set by recording length,
-  and that was unmeasured until now
+  and that was unmeasured until now. **Corrected in D2**: the eight seconds was
+  this one clip, stretched; nothing read `MAX_AUDIO_SECONDS`; and no human can be
+  handed the clip. A voice note is now thirty seconds, for the reasons in
+  `docs/MODELS.md`
 - **The fitted calibration round-trips through the policy API into the stage**,
   proven by a test that activates a harness-shaped document and asserts the same
   submission then abstains. "The harness proposes and an approver decides" was an
@@ -2822,9 +2825,10 @@ recorded below rather than absorbed, and the gate prints the last one itself.
 > §E27 rows for `ssim_verification_completed`, `citizen_confirmation_requested`,
 > `citizen_confirmed` and `citizen_disputed` marked `driven: stream` since M5 —
 > Track E built against the contract before anything appended it — so Phase 15
-> is what makes them arrive. `complaint_closure_recorded` is the one in
-> `check_surface_traceability.py`'s `UNSURFACED`, because a report's status is
-> already rendered from the read path. **But `clay/live.ts` restated an entity
+> is what makes them arrive. `complaint_closure_recorded` was the one in
+> `check_surface_traceability.py`'s `UNSURFACED`, because a report's status was
+> already rendered from the read path, until a report's own ledger began naming
+> its closure on 2026-12-23 and the event became a §E27 row. **But `clay/live.ts` restated an entity
 > to `resolved` on `citizen_confirmed` without reading the `auto_confirmed` the
 > envelope carries for exactly this purpose**, so the signature scene was
 > written to play a closure nobody answered identically to one a citizen agreed

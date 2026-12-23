@@ -138,6 +138,12 @@
       "has_upcaster": false,
       "model": "MediaTranscribedV1"
     },
+    "media_transcribed@2": {
+      "entity_type": "complaint",
+      "fingerprint": "76ec7dd3c7cbbfafbe3a9cb20c5730c6b24ed12c927dcb345d509b3612746a5e",
+      "has_upcaster": true,
+      "model": "MediaTranscribedV2"
+    },
     "milestone_evidence_uploaded@1": {
       "entity_type": "work_order",
       "fingerprint": "7085d4566060c97227717d50ba739a65276e26ab454e4dcf5a6b3578b9682a60",

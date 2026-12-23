@@ -20,6 +20,8 @@ import "./components.css";
  * place a view is mentioned, and `tests/contracts.test.ts` asserts that every
  * view's output is a subset of the officer's — which is what "differ only by
  * filtering" means when you write it down as something a machine can check.
+ * `rowKey` picks a row's words, and it takes no view either: a citizen and an
+ * officer looking at the same row read the same sentence.
  *
  * **Two sources, one row shape, and the difference matters.** ADR-0043 landed
  * `GET /complaints/{id}/events`, so this now renders the *log* — every event on
@@ -54,6 +56,10 @@ export interface TrailEntry {
    *  (ADR-0043). Rendered, because "carries no data" and "carries data you are
    *  not being shown" are different facts. */
   readonly payloadDisclosed: boolean;
+  /** The payload as its source delivered it: `{}` where it disclosed nothing.
+   *  Carried for `rowKey`, which reads it only for the one event type whose
+   *  name does not say what happened. */
+  readonly payload: Readonly<Record<string, unknown>>;
   readonly chainHash?: string | undefined;
 }
 
@@ -93,6 +99,11 @@ const VISIBILITY: Readonly<Record<string, readonly TrailView[]>> = {
   citizen_confirmation_requested: ["citizen", "officer"],
   citizen_confirmed: ["citizen", "officer", "public"],
   citizen_disputed: ["citizen", "officer", "public"],
+  // The report's own record of the ending the work-order rows above describe,
+  // and the only closure row a report's ledger can show, since those are on
+  // the work order's chain. Visible wherever `citizen_confirmed` and
+  // `citizen_disputed` are: it names nobody and says no more than they do.
+  complaint_closure_recorded: ["citizen", "officer", "public"],
   admin_action: ["officer"],
 };
 
@@ -104,6 +115,68 @@ const VISIBILITY: Readonly<Record<string, readonly TrailView[]>> = {
  */
 export function visibleIn(entry: { readonly event_type: string }, view: TrailView): boolean {
   return (VISIBILITY[entry.event_type] ?? ["officer"]).includes(view);
+}
+
+/**
+ * How a report's closure ended. The closure console's own names
+ * (`closure.by.*`) where it has one, and four it does not: the step before a
+ * closure, the dispute and the reopening after one, and a confirmed closure
+ * whose record cannot say who confirmed it.
+ */
+type ClosureEnding =
+  | "verified"
+  | "citizen_confirmed"
+  | "auto_unconfirmed"
+  | "unattributed"
+  | "department_closed"
+  | "disputed"
+  | "reopened";
+
+/**
+ * The string key for one row's words: `event.<type>`, except where the type
+ * alone cannot say what happened.
+ *
+ * `complaint_closure_recorded` is that exception. It is one type for six
+ * endings (`events.catalog`), and two of them — a citizen's yes and a window
+ * that ran out — land on the same status. §44 requires them to stay apart on
+ * every surface, and a report's ledger is the surface its reporter reads, so
+ * the row says which ending it was.
+ */
+function rowKey(entry: Pick<TrailEntry, "eventType" | "payload">): string {
+  const key = `event.${entry.eventType}`;
+  if (entry.eventType !== "complaint_closure_recorded") return key;
+  const ending = closureEnding(entry.payload);
+  return ending === undefined ? key : `${key}.${ending}`;
+}
+
+/**
+ * Which ending a closure's payload records, or `undefined` where it does not
+ * say: a withheld payload, a row off the socket (the broadcast publishes no
+ * payload for this type), or an outcome added after this was written.
+ *
+ * **`auto_confirmed` is read strictly.** Only a boolean decides: `true` is
+ * silence and `false` is a citizen's yes. Absent, `null` or anything else gets
+ * a sentence that claims neither, because defaulting either way is the
+ * conflation the field exists to prevent — a missing flag read as `false`
+ * would turn silence into agreement on the reporter's own record.
+ */
+function closureEnding(payload: Readonly<Record<string, unknown>>): ClosureEnding | undefined {
+  switch (payload["outcome"]) {
+    case "verified":
+      return "verified";
+    case "confirmed":
+      if (payload["auto_confirmed"] === true) return "auto_unconfirmed";
+      if (payload["auto_confirmed"] === false) return "citizen_confirmed";
+      return "unattributed";
+    case "closed_by_department":
+      return "department_closed";
+    case "disputed":
+      return "disputed";
+    case "reopened":
+      return "reopened";
+    default:
+      return undefined;
+  }
 }
 
 /** The log, from `GET /complaints/{id}/events` — the authority (ADR-0043). */
@@ -118,6 +191,7 @@ export function trailFromHistory(events: readonly ComplaintHistoryEvent[]): read
     // would mark every row as withholding something, and a marker that is
     // always on says nothing.
     payloadDisclosed: event.payload_disclosed ?? true,
+    payload: event.payload ?? {},
     chainHash: event.event_hash,
   }));
 }
@@ -139,6 +213,7 @@ export function trailFromEnvelopes(envelopes: readonly RealtimeEnvelope[]): read
     // whether it withheld anything — so this claims nothing rather than
     // claiming a disclosure it cannot verify.
     payloadDisclosed: true,
+    payload: envelope.payload,
   }));
 }
 
@@ -173,9 +248,7 @@ export function EvidenceTrail({ entries, view, strings, evidenceHref }: Evidence
             <time className="evidence-trail__time type-mono-data" dateTime={entry.occurredAt}>
               {formatLedgerTime(entry.occurredAt, strings.locale)}
             </time>
-            <span className="evidence-trail__event type-caption">
-              {t(strings, `event.${entry.eventType}`)}
-            </span>
+            <span className="evidence-trail__event type-caption">{t(strings, rowKey(entry))}</span>
             {entry.payloadDisclosed ? null : (
               /*
                * ADR-0043. The row is disclosed and its payload is not — a

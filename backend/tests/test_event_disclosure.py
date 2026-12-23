@@ -53,6 +53,7 @@ STORED: dict[str, dict[str, Any]] = {
         "audio_seconds": 7.5,
         "model_id": "whisper-small@1",
         "language_uncertain": False,
+        "cut_short": True,
     },
     "exif_check_completed": {
         "exif_present": True,
@@ -214,11 +215,16 @@ def test_the_submission_itself_discloses_nothing() -> None:
 def test_the_transcript_never_leaves_but_the_language_does() -> None:
     """§8.4's promise is *"report by speaking, in your language"*.
 
-    Confirming the promise was kept needs the language and the duration. It does
-    not need the sentence.
+    Confirming the promise was kept needs the language, the duration and whether
+    all of it was heard. It does not need the sentence.
     """
     shaped = history_payload("media_transcribed", STORED["media_transcribed"])
-    assert shaped == {"language": "mr", "language_uncertain": False, "audio_seconds": 7.5}
+    assert shaped == {
+        "language": "mr",
+        "language_uncertain": False,
+        "audio_seconds": 7.5,
+        "cut_short": True,
+    }
 
 
 def test_the_exif_distance_is_disclosed_here_and_not_on_the_broadcast() -> None:

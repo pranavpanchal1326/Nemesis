@@ -56,19 +56,38 @@ verdict, and ADR-0076 says so where the threshold is argued.
 computes a 64-bit dHash and already explains why dHash and not aHash or pHash.
 §15's resubmission guard is the *same* measurement read for the opposite
 decision — "these are the same photograph" instead of "this is a re-upload" —
-so it calls the same function. The two thresholds are separate policy fields
-because they are separate decisions; the hash is one implementation.
+so it uses the same hash. The two thresholds are separate policy fields because
+they are separate decisions; the hash is one implementation.
+
+**Both measures look past a turn.** Turn the "before" photograph in any editor
+and it shares no structure with itself: the lowest region scores 0.167 to 0.246
+over the three turns and four mirrored copies, which reads as a repair, and the
+hashes were 27 to 33 bits apart. So the untouched photograph closed any job.
+``trust.phash.nearest_turn`` now finds which of the eight ways of laying the pair
+down brings them closest, and gives the distance there: 0 for every one of those
+copies.
+
+The SSIM is taken there as well as the way up they arrived, and the more alike
+of the two stands. The hash alone is not enough, because heavy compression can
+move it past the floor. An unturned copy is then still refused, for showing no
+change; a turned one had nothing behind the hash and passed. Taking the more
+alike means looking for a turn can only ever make a closure harder to pass.
+ADR-0076 has the measurements, including that genuine repairs still do.
 """
 
 from __future__ import annotations
 
 import io
+import math
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from nemesis.observability.logging import get_logger
 from nemesis.trust.orientation import upright
-from nemesis.trust.phash import HASH_BITS, perceptual_hash
+from nemesis.trust.phash import HASH_BITS, nearest_turn
+
+if TYPE_CHECKING:
+    from PIL.Image import Image as Picture
 
 log = get_logger(__name__)
 
@@ -184,7 +203,8 @@ class Comparison:
     photograph of somewhere else.
     """
 
-    #: Lowest-scoring region's mean SSIM, in [-1, 1]. The number the closure
+    #: Lowest-scoring region's mean SSIM, in [-1, 1], the way up the pair is most
+    #: alike. The number the closure
     #: policy's threshold is compared against. ``None`` when the pair had no
     #: region with enough non-flat windows to score — see ``region_scores``.
     region_min: float | None
@@ -196,8 +216,9 @@ class Comparison:
     #: Non-flat windows that contributed, for an operator asking why a score
     #: looks odd.
     windows: int
-    #: dHash Hamming distance, 0-64. ``None`` when either image's hash could not
-    #: be computed, which ``trust.phash`` returns rather than raising.
+    #: dHash Hamming distance, 0-64, at whichever of the eight ways of turning or
+    #: mirroring the pair brings them closest. ``None`` when either image's hash
+    #: could not be computed, which ``trust.phash`` returns rather than raising.
     hamming_distance: int | None
 
 
@@ -242,8 +263,11 @@ def region_scores(before: bytes, after: bytes) -> tuple[tuple[float, ...], int]:
     ``VerificationFailedError`` only if an image will not decode — the caller
     distinguishes "cannot compare" from "compared and found no change".
     """
-    left = _greyscale_canvas(before)
-    right = _greyscale_canvas(after)
+    return _score(_greyscale_canvas(before).tobytes(), _greyscale_canvas(after).tobytes())
+
+
+def _score(left: bytes, right: bytes) -> tuple[tuple[float, ...], int]:
+    """``region_scores``, over two canvases already made."""
     block = CANVAS // GRID
 
     totals = [0.0] * (GRID * GRID)
@@ -274,13 +298,17 @@ def compare(before: bytes, after: bytes) -> Comparison:
     and then computed the hash has a code path where the resubmission guard is
     skipped.
     """
-    scores, windows = region_scores(before, after)
-    before_hash = perceptual_hash(before)
-    after_hash = perceptual_hash(after)
-    distance = None
-    if before_hash is not None and after_hash is not None:
-        distance = (before_hash ^ after_hash).bit_count()
-    else:
+    left, right = _greyscale_canvas(before), _greyscale_canvas(after)
+    scores, windows = _score(left.tobytes(), right.tobytes())
+    nearest = nearest_turn(before, after)
+    if nearest is not None and nearest.turn is not None:
+        met = _score(left.tobytes(), _turned(right, nearest.turn).tobytes())
+        # ``max`` keeps the way up they arrived when the two agree, and a way up
+        # with nothing to score loses to one that has something.
+        scores, windows = max(
+            (scores, windows), met, key=lambda scored: min(scored[0], default=-math.inf)
+        )
+    if nearest is None:
         log.info(
             "closure_perceptual_distance_unavailable",
             note=(
@@ -294,12 +322,19 @@ def compare(before: bytes, after: bytes) -> Comparison:
         frame_mean=sum(scores) / len(scores) if scores else None,
         regions=len(scores),
         windows=windows,
-        hamming_distance=distance,
+        hamming_distance=None if nearest is None else nearest.distance,
     )
 
 
-def _greyscale_canvas(source: bytes) -> bytes:
-    """One byte per pixel, ``CANVAS`` x ``CANVAS``, row-major.
+def _turned(canvas: Picture, turn: str) -> Picture:
+    """The canvas turned. It is square, so this is the canvas of the turned picture."""
+    from PIL import Image  # a decode dependency, not an import-time one
+
+    return canvas.transpose(Image.Transpose[turn])
+
+
+def _greyscale_canvas(source: bytes) -> Picture:
+    """``CANVAS`` x ``CANVAS``, one byte per pixel.
 
     Greyscale *before* the resize, for the reason ``trust.phash`` gives: the
     other order resamples three channels and throws two away.
@@ -318,10 +353,10 @@ def _greyscale_canvas(source: bytes) -> bytes:
     try:
         with Image.open(io.BytesIO(source)) as image:
             # A no-op on the redacted copies §21.2 compares, which are upright
-            # with no tag. It is here because ``perceptual_hash`` honours one,
+            # with no tag. It is here because ``nearest_turn`` honours one,
             # and both halves of ``compare`` have to be of the same picture.
             grey = upright(image.convert("L"))
-            return grey.resize((CANVAS, CANVAS), _resample_filter(Image)).tobytes()
+            return grey.resize((CANVAS, CANVAS), _resample_filter(Image))
     except Exception as exc:
         raise VerificationFailedError(
             f"a closure photograph would not decode ({type(exc).__name__}). The "

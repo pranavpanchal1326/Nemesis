@@ -110,6 +110,17 @@ DRIVEN: dict[str, str] = {
     "citizen_confirmation_requested": "stream",
     "citizen_confirmed": "stream",
     "citizen_disputed": "stream",
+    # A report's own ledger, and `read` rather than `stream`: `<EvidenceTrail>`
+    # draws the row from `GET /complaints/{id}/events`, and nothing listens for
+    # the envelope. The broadcast publishes no payload for this type (ADR-0016),
+    # so a row taken off the socket could not say which closure it was. The
+    # type is named in `src/` to choose the row's words and who sees it.
+    #
+    # It sat in UNSURFACED until the ledger learned to say which closure a
+    # report had, and by then neither half of that entry was true: the event
+    # reaches a surface, and the confirmation prompt it said had no screen is
+    # `citizen/ClosureConfirm.tsx`.
+    "complaint_closure_recorded": "read",
     "taxonomy_published": "read",
     "admin_action": "stream",
     # Added at F18, and both are findings rather than descriptions — see
@@ -165,30 +176,6 @@ UNSURFACED: dict[str, str] = {
         "as sla_assigned: the event and the alert exist, the SLA board does not. "
         "Escalation reaches an on-call through NemesisSlaBreachRate and the "
         "worker-io log, which runbooks/sla-escalation.md documents"
-    ),
-    # Phase 15, and a different *kind* of honest gap from the two above: the
-    # fact this event carries is already on screen, and the event is not.
-    #
-    # `complaint_closure_recorded` is what moves a report to `resolved`,
-    # `closed` or `disputed`, and the citizen's complaint page has rendered
-    # `status` from `GET /complaints/{id}` since M3. So the row does not say
-    # "nothing shows this" — it says the surface is driven by the *read*, the
-    # way `complaint_submitted` and `policy_drafted` are, and nothing in `src/`
-    # binds this event type. Claiming a §E27 row with `driven: stream` would be
-    # finding 3 in this very script: the table asserting that the browser
-    # reacts to something it has never heard of.
-    #
-    # The consequence, stated: a citizen looking at their report when the crew
-    # finishes sees "resolved" on their next load rather than on an envelope,
-    # and the confirmation prompt §21.2 asks for has no screen at all —
-    # `GET /closures/pending` serves it and nothing renders it. That is Phase
-    # 15's carry and `docs/PHASES.md` records it beside Phase 14's, which is the
-    # same gap for the five work-order closure events.
-    "complaint_closure_recorded": (
-        "the report's status is already rendered from GET /complaints/{id}, so "
-        "the surface is driven by the read rather than by this event; the "
-        "citizen's confirmation prompt (GET /closures/pending) has no screen "
-        "yet and Track E owns it"
     ),
     "impersonation_started": (
         "visible through GET /access/impersonation and in the tenant's own event "

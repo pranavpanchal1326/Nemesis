@@ -137,6 +137,7 @@ The concrete signal that should reopen this decision.
 | [0077](0077-a-citizen-notification-is-not-event-sourced.md) | A citizen notification is not event-sourced | Accepted | PLT · SEC |
 | [0078](0078-the-reporting-device-is-the-citizens-only-identity.md) | The reporting device is the citizen's only identity | Accepted | SEC · PROD |
 | [0079](0079-the-console-signs-in-a-named-user-through-phase-13.md) | The console signs in a named user through Phase 13 | Accepted | PROD · SEC |
+| [0080](0080-deploy-to-an-in-country-hyperscaler-region-on-managed-containers.md) | Deploy to an in-country hyperscaler region, on managed containers | Proposed | SRE · SEC |
 | [0081](0081-a-report-hears-its-own-closure-on-the-stream-as-one-flag.md) | A report hears its own closure on the stream, as one flag | Accepted | SEC · PROD |
 
 ## Reserved numbers

@@ -87,6 +87,58 @@ apart.
   fails reappearing as a failure, and `min_perceptual_distance` cannot be raised
   back to a value that rejects the fixture repair.
 
+### Amended 2026-12-23: both measures look past a turn
+
+The "before" photograph with its pixels turned in any editor passed as proof of
+a finished repair. A turned copy shares no structure with the original, which is
+what a repair looks like, and its hash is as far off as a stranger's. Measured on
+the fixture through the real redaction, against a passing threshold of 0.90 and
+a floor of 3:
+
+| the "before" photograph, sent back | lowest region | dHash | now |
+|---|---|---|---|
+| turned 90° | 0.168 | 31 | 0.998, 0 |
+| turned 180° | 0.172 | 31 | 1.000, 0 |
+| turned 270° | 0.167 | 31 | 0.998, 0 |
+| mirrored left to right | 0.246 | 33 | 1.000, 0 |
+| mirrored top to bottom | 0.213 | 32 | 1.000, 0 |
+| mirrored and turned 90° (the two diagonals) | 0.237, 0.239 | 27, 31 | 0.998, 0 |
+
+`trust.phash.nearest_turn` finds which of the eight ways of laying the pair down
+brings the hashes closest, and that distance is the one judged. The SSIM is
+taken there as well as the way up the pair arrived, and the more alike of the two
+stands, so looking for a turn can only make a closure harder to pass.
+
+- **Turning only the "after" photograph is not enough.** A dHash reads left to
+  right, so the fixture's repair is 4 bits upright and 1 bit on its side. If the
+  "before" is the one on its side, that repair would be refused as a
+  resubmission. Each way is read from both photographs' point of view and the
+  larger distance kept, which gives 4 whichever of the two is turned.
+- **Turning only the hash is not enough either.** Compression moves the hash too.
+  Twenty of this repository's screenshots, standing in for photographs, were
+  re-encoded at quality 60: 4 of the 20 reached the floor unturned. Those are
+  still refused by the SSIM, for showing no change. Turned, nothing was behind the
+  hash. With both turned, all 120 turned copies (90°, 180° and mirrored, at
+  qualities 85 and 60) are refused, most as `photograph_resubmitted` and the rest as
+  `no_structural_change`.
+- **Genuine repairs.** Over 96 synthetic scenes, with the hole in different places
+  and sizes and half of the roads symmetrical, every upright pair keeps the
+  verdict it had, and so does every pair whose second photograph is shifted and
+  brighter. A repair whose photograph arrives turned used to pass whatever it
+  showed. It is now judged like an upright one, floor included.
+- **That floor is stricter than the table above suggests.** In the same 96 scenes
+  it calls 62 upright repairs a resubmission, before and after this change,
+  because the hole moves fewer than 3 bits. The scenes are pixel-aligned, which
+  two photographs taken weeks apart are not, so this is an upper bound and not a
+  forecast. It is recorded because the fixture's 4 bits is one of the better cases.
+
+A crop hard enough to move the hash and the structure still passes, turned or not:
+8 pixels off each edge of the fixture is 6 bits and 0.497.
+
+A verdict recorded before this date was measured without looking for a turn.
+Recomputing one whose photographs lie at different angles can give a different
+number.
+
 ## Alternatives considered
 
 **Install `scikit-image` in the api image.** Rejected on §9.4. It pulls SciPy and
@@ -140,6 +192,8 @@ only behind a new event version with an upcaster.
 
 ## Revisit when
 
+- Real before/after pairs exist to measure the hash floor on. The figure of 62 in
+  96 above is synthetic, and the floor is a `closure_policy` field.
 - A city reports a category whose repairs do not separate at 4×4. The grid
   becomes a `closure_policy` field, which is the same shape as the threshold.
 - Phase 17's contractor rating starts reading these scores. A number used only

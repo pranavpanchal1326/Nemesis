@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { t, type Strings } from "@/lib/i18n/strings";
 import { CUES } from "@/sound/cues";
@@ -16,7 +16,7 @@ import "./citizen.css";
  * > pipeline exists (`media_transcribed`). Then the photo, a four-second undo,
  * > and one optional field: *"What's wrong here?"*
  *
- * Four decisions in here are not obvious and each has a cost if reversed.
+ * Five decisions in here are not obvious and each has a cost if reversed.
  *
  * **The camera is a live stream, not a file picker — and the file picker is
  * still there.** `getUserMedia` needs a secure context and a permission the
@@ -38,6 +38,11 @@ import "./citizen.css";
  * the duration. A toast that disappears is a promise the person has to catch;
  * a visible remaining-time bar is a promise they can watch expire.
  *
+ * **A voice note ends by itself, in front of the person.** Thirty seconds is as
+ * much as the server listens to, and nobody can be handed the recording
+ * afterwards, so anything said past that would be lost with no one the wiser.
+ * This is the only place the person can see it coming.
+ *
  * **The optional field is optional in the type system.** `onCapture` hands
  * `description` as `string | undefined`, and §26.1's contract is that a report
  * with a photograph and no words is complete. The flow is asserted to finish
@@ -52,6 +57,12 @@ export interface Capture {
 
 /** §E17.1. The window in which a photograph can be taken back. */
 export const UNDO_MS = 4_000;
+
+/**
+ * How long a voice note can be. The server's `max_audio_seconds` is the same
+ * number, and `tests/contracts.test.ts` fails if the two drift apart.
+ */
+export const VOICE_NOTE_SECONDS = 30;
 
 type Stage =
   /** The live camera, or the fallback picker. */
@@ -74,6 +85,10 @@ export function Viewfinder({
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
+  /** Set when Send is pressed mid-sentence: what to do with the note once the
+   *  browser has handed it over. */
+  const sendWhenStopped = useRef<((note: Blob) => void) | null>(null);
+  const voiceLimitId = useId();
 
   const [stage, setStage] = useState<Stage>("framing");
   const [cameraLive, setCameraLive] = useState(false);
@@ -92,6 +107,9 @@ export function Viewfinder({
   const [shot, setShot] = useState<{ readonly blob: Blob; readonly url: string } | null>(null);
   const [audio, setAudio] = useState<Blob | null>(null);
   const [recording, setRecording] = useState(false);
+  const [voiceLeft, setVoiceLeft] = useState(VOICE_NOTE_SECONDS);
+  /** The note ended at the limit, rather than because they stopped it. */
+  const [voiceFull, setVoiceFull] = useState(false);
   const [description, setDescription] = useState("");
   const [undoRemaining, setUndoRemaining] = useState(0);
 
@@ -149,6 +167,34 @@ export function Viewfinder({
       clearInterval(timer);
     };
   }, [stage, undoRemaining]);
+
+  // --- the voice note's limit ---------------------------------------------
+  useEffect(() => {
+    if (!recording) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      // Read off the clock rather than counted in ticks. A phone that dims its
+      // screen slows the ticks down, and does not slow the recording.
+      const left = VOICE_NOTE_SECONDS - (Date.now() - started) / 1000;
+      setVoiceLeft(Math.max(0, left));
+      if (left > 0) return;
+      clearInterval(timer);
+      setVoiceFull(true);
+      recorder.current?.stop();
+    }, 250);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [recording]);
+
+  // Leaving the screen ends the recording. Nothing else would, and the
+  // microphone would stay open behind whatever came next.
+  useEffect(
+    () => () => {
+      if (recorder.current?.state === "recording") recorder.current.stop();
+    },
+    [],
+  );
 
   /*
    * The last revoke: whatever URL is still held when this unmounts.
@@ -238,11 +284,16 @@ export function Viewfinder({
       };
       instance.onstop = () => {
         for (const track of media.getTracks()) track.stop();
-        setAudio(new Blob(chunks, { type: instance.mimeType }));
+        const note = new Blob(chunks, { type: instance.mimeType });
+        setAudio(note);
         setRecording(false);
+        sendWhenStopped.current?.(note);
+        sendWhenStopped.current = null;
       };
       recorder.current = instance;
       instance.start();
+      setVoiceFull(false);
+      setVoiceLeft(VOICE_NOTE_SECONDS);
       setRecording(true);
     } catch {
       setRecording(false);
@@ -250,16 +301,62 @@ export function Viewfinder({
   }, [recording]);
 
   const commit = useCallback(() => {
-    onCapture({
-      photo: shot?.blob,
-      audio: audio ?? undefined,
-      // Empty means absent. §26.1 distinguishes them and only one is worth
-      // storing; a description somebody typed and deleted is not a description.
-      description: description.trim() === "" ? undefined : description.trim(),
-    });
+    if (sendWhenStopped.current !== null) return;
+    const send = (note: Blob | null): void => {
+      onCapture({
+        photo: shot?.blob,
+        audio: note ?? undefined,
+        // Empty means absent. §26.1 distinguishes them and only one is worth
+        // storing; a description somebody typed and deleted is not a description.
+        description: description.trim() === "" ? undefined : description.trim(),
+      });
+    };
+    // Pressing Send is also how people finish speaking. The note does not exist
+    // until the recorder has stopped, so the report waits for it: sending at
+    // once would leave it behind without a word.
+    if (recorder.current?.state === "recording") {
+      sendWhenStopped.current = send;
+      recorder.current.stop();
+      return;
+    }
+    send(audio);
   }, [audio, description, onCapture, shot]);
 
   const undoOpen = stage === "review" && undoRemaining > 0;
+
+  const voiceButton = (
+    <button
+      type="button"
+      className="viewfinder__voice type-micro"
+      data-recording={recording}
+      aria-describedby={recording ? undefined : voiceLimitId}
+      onClick={() => void toggleRecording()}
+    >
+      {t(strings, recording ? "capture.voiceStop" : "capture.voiceStart")}
+      {recording ? (
+        // Seen and never announced. This sits in a live region, and a number
+        // read aloud every second would end up in the recording.
+        <span className="viewfinder__voice-left" aria-hidden="true">
+          {t(strings, "capture.voiceLeft", { seconds: Math.ceil(voiceLeft) })}
+          <span
+            className="viewfinder__undo-bar"
+            style={{ "--remaining": voiceLeft / VOICE_NOTE_SECONDS } as React.CSSProperties}
+          />
+        </span>
+      ) : (
+        <span id={voiceLimitId} hidden>
+          {t(strings, "capture.voiceLimit", { seconds: VOICE_NOTE_SECONDS })}
+        </span>
+      )}
+    </button>
+  );
+  const voiceDone = (
+    <p className="viewfinder__voice-done type-caption">
+      {voiceFull
+        ? t(strings, "capture.voiceFull", { seconds: VOICE_NOTE_SECONDS })
+        : t(strings, "capture.voiceAttached")}
+    </p>
+  );
 
   return (
     <section className="viewfinder" data-stage={stage} aria-live="polite">
@@ -328,14 +425,8 @@ export function Viewfinder({
               />
             </label>
 
-            <button
-              type="button"
-              className="viewfinder__voice type-micro"
-              data-recording={recording}
-              onClick={() => void toggleRecording()}
-            >
-              {t(strings, recording ? "capture.voiceStop" : "capture.voiceStart")}
-            </button>
+            {voiceButton}
+            {recording || audio === null ? null : voiceDone}
           </>
         ) : (
           <>
@@ -376,20 +467,7 @@ export function Viewfinder({
               </span>
             </label>
 
-            {audio === null ? (
-              <button
-                type="button"
-                className="viewfinder__voice type-micro"
-                data-recording={recording}
-                onClick={() => void toggleRecording()}
-              >
-                {t(strings, recording ? "capture.voiceStop" : "capture.voiceStart")}
-              </button>
-            ) : (
-              <p className="viewfinder__voice-done type-caption">
-                {t(strings, "capture.voiceAttached")}
-              </p>
-            )}
+            {recording || audio === null ? voiceButton : voiceDone}
 
             <button
               type="button"

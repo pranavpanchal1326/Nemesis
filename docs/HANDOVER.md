@@ -1,7 +1,7 @@
 # NEMESIS — Engineering Handover
 
 **Audience:** the engineer picking up backend work on this repository.
-**Status date:** 2026-12-04 · **Commit:** `c8f183e`+ (Phase 15 uncommitted) · **Branch:** `main`
+**Status date:** 2026-12-09 · **Commit:** `9f61081` (Phase 15 merged, PR #25) · **Branch:** `main`
 
 This document is the entry point. Read it once, end to end, before writing any
 code. It will take twenty minutes and will save you a week — this codebase has
@@ -37,10 +37,18 @@ one surface that *does* react renders the distinction wrongly — see §6.
 
 ## 2. Where you are
 
-Seventeen phases of thirty-one are complete. Twelve are gated outright, five
+Twenty phases of thirty-one are complete. Fifteen are gated outright, five
 (Track E) shipped through the frontend phase plan with two clauses openly
-carried, and one is deferred on a decision nobody has made yet. Thirteen have
-not started.
+carried, and one (1b) is deferred on the deploy-target decision, which ADR-0080
+now proposes. Ten have not started: 11, 16, 17 and 23–29.
+
+**`main`'s CI was red on 2026-12-09 and is green again.** Seven jobs failed on
+`9f61081`. The largest cause was not the code: CI resolved `pyproject.toml`'s
+floors fresh on every run, picked up SQLAlchemy 2.1, and its `Result.tuples()`
+deprecation failed 107 tests and the type check under warnings-as-errors. PR #27
+installs hash-pinned locks and stops `uv run` re-resolving them; PRs #30 and #31
+dealt with the Lighthouse budgets and the CVEs. Every job passed on `5cca7c7`
+(2026-12-23). What comes next is in [`DELIVERY-PLAN.md`](DELIVERY-PLAN.md).
 
 **Phase 12 closed on 2026-12-03.** It had carried ⚠️ for a month with its gate
 passing 4/4, because a gate is four clauses and not a ship list: two of §13.1's
@@ -614,11 +622,11 @@ whoever touches the relevant area next.
 | **G2** | ~~**§22.1 distant-face recall is 0.00 below 80 px.**~~ ✅ **Closed** by `trust/tiling.py`: 1.00 from 20 px, on one real face in photographs 1600 and 4032 px wide. The 80 px was a share of a 640 px frame; in a phone's photograph it was 444. Photographs redacted before it have not been redone — B-G2. | Phase 0 → 9 → D2 | Bystanders facing the camera in new photographs are blurred. Turned away or in shadow is unmeasured (G1), and photographs already stored are not redone. |
 | **G3** | **Transcription quality unmeasured.** The gate proves faster-whisper decodes real audio and runs its front end, but the clip is a synthesised tone and the VAD correctly discards it, so the acoustic model never runs. | Phase 9 | §8.4's multilingual promise is unproven. Needs licensed spoken audio. |
 | **G4** | **Marathi scores materially worse** than English and Hindi (macro F1 0.385 vs 0.638 / 0.630) and the corpus cannot say why — encoder coverage, prompt wording and corpus size are not separable at four examples per category. | Phase 9 | A language the product promises is measurably worse and nobody knows the cause. |
-| **G5** | **Whisper breaches the §27.1 stage budget past ~8 seconds of audio** (≈1.15× real time on this CPU) while `MAX_AUDIO_SECONDS` permits 300. Degrades correctly; the practical ceiling is recording length. | Phase 9 | Not a break — a measurement nobody had taken. |
+| **G5** | ~~**Whisper breaches the §27.1 stage budget past ~8 seconds of audio.**~~ ✅ **Closed**: a voice note is thirty seconds, ended by the recorder and enforced in the worker. The eight seconds was one two-second tone, stretched; the cost is 4 s a window and 32 ms a token (`docs/MODELS.md`). Nothing had ever read `MAX_AUDIO_SECONDS`. | Phase 9 → D2 | A full note in Hindi or Marathi should still outlast the 10 s given to classifying on this CPU, inside the 30 s given to the pipeline. Worked out, not timed: G3. |
 | **G6** | **No cluster-to-cluster merge.** `ComplaintCluster.superseded_by_id` is filtered on but never written. Reversal removes one member; retiring a whole cluster in favour of another has no path. | Phase 10 | A reviewer resolving an ambiguous dedup has no action to take. **Phase 14 shipped without it** (B-14.6), and so did Phase 15 — which was supposed to be where the reconciliation landed. It is not: §21.2 closes a work order against the reports in *its own* cluster, so two clusters with two open jobs close independently and a citizen whose duplicate was never merged is asked twice. The merge is still unowned and the honest owner is now Phase 17 or Phase 23. |
 | **G7** | **Engineering standards declared but not enforced:** no `mutmut` (mutation testing), no `k6` (load/SLO thresholds), no `toxiproxy` (fault injection), no consumer-driven contract tests. | Phase 0 | §27.1 latency budgets are unproven end to end after ten phases. |
 | **G8** | **§44 REAL/SIMULATED/ROADMAP table** in the blueprint has not been reconciled since Phase 3 and drifts further each phase. | ongoing | Deferred to Phase 29 by plan, but the drift compounds. |
-| **G9** | **`CHANGELOG.md` `[Unreleased]` is stale** — it lists only README/logo commits. Phases 3–10 are absent from generated output. | Phase 3 | The document itself says a wrong changelog is worse than none, because it is read as a record during an incident. |
+| **G9** | ✅ **Closed 2026-12-09.** ~~`CHANGELOG.md` `[Unreleased]` is stale~~. `nem changelog` now produces every phase from 3 to 15, and regenerating it on 2026-12-09 added only the two newest commits. It stays closed only if `nem changelog` runs as part of each phase's done (§9). | Phase 3 | The document itself says a wrong changelog is worse than none, because it is read as a record during an incident. |
 | **G10** | **Impersonation has no user-visible disclosure.** The API read and the event chain carry it; no screen does, so an impersonated officer sees nothing. | Phase 13 | A vendor can read a customer's screen and the person at that screen is not told. Recorded in `check_surface_traceability.py`'s `UNSURFACED`; needs a Track E banner. |
 | **G11** | **The shared control-plane token still works** on 32 routes, alongside real sessions. | Phase 5 → 13 | A deployment that never migrates keeps a credential that identifies nobody. Logged at warning on every use, counted by CI, removal scheduled in ADR-0066. |
 | ~~**G12**~~ | ~~**Department-scoped grants authorise nothing.**~~ **Closed by Phase 12**, which writes `complaints.department_id`, and exercised by Phase 14 — the triage queue's department scoping is the surface that proves it, route by route, with the counts included. No change was needed in the identity package. | Phase 13 → closed Phase 12/14 | — |
@@ -628,6 +636,7 @@ whoever touches the relevant area next.
 | ~~**G18**~~ | ~~**The clay scene renders both endings of the loop identically.**~~ **Closed 2026-12-20** (B-15.9, part a). Only a citizen's yes fires the resolved glaze; a window that ran out keeps the pin's severity, and the place list says the citizen did not answer. The figure fires `relief` only on a yes. The closure now also finds its pin: the event names a work order and a pin is a cluster, so until this was fixed neither ending reached the map. | Track E (M8) → reachable at Phase 15 → closed 2026-12-20 | — |
 | **G17** | **Nothing computes a contractor rating**, so the third surface of Phase 15's §44 clause does not exist to carry the distinction. | Phase 15 → 17 | Phase 15's gate prints it as a declared gap and asserts no closure writes `contractors.computed_rating`. Phase 17 closes it, with the appeal path §17 requires in the same phase. |
 | **G14** | **The tenant guard is untested against CTEs, `UNION` arms and `exists()` subqueries.** Phase 14 added the join arm after the guard was found rejecting correct statements (ADR-0074); the other shapes are unexamined. | Phase 2 → 14 | The expensive failure is the *false positive*: an exemption gets written on a statement that never needed one, and stays after the guard is fixed. B-14.13. |
+| **G19** | **Nobody on the staff side can read or hear what a reporter said.** No API response carries `description_text` or a transcript, and no route serves the clip; the one exception is the text quoted in a safety review's evidence. Documents and comments here said that a human "plays the clip" when transcription fails. Nobody can. | Phase 8 → D2 | A spoken report that cannot be classified is parked for a person who is shown its location and nothing else. No decision is recorded either way, and it is a §22.1 question before it is a screen. |
 
 ---
 

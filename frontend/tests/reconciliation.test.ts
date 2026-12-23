@@ -126,7 +126,7 @@ const EVIDENCE: Readonly<Record<string, Evidence>> = {
     source: ["src/citizen/gates.ts"],
   },
   "Tracking ledger from the event log": {
-    tests: ["tests/citizen.spec.ts", "tests/console-real.spec.ts"],
+    tests: ["tests/citizen.spec.ts", "tests/console-real.spec.ts", "tests/evidence-trail.test.ts"],
     source: ["src/components/EvidenceTrail.tsx", "src/citizen/TrackScreen.tsx"],
   },
   'Dedup payoff — "you\'re the 4th person"': {

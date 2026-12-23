@@ -102,16 +102,32 @@ Measured on the reference CPU, single forward pass, model load excluded:
 |---|---:|---:|---|
 | `encode_text` (e5) | 34 ms | 34 ms | one complaint |
 | `encode_image` (CLIP) | 112 ms | 129 ms | one 64×64 RGB frame |
-| `transcribe` (Whisper) | 2222 ms | 2461 ms | a **two-second** clip |
+| `transcribe` (Whisper), 7 s of English | 6.6 s | 7.1 s | five runs, on a shared machine |
+| `transcribe`, 28 s of English | 7.5 s | 9.0 s | the same |
+| `transcribe`, 56 s of English | 14.9 s | 16.8 s | two windows, so twice |
 
-**Whisper runs at roughly 1.15× real time and is ~70× the text encoder.** §27.1
-budgets the classification stage at 10 s, so a voice note beyond about eight
-seconds breaches it while `NEMESIS_PERCEPTION__MAX_AUDIO_SECONDS` permits 300.
-Nothing breaks — the stage degrades to `pending_classification` and a human
-plays the clip — but the practical ceiling on voice intake is set by recording
-length rather than by the budget, and it is the first thing to shed when the ml
-queue backs up (`perception_audio_transcription` is a kill switch for exactly
-this reason).
+**Whisper reads thirty seconds at a time, and pays for all thirty whatever is in
+them**: 4 s, and then 32 ms for every token it writes. Tokens are where languages
+part. By its own tokenizer, the corpus's English runs to 1.3 a word, Hindi to 4.8
+and Marathi to 7.4, so a full window should take about 14 s in Hindi and 18 in
+Marathi. Those two are worked out, at 2.2 words a second, and not timed: there is
+no licensed speech here in either (G3).
+
+**So a voice note is thirty seconds** (`NEMESIS_PERCEPTION__MAX_AUDIO_SECONDS`).
+One window fits the 30 s §27.1 gives the whole pipeline in every language, and two
+do not. The 10 s given to classifying is another matter: about eleven seconds of
+Marathi uses that up on this CPU. The recorder stops itself at the limit, so
+nothing said into this product is cut. A longer clip sent some other way is heard
+up to it, and its `media_transcribed` event says `cut_short`.
+
+This section used to say 1.15× real time and a breach at about eight seconds. Both
+were one two-second clip, stretched, and the clip was a tone rather than speech.
+It also said 300 s was the most we would transcribe. Nothing read that setting. An
+hour of speech fits the upload limit and is 120 windows, eight minutes at the
+least, in a task that is stopped after four and a half with nothing kept.
+
+Transcription is still the first thing to shed when the ml queue backs up, and
+`perception_audio_transcription` is the kill switch for it.
 
 Full report, per-locale breakdown, confusion pairs and the caveats that matter:
 [`docs/reports/perception-f1.md`](reports/perception-f1.md).

@@ -565,10 +565,19 @@ class PerceptionSettings(BaseModel):
     for. A worker that has not finished warming reports unready, which is a
     deployment concern the orchestrator already knows how to handle."""
 
-    max_audio_seconds: float = Field(default=300.0, gt=0)
-    """Longest clip transcribed. Above §26.1's practical upload size at any sane
-    bitrate, and finite because a caller who uploads an hour of audio would
-    otherwise hold an `ml` worker for the length of the recording."""
+    max_audio_seconds: float = Field(default=30.0, gt=0)
+    """How much of a voice note is listened to.
+
+    Whisper reads thirty seconds at a time. Each thirty costs four seconds
+    whatever is in it, and then 32 ms a token: about 7 s for English, and an
+    estimated 14 for Hindi and 18 for Marathi, whose words take four to six times
+    as many. One fits the thirty seconds §27.1 gives the whole pipeline, in every
+    language. Two do not.
+
+    The recorder stops itself at the same length (``VOICE_NOTE_SECONDS`` in
+    ``frontend/src/citizen/Viewfinder.tsx``), so nothing said into this product is
+    cut. This is for a clip that arrives some other way, which nothing but its
+    size would bound: 11 MB of Opus is an hour of speech."""
 
     max_prompts_per_pass: int = Field(default=512, gt=0)
     """Prompts embedded in one text-tower pass. A tenant with four hundred

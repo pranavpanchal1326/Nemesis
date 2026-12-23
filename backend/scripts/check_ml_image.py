@@ -99,7 +99,14 @@ def _decodes(container: str, codec: str, rate: int) -> str:
     """Through the product's own decoder, judged on what Whisper would be given."""
     from nemesis.perception.backends import WHISPER_SAMPLE_RATE, decode_audio
 
-    samples = decode_audio(_clip(container, codec, rate))
+    clip = _clip(container, codec, rate)
+    start, ran_on = decode_audio(clip, at_most=0.5)
+    if not ran_on or len(start) != WHISPER_SAMPLE_RATE // 2:
+        raise ValueError(f"asked for 0.5 s, got {len(start)} samples and ran_on={ran_on}")
+
+    samples, ran_on = decode_audio(clip, at_most=SECONDS)
+    if ran_on:
+        raise ValueError("a clip of exactly the limit was called cut short")
     seconds = len(samples) / WHISPER_SAMPLE_RATE
     peak = float(abs(samples).max()) if len(samples) else 0.0
     if samples.dtype != "float32":
@@ -108,7 +115,7 @@ def _decodes(container: str, codec: str, rate: int) -> str:
         raise ValueError(f"{seconds:.2f} s came back from a {SECONDS} s clip")
     if not 0.2 < peak <= 1.0:
         raise ValueError(f"the tone came back at a peak of {peak:.3f}")
-    return f"{seconds:.2f} s, peak {peak:.2f}"
+    return f"{seconds:.2f} s, peak {peak:.2f}, and stops when told to"
 
 
 def main() -> int:
