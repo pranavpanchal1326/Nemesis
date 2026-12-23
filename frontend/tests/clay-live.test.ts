@@ -138,16 +138,20 @@ describe("§E27 — a pin exists because an event said so", () => {
     expect(liveEntities(reverted)[0]?.state).toBe("resting");
   });
 
-  it("renders a flag as its own state, never as a severity", () => {
-    // ADR-0039: an unproven anomaly in a severity colour is a §22.2 defamation
-    // exposure with a design cause.
-    const state = applyEnvelope(
-      seedLive([existing("c1", { severityScore: 90 })]),
-      envelope("abuse_pattern_flagged", "c1"),
-      0,
-    );
-    const [pin] = liveEntities(state);
-    expect(pin?.state).toBe("flagged");
+  it("draws nothing for an abuse flag, which names a report and not a place", () => {
+    // The wire's own shape: a complaint's chain, a report's id, an empty
+    // payload. The case this replaces addressed the flag to the cluster, passed,
+    // and hid that no flag could ever reach a pin. `clay/live.ts` says why the
+    // map now leaves it to the console, which §E27 gives it to.
+    const before = seedLive([existing("c1", { severityScore: 90 })]);
+    const flag: RealtimeEnvelope = {
+      ...envelope("abuse_pattern_flagged", "9e1d7c2b-3a4f-4b6e-8d05-6f2a1c9b8e70"),
+      entity_type: "complaint",
+    };
+    expect(applyEnvelope(before, flag, 0)).toBe(before);
+    // Nor, addressed to a pin, which the wire never does: there is no branch
+    // for it at all.
+    expect(applyEnvelope(before, envelope("abuse_pattern_flagged", "c1"), 0)).toBe(before);
   });
 
   it("ignores an event about something this map is not showing", () => {

@@ -304,12 +304,46 @@ def test_a_partial_redaction_is_visible_on_the_wire() -> None:
     assert payload["faces_detected"] != payload["faces_blurred"]
 
 
+def test_a_report_closure_envelope_says_whether_a_citizen_answered_and_nothing_else() -> None:
+    """ADR-0081. A figure following one report needs one bit, and gets one.
+
+    ``work_order_id`` is the field to argue about. It would join every report id
+    on the stream to a job; the job's ``work_order_created`` names a cluster and
+    the cluster's ``cluster_created`` names a place. That is the
+    ``merged_complaint_ids`` ADR-0016 refused, reached by another road.
+    ``outcome`` and ``ssim_score`` reach the holder of the id through the
+    history, and nothing that reacts to the envelope needs either.
+
+    Every stored payload below is one ``record_complaint_closure`` writes, and
+    the catalog model checks that it could: ``auto_confirmed`` is present on a
+    ``confirmed`` outcome and absent from every other.
+    """
+    from nemesis.events.catalog import ComplaintClosureRecordedV1
+
+    job = str(uuid.uuid4())
+    endings: list[tuple[dict[str, object], bool | None]] = [
+        ({"outcome": "confirmed", "auto_confirmed": False, "ssim_score": 0.93}, False),
+        ({"outcome": "confirmed", "auto_confirmed": True, "ssim_score": 0.93}, True),
+        ({"outcome": "verified", "ssim_score": 0.93}, None),
+        ({"outcome": "closed_by_department", "ssim_score": 0.93}, None),
+        ({"outcome": "disputed", "ssim_score": 0.93}, None),
+        ({"outcome": "reopened", "ssim_score": None}, None),
+    ]
+    for ending, flag in endings:
+        stored = {"work_order_id": job, **ending}
+        ComplaintClosureRecordedV1.model_validate(stored)
+        payload = public_payload("complaint_closure_recorded", stored)
+        assert payload == {"auto_confirmed": flag}, ending
+        assert job not in json.dumps(payload)
+
+
 @pytest.mark.parametrize(
     "event_type",
     [
         "classification_scored",
         "severity_scored",
         "citizen_confirmed",
+        "complaint_closure_recorded",
         "work_order_created",
         "exif_check_completed",
         "media_redacted",

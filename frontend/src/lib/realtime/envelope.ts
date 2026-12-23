@@ -30,9 +30,11 @@ const SHAPED = new Set<string>(REALTIME_SHAPED_EVENT_TYPES);
  * renders an empty pin and looks broken, so the distinction is made explicit
  * here rather than discovered at runtime.
  *
- * §E27's traceability table maps twenty-four event types to visuals. Eight of
- * them carry a payload today. The rest are a signal to refetch, and
- * `reconcile.ts` is what turns that signal into data.
+ * §E27's traceability table maps event types to visuals, and only the types in
+ * `REALTIME_SHAPED_EVENT_TYPES` carry a payload. That list is generated from
+ * the server, so it is the count; a number written here went stale twice. The
+ * rest are a signal to refetch, and `reconcile.ts` is what turns that signal
+ * into data.
  */
 export function carriesPayload(envelope: RealtimeEnvelope): boolean {
   return SHAPED.has(envelope.event_type);

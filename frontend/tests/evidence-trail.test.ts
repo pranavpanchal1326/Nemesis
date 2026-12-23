@@ -201,9 +201,9 @@ describe("a report's own ledger names its closure", () => {
 
       expect(words(recorded({ outcome: "superseded" }), "citizen", strings)).toBe(bare);
 
-      // The broadcast publishes no payload for this type (ADR-0016's default
-      // deny), so a row that arrives over the socket cannot say which closure
-      // it was — and must not guess.
+      // The broadcast publishes `auto_confirmed` for this type and not
+      // `outcome` (ADR-0081). A null flag is one of four different steps, so a
+      // row that arrives over the socket cannot say which — and must not guess.
       const live = trailFromEnvelopes([
         {
           event_type: "complaint_closure_recorded",
@@ -212,7 +212,7 @@ describe("a report's own ledger names its closure", () => {
           sequence: 9,
           timestamp: "2026-12-20T10:00:00Z",
           cursor: 9,
-          payload: {},
+          payload: { auto_confirmed: null },
         },
       ]);
       expect(rowWords(render(live, "citizen", strings))).toEqual([bare]);

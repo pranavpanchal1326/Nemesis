@@ -237,18 +237,57 @@ const ANSWERED = event("citizen_confirmed", { auto_confirmed: false });
 /** The window ran out and nobody answered. Same event type, and the opposite fact. */
 const UNANSWERED = event("citizen_confirmed", { auto_confirmed: true });
 
+/**
+ * The ids one real closure carries — a job, and the reports in its cluster —
+ * for the cases that need the chain an event is really on. `NEIGHBOUR` is
+ * another report the same job answered: another citizen's, on its own chain.
+ */
+const JOB = "4c3f2a9e-7d1b-4e58-9a26-0b8f5d1c7e34";
+const REPORT = "9e1d7c2b-3a4f-4b6e-8d05-6f2a1c9b8e70";
+const NEIGHBOUR = "2b7a5e1c-9f3d-4c82-b6a4-d1e08f3c5a96";
+
+/** An envelope as the wire sends it: on the chain its event really belongs to. */
+function onChain(
+  eventType: RealtimeEnvelope["event_type"],
+  entityType: string,
+  entityId: string,
+  payload: Record<string, unknown> = {},
+): RealtimeEnvelope {
+  return {
+    event_type: eventType,
+    entity_type: entityType,
+    entity_id: entityId,
+    sequence: 1,
+    timestamp: "2026-12-23T10:00:00.000000Z",
+    cursor: 1,
+    payload,
+  };
+}
+
+/** A report's own record of a closure step, in `realtime/envelope.py`'s shape. */
+function closureOf(report: string, payload: Record<string, unknown> = {}): RealtimeEnvelope {
+  return onChain("complaint_closure_recorded", "complaint", report, payload);
+}
+
 describe("F15's gate, the half that needs no browser", () => {
   it("binds relief to a citizen's yes, which is what §E8.1 says", () => {
     expect(triggerFor(ANSWERED)).toBe("relief");
+    // The same yes on the report's own chain (ADR-0081), which is the only
+    // place a figure following one report can hear it.
+    expect(triggerFor(closureOf(REPORT, { auto_confirmed: false }))).toBe("relief");
   });
 
   it("**is not relieved by silence** — §44, ADR-0078, G18", () => {
     // Relief at a closure nobody answered is a timer rendered as agreement, and
     // the figure's own label would then say "it was confirmed" when it was not.
     expect(triggerFor(UNANSWERED)).toBeNull();
+    expect(triggerFor(closureOf(REPORT, { auto_confirmed: true }))).toBeNull();
     // Nor by a closure that does not say which it was.
     expect(triggerFor(event("citizen_confirmed"))).toBeNull();
     expect(triggerFor(event("citizen_confirmed", { auto_confirmed: null }))).toBeNull();
+    // Nor by a report's closure step that ends nothing — verified, disputed,
+    // reopened, or closed by the department — which carries the flag as null.
+    expect(triggerFor(closureOf(REPORT, { auto_confirmed: null }))).toBeNull();
   });
 
   it("binds every trigger it binds to an event this system actually publishes", () => {
@@ -296,6 +335,67 @@ describe("a figure that hears the whole stream — the film's, and the quiet que
 
     publishEnvelope(ANSWERED);
     expect(machine.snapshot()).toMatchObject({ state: "confirmed", transitions: 1 });
+    unbind();
+  });
+
+  it("moves once for one closure, though it hears the job and every report it answered", () => {
+    // ADR-0081: one closure is published on the job's chain and on each
+    // report's, in one transaction. The console's figure hears all of them.
+    const machine = createMachine("wait");
+    const unbind = bindMachineToBus(machine);
+
+    publishEnvelope(onChain("citizen_confirmed", "work_order", JOB, { auto_confirmed: false }));
+    publishEnvelope(closureOf(REPORT, { auto_confirmed: false }));
+    publishEnvelope(closureOf(NEIGHBOUR, { auto_confirmed: false }));
+
+    expect(machine.snapshot()).toMatchObject({ state: "confirmed", transitions: 1 });
+    unbind();
+  });
+});
+
+describe("a figure that follows one report hears that report's own closure (ADR-0081)", () => {
+  afterEach(() => {
+    clearEnvelopeListeners();
+    realtimeStore.getState().reset();
+  });
+
+  it("cannot hear the job's citizen_confirmed, which names a work order", () => {
+    // The fault ADR-0081 closes. The film scopes its figure to the report the
+    // reader filed, and this envelope is about a job the reader never sees.
+    const machine = createMachine("wait");
+    const unbind = bindMachineToBus(machine, { entityId: REPORT });
+
+    publishEnvelope(onChain("citizen_confirmed", "work_order", JOB, { auto_confirmed: false }));
+
+    expect(machine.snapshot()).toMatchObject({ state: "wait", transitions: 0 });
+    unbind();
+  });
+
+  it("relaxes when its own report's closure records a citizen's yes", () => {
+    const machine = createMachine("wait");
+    const unbind = bindMachineToBus(machine, { entityId: REPORT });
+
+    // Another report's closure is that citizen's news, not this figure's.
+    publishEnvelope(closureOf(NEIGHBOUR, { auto_confirmed: false }));
+    // The repair passing its photograph check is a closure step and no ending.
+    publishEnvelope(closureOf(REPORT, { auto_confirmed: null }));
+    expect(machine.snapshot()).toMatchObject({ state: "wait", transitions: 0 });
+
+    publishEnvelope(closureOf(REPORT, { auto_confirmed: false }));
+    expect(machine.snapshot()).toMatchObject({ state: "confirmed", transitions: 1 });
+    unbind();
+  });
+
+  it("is not relieved when its own report closed because nobody answered", () => {
+    const machine = createMachine("wait");
+    const unbind = bindMachineToBus(machine, { entityId: REPORT });
+
+    publishEnvelope(closureOf(REPORT, { auto_confirmed: null }));
+    publishEnvelope(closureOf(REPORT, { auto_confirmed: true }));
+    // Nor by a closure whose flag stopped arriving (ADR-0016 is default-deny).
+    publishEnvelope(closureOf(REPORT));
+
+    expect(machine.snapshot()).toMatchObject({ state: "wait", transitions: 0 });
     unbind();
   });
 });

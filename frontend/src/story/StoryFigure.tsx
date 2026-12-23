@@ -102,6 +102,12 @@ export function StoryFigure({
    * has produced anything, in which case the figure hears the whole stream —
    * correct for a film nobody has yet reported into, and the state a visitor
    * spends most of the walk in.
+   *
+   * Scoped, it hears only the report's own chain, so its relief comes from
+   * `complaint_closure_recorded` and never from `citizen_confirmed`, which
+   * names the work order (ADR-0081). The report's chain records the closure
+   * whichever reporter in the cluster answered, and the figure's words say *it
+   * was confirmed*, not *you confirmed it*.
    */
   const complaintId = useStore(storyLive, (state) => state.complaintId);
 

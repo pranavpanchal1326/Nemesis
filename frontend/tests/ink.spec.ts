@@ -31,6 +31,13 @@ import { LIVE, needsFilm } from "./fixtures/stack.ts";
  * only be fired by a button fails.* `docs/reports/character-relief-gate.md` has
  * the reasoning.
  *
+ * **Until ADR-0081 a fixture would not have been enough.** Once the reader
+ * files, the film's figure listens to that report's id alone, and
+ * `citizen_confirmed` names the work order, so it never reached the figure. The
+ * figure now hears the same closure on the report's own chain, as
+ * `complaint_closure_recorded`, which since that ADR carries `auto_confirmed`.
+ * What remains missing is only the fixture.
+ *
  * **So the substance is asserted with the events this deployment does emit.**
  * `exif_check_completed` fires `shutter` and `pipeline_stage_degraded` fires
  * `disappointed` — both are in the same table, arrive on the same socket
@@ -69,8 +76,10 @@ const FIGURE = '[data-ink-figure="reporter"]';
  * Can this *suite* produce a `citizen_confirmed` event?
  *
  * The product can: `nemesis/closure/confirmation.py` appends one when the
- * reporter answers. This suite cannot, because nothing in it carries a repair
- * as far as the question.
+ * reporter answers, and records it on every report the job answers. This suite
+ * cannot, because nothing in it carries a repair as far as the question — and
+ * the repair it has to carry is the one for the report the case below files,
+ * because that is the only report the figure is listening to.
  *
  * Written as a named boolean so the day a fixture does, this file changes by
  * one line and the case below runs.
@@ -214,12 +223,18 @@ test.describe("F15 — the gate", () => {
   test("a real citizen_confirmed event fires relief", async ({ page }) => {
     test.skip(
       !CAN_CONFIRM_A_CLOSURE,
-      "no fixture here carries a repair as far as the reporter's answer, so no real " +
-        "citizen_confirmed arrives to fire relief (docs/reports/character-relief-gate.md)",
+      "no fixture here carries the filed report's repair as far as the reporter's " +
+        "answer, so no real confirmation arrives to fire relief " +
+        "(docs/reports/character-relief-gate.md)",
     );
 
-    // Unreachable today, and written out rather than left as a comment: this is
-    // the assertion the day a fixture drives one, and it is three lines.
+    // Unreachable today, and written out rather than left as a comment. The
+    // day a fixture exists the case is: file a report through the film, as the
+    // case above does, which scopes the figure to it; have the fixture carry
+    // that report's repair to the reporter's yes; and watch for this. The
+    // envelope that moves the figure is `complaint_closure_recorded` on the
+    // report's own id — the report's record of the job's `citizen_confirmed`
+    // (ADR-0081) — and the assertion is the count, as above, not the name.
     await page.goto(LANDING);
     const figure = page.locator(FIGURE);
     await expect(figure).toHaveAttribute("data-ink-state", "confirmed", { timeout: 90_000 });

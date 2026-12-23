@@ -110,17 +110,17 @@ DRIVEN: dict[str, str] = {
     "citizen_confirmation_requested": "stream",
     "citizen_confirmed": "stream",
     "citizen_disputed": "stream",
-    # A report's own ledger, and `read` rather than `stream`: `<EvidenceTrail>`
-    # draws the row from `GET /complaints/{id}/events`, and nothing listens for
-    # the envelope. The broadcast publishes no payload for this type (ADR-0016),
-    # so a row taken off the socket could not say which closure it was. The
-    # type is named in `src/` to choose the row's words and who sees it.
+    # Both ways. The ink and the clay listen for the envelope, whose one field
+    # says whether a report closed and how (ADR-0081). The report's own ledger
+    # is a read: `<EvidenceTrail>` draws the row from
+    # `GET /complaints/{id}/events`, because the envelope carries no `outcome`
+    # and a row taken off the socket could not say which step it was.
     #
     # It sat in UNSURFACED until the ledger learned to say which closure a
     # report had, and by then neither half of that entry was true: the event
     # reaches a surface, and the confirmation prompt it said had no screen is
     # `citizen/ClosureConfirm.tsx`.
-    "complaint_closure_recorded": "read",
+    "complaint_closure_recorded": "stream",
     "taxonomy_published": "read",
     "admin_action": "stream",
     # Added at F18, and both are findings rather than descriptions — see

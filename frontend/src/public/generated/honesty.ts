@@ -649,7 +649,7 @@ export const SURFACE_CLAIMS: readonly SurfaceClaim[] = [
       "M9.6/F15; §E8.1's eight inputs and eight states by their exact names, no timeline anywhere in src/ink/ (enforced by a guard), and the figure is drawn rather than played. ADR-0048: the contract is the state machine, not .riv — and the cost is stated, the drawing is cruder than an illustrator's",
     data: "REAL",
     dataNote:
-      "for the two bindings this system emits (exif_check_completed, pipeline_stage_degraded); ROADMAP for citizen_confirmed, which nothing appends (report)",
+      "for all three bindings: exif_check_completed, pipeline_stage_degraded, and relief on a citizen's yes, which Phase 15 appends and ADR-0081 carries onto the report's own chain so the film's figure can hear it. The first two are asserted in a browser; relief is asserted only below one, until a fixture carries a filed report's repair to the reporter's answer (report)",
     closesAt: "M9 · Phase 15",
   },
   {

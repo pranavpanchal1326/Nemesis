@@ -151,8 +151,9 @@ function rowKey(entry: Pick<TrailEntry, "eventType" | "payload">): string {
 
 /**
  * Which ending a closure's payload records, or `undefined` where it does not
- * say: a withheld payload, a row off the socket (the broadcast publishes no
- * payload for this type), or an outcome added after this was written.
+ * say: a withheld payload, a row off the socket (the broadcast publishes
+ * `auto_confirmed` and not `outcome`, ADR-0081), or an outcome added after this
+ * was written.
  *
  * **`auto_confirmed` is read strictly.** Only a boolean decides: `true` is
  * silence and `false` is a citizen's yes. Absent, `null` or anything else gets

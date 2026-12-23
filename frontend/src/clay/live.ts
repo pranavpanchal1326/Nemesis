@@ -15,8 +15,9 @@
  *
  * `realtime/envelope.py` is default-deny: an event type with no declared public
  * shape publishes an *empty* payload, and that is a deliberate privacy property
- * rather than a gap to work around (ADR-0016). Ten types carry a payload. Read
- * against §E27's traceability table, that gives the map exactly this:
+ * rather than a gap to work around (ADR-0016). Only the types in
+ * `REALTIME_SHAPED_EVENT_TYPES` carry one. Read against §E27's traceability
+ * table, that gives the map exactly this:
  *
  * | Event | What arrives | What the clay does |
  * |---|---|---|
@@ -26,7 +27,6 @@
  * | `safety_trigger_fired` | the detection source | the bloom, and only ever this |
  * | `work_order_created` | the cluster it is a repair of | nothing — it remembers whose job it is |
  * | `citizen_confirmed` | whether it was auto-confirmed | the closure: one of two, below |
- * | `abuse_pattern_flagged` | nothing | the fluorescent hatch (ADR-0039) |
  *
  * **A closure has two endings and they are drawn apart (§44, G18).** A reporter
  * who says the repair is real fires the resolved glaze — §E9.4's ✓. A window
@@ -36,7 +36,30 @@
  *
  * **A closure also names a job, not a pin.** `citizen_confirmed` is published
  * against a *work order* and a pin is a *cluster*, so it reaches the map only
- * through `work_order_created`, the one shaped payload that joins the two.
+ * through `work_order_created`, the one shaped payload that joins the two. The
+ * same closure arrives again on each report's chain as
+ * `complaint_closure_recorded` (ADR-0081), for a figure that follows one
+ * report; the map already has it from the job and draws nothing for that copy.
+ *
+ * **What the map does not draw: an abuse flag.** `abuse_pattern_flagged` once
+ * restated a pin to `flagged`, and that branch could never run. The event names
+ * a *report*, its payload on this stream is empty, and the pins here are
+ * places, so the lookup always missed. It is left out on purpose rather than
+ * wired up, for three reasons, any one of which would do:
+ *
+ * · Nothing on the stream joins a report to its place, and the field that
+ *   would — `complaint_clustered`'s `cluster_id` — is the
+ *   `merged_complaint_ids` ADR-0016 refused to publish.
+ * · The backend does not let the flag change a report's status (ADR-0033:
+ *   abuse detection flags and cannot block). A pin that changed would say
+ *   something the record does not.
+ * · A flag on a public place is a statement about everyone who reported there,
+ *   and ADR-0039 lets a flag on screen only with its disclaimer and its appeal
+ *   path, which a pin has no room for. §E27 gives this event to the console —
+ *   *fluorescent hatch + disclaimer* — and not to the map.
+ *
+ * So the type falls through to `default` like any unshaped one: a hint to
+ * refetch, not a picture.
  *
  * **And here is the honest gap, stated rather than papered over.** A pin on
  * this map is a *cluster*; a severity score is published against a *complaint*.
@@ -128,9 +151,6 @@ export function applyEnvelope(state: LiveClay, envelope: RealtimeEnvelope, step:
     case "citizen_confirmed":
       return withEntity(state, envelope, closeJob(state, envelope));
 
-    case "abuse_pattern_flagged":
-      return withEntity(state, envelope, restate(state, envelope.entity_id, "flagged", null));
-
     case "safety_trigger_fired":
       return {
         ...state,
@@ -141,7 +161,8 @@ export function applyEnvelope(state: LiveClay, envelope: RealtimeEnvelope, step:
     default:
       // Every other type is a signal to refetch, not a picture. `reconcile.ts`
       // already owns that, and duplicating it here would give the map a second,
-      // slightly different idea of what is true.
+      // slightly different idea of what is true. `abuse_pattern_flagged` and
+      // `complaint_closure_recorded` land here on purpose: see the module note.
       return state;
   }
 }

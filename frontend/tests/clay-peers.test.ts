@@ -27,7 +27,6 @@ const STATES: Readonly<Record<PinState, true>> = {
   settling: true,
   resting: true,
   merging: true,
-  flagged: true,
   resolved: true,
   auto_unconfirmed: true,
 };

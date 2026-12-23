@@ -103,6 +103,43 @@ def _citizen_confirmed(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {"auto_confirmed": payload.get("auto_confirmed")}
 
 
+def _complaint_closure_recorded(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """The same closure, on the *report's* chain, as one field (ADR-0081).
+
+    ``citizen_confirmed`` names a work order. A surface that follows one report
+    holds that report's id and no job's, so it could not hear its own report
+    close. This is the event on the report's own chain, and ``auto_confirmed`` is
+    the one thing such a surface needs: ``false`` is a citizen's yes, ``true`` is
+    a window that ran out, and ``None`` is any other closure step, because
+    ``ComplaintClosureRecordedV1`` sets the flag on a ``confirmed`` outcome and
+    on nothing else.
+
+    It adds no fact to the stream. ``closure.confirmation`` appends this in the
+    same transaction as the work order's ``citizen_confirmed``, with the same
+    microsecond timestamp, so the pairing can already be read off the stream.
+    The shaper states it on the report's own envelope instead of leaving it to
+    be inferred. What stays off, and why:
+
+    ``outcome``
+        Nothing that reacts to the envelope needs it. The ledger reads it from
+        the history, where ``events/disclosure.py`` publishes it to the holder
+        of the id, and a field the broadcast does not need is not published.
+    ``work_order_id``
+        It would state a join from every report id to a job, and the job's
+        ``work_order_created`` names its cluster, whose ``cluster_created``
+        names a place. That is ``merged_complaint_ids``, which ADR-0016 refused,
+        reached by another road. The history withholds it even from the holder.
+    ``ssim_score``
+        The score is not on this stream anywhere: ``ssim_verification_completed``
+        publishes nothing. A repair's score is a statement about whoever did the
+        repair, which is §22.2's ground (ADR-0039). The holder of the report's
+        id reads it in the history and the officer reads it on the closure
+        console; putting it on an unauthenticated stream is a separate decision,
+        and not this one.
+    """
+    return {"auto_confirmed": payload.get("auto_confirmed")}
+
+
 def _pipeline_stage_degraded(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "stage": payload.get("stage"),
@@ -186,6 +223,11 @@ _SHAPERS: Final[dict[str, PayloadShaper]] = {
     # has an answer, and it is written down in the ADR and in the two shapers.
     "exif_check_completed": _exif_check_completed,
     "media_redacted": _media_redacted,
+    # ADR-0081. A figure that follows one report holds a complaint id, and the
+    # closure it waits for was published only against a work order, so it could
+    # never hear its own report close. One field, for the reasons the shaper
+    # gives.
+    "complaint_closure_recorded": _complaint_closure_recorded,
 }
 
 

@@ -45,18 +45,18 @@ export type ClayEntityKind = "zone" | "cluster";
  * §E27's "per-instance severity, **state** and animation phase".
  *
  * Every member is reachable from an event this stream actually publishes —
- * which is Law 3 applied to an enum. `merging` is `cluster_match_found`,
- * `flagged` is `abuse_pattern_flagged`, and `settling` is the six steps after
- * `cluster_created`. There is no `pending` or `stale` here because nothing
- * would ever set them.
+ * which is Law 3 applied to an enum. `merging` is `cluster_match_found`, and
+ * `settling` is the six steps after `cluster_created`. There is no `pending` or
+ * `stale` here because nothing would ever set them, and no `flagged` for the
+ * same reason: an abuse flag names a report, not a place, and `live.ts` says
+ * why the map does not reach for one.
  *
  * `citizen_confirmed` is the one event with two members, because it records two
  * opposite facts (§44): `resolved` is a job a citizen agreed was done, and
  * `auto_unconfirmed` is one that closed because nobody answered in time. Both
  * jobs are closed. Only one was confirmed.
  */
-export type PinState =
-  "settling" | "resting" | "merging" | "flagged" | "resolved" | "auto_unconfirmed";
+export type PinState = "settling" | "resting" | "merging" | "resolved" | "auto_unconfirmed";
 
 export interface ClayEntity {
   readonly id: string;

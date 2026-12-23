@@ -1,13 +1,39 @@
 # The character's `relief` clause is unexercised, and this is why
 
-**Phase:** F15 · **Milestone:** M9.6 · **Date:** 2026-08-26
+**Phase:** F15 · **Milestone:** M9.6 · **Date:** 2026-08-26 · **Updated:** 2026-12-20, 2026-12-23
 **Gate clause:** *"a real `citizen_confirmed` event moves a character, asserted E2E"*
-**Status:** **not taken.** Skipped by name in `frontend/tests/ink.spec.ts`.
+**Status:** **not taken.** Skipped by name in `frontend/tests/ink.spec.ts`, and
+since 2026-12-23 for one reason only: no fixture carries a filed report's repair
+as far as the reporter's answer.
 
 This report exists for the same reason
 [`story-merge-gate.md`](story-merge-gate.md) exists: a gate clause that cannot
 be taken on this checkout is published, not quietly dropped, and not passed by
 faking its input.
+
+> **Update, 2026-12-23: the binding could not have taken it either, and now
+> can.** The note below says a test that carried a repair to the answer would
+> take the clause. It would not have. Once the reader files, the film's figure
+> listens to that report's id and nothing else (`StoryFigure.tsx`,
+> `bindMachineToBus`), and `citizen_confirmed` is published against the work
+> order, so no confirmation could ever reach it. Route 1's *"taken for free"*,
+> further down, was wrong for the same reason.
+>
+> [ADR-0081](../adr/0081-a-report-hears-its-own-closure-on-the-stream-as-one-flag.md)
+> closes that. `complaint_closure_recorded`, the report's own record of the
+> closure, now carries `auto_confirmed` on the stream, and `ink/live-ink.ts`
+> binds it to `relief` beside `citizen_confirmed`. A figure that follows one
+> report is relieved by a citizen's yes on that report's chain and by nothing
+> else. A figure that stands for the system hears both chains and moves once.
+>
+> | What is asserted | Where |
+> |---|---|
+> | After a real confirmation and a real expiry, the relay publishes each report's closure on the report's own id, as `entity_type: "complaint"`, with `{auto_confirmed}` and nothing else, at the same instant as the job's `citizen_confirmed` | `backend/tests/test_closure_confirmation.py`, `test_each_report_hears_how_its_own_closure_ended` |
+> | A figure scoped to a report ignores the job's `citizen_confirmed`, another report's closure, a verified step and an expired window, and moves once on its own report's yes | `frontend/tests/ink-machine.test.ts` |
+> | The same, in a browser, through the film | **Not taken.** It needs a fixture that files through the film and carries that report's repair to the reporter's yes |
+>
+> So the clause now waits on its fixture and on nothing else, and
+> `CAN_CONFIRM_A_CLOSURE` stays `false` until one exists.
 
 > **Update, 2026-12-20.** The reason given below has expired, and the clause is
 > still not taken. Phase 15 shipped the writer:
@@ -120,3 +146,8 @@ socket, through the same `subscribeToEvents` seam, into the same
 - `frontend/tests/ink.spec.ts` — the skip, by name, with the reason on the line.
 - `docs/FRONTEND-EXECUTION-PLAN.md` — M9.6's row.
 - `docs/FRONTEND-PHASE-PLAN.md` — Stage 4's completion note.
+- `docs/adr/0081-a-report-hears-its-own-closure-on-the-stream-as-one-flag.md` —
+  why the figure the film follows can hear its report's closure at all, and what
+  the stream may say about it.
+- `NEMESIS-Frontend-Blueprint.md` §E28 — the character row's data column, which
+  the public honesty table is generated from.
