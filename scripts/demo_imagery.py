@@ -103,6 +103,29 @@ def pothole(seed: int) -> bytes:
     return _encode(image.filter(ImageFilter.GaussianBlur(0.6)))
 
 
+def pothole_repaired(seed: int) -> bytes:
+    """The same stretch of road as ``pothole(seed)``, after a crew has patched it.
+
+    The tarmac and the spot are drawn from the same seed, so the pair differs in
+    the repair and in nothing else, which is what §21.2's comparison is meant to
+    see. Not in ``RENDERERS``: it is evidence, not a thing anybody reports.
+    """
+    from PIL import Image, ImageDraw, ImageFilter
+
+    rng = _rng(seed)
+    image = Image.new("RGB", SIZE, (110, 110, 112))
+    draw = ImageDraw.Draw(image)
+    _road(draw, rng)
+    cx, cy = rng.randint(220, 420), rng.randint(200, 320)
+    radius = rng.randint(70, 120)
+    # A saw-cut patch: square, flat, and darker than the road it was laid into.
+    draw.rectangle(
+        [cx - radius - 24, cy - radius - 14, cx + radius + 24, cy + radius + 14], fill=(72, 72, 76)
+    )
+    _noise(image, draw, rng, 5000)
+    return _encode(image.filter(ImageFilter.GaussianBlur(0.6)))
+
+
 def footpath(seed: int) -> bytes:
     from PIL import Image, ImageDraw, ImageFilter
 

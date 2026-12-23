@@ -1089,6 +1089,17 @@ def _console_operator(args: list[str]) -> int:
     return run([sys.executable, "scripts/console_operator.py", *args])
 
 
+@task("journey", "D1 gate: one report from a phone to the public record, by three signed-in roles")
+def _journey(args: list[str]) -> int:
+    """Provision a city, point the front end at it, and walk the loop in a browser.
+
+    Needs the whole stack, models included: the report is classified, clustered,
+    scored and routed by the running pipeline and not by this script. A new city
+    every run, so nothing left by the last one can answer for this one.
+    """
+    return run([sys.executable, "scripts/journey_city.py", "--run", *args])
+
+
 @task("web-openapi", "Export the OpenAPI document the frontend generates against")
 def _web_openapi(_: list[str]) -> int:
     # In the api container for the same reason `nem api-lock` is: reading the
