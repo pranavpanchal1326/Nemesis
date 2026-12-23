@@ -275,6 +275,21 @@ test.describe("F12 — the spine", () => {
 // F13 · The transition and the gates
 // --------------------------------------------------------------------------
 
+/**
+ * Markup with each `useId` value replaced by its order of appearance.
+ *
+ * React builds those ids from where a component sits in its page, so the same
+ * component gets different ones on `/report` and in the film. Numbering them
+ * keeps the links: an `aria-describedby` that pointed at nothing still differs.
+ */
+function withoutReactIds(html: string): string {
+  const seen: string[] = [];
+  return html.replace(/_[Rr]_[0-9a-zA-Z]+_/g, (id) => {
+    if (!seen.includes(id)) seen.push(id);
+    return `react-id-${String(seen.indexOf(id))}`;
+  });
+}
+
 test.describe("F13 — the report and the pipeline", () => {
   test("Act 4 mounts the citizen loop's own capture component", LIVE, async ({ page }) => {
     await needsFilm(page);
@@ -284,13 +299,13 @@ test.describe("F13 — the report and the pipeline", () => {
     // drift within a sprint, and this is what stops it.
     await page.goto("/report");
     await settle(page);
-    const citizen = await page.locator('[data-phase="capture"]').innerHTML();
+    const citizen = withoutReactIds(await page.locator('[data-phase="capture"]').innerHTML());
 
     await page.goto(`${PROOF}&act=report&f=0.2`);
     await settle(page);
     const film = page.locator('[data-act="report"] [data-phase="capture"]');
     await expect(film).toHaveCount(1);
-    expect(await film.innerHTML()).toBe(citizen);
+    expect(withoutReactIds(await film.innerHTML())).toBe(citizen);
   });
 
   test("Act 5's stamps come from a complaint's own ledger", async ({ page }) => {

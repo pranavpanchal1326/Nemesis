@@ -1789,7 +1789,10 @@ to be disappointing on purpose.
   note beyond roughly eight seconds breaches the budget, while
   `MAX_AUDIO_SECONDS` permits 300. Nothing breaks — the stage degrades and a
   human plays the clip — but the practical ceiling is set by recording length,
-  and that was unmeasured until now
+  and that was unmeasured until now. **Corrected in D2**: the eight seconds was
+  this one clip, stretched; nothing read `MAX_AUDIO_SECONDS`; and no human can be
+  handed the clip. A voice note is now thirty seconds, for the reasons in
+  `docs/MODELS.md`
 - **The fitted calibration round-trips through the policy API into the stage**,
   proven by a test that activates a harness-shaped document and asserts the same
   submission then abstains. "The harness proposes and an approver decides" was an

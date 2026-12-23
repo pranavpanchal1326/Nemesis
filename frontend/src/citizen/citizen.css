@@ -226,6 +226,11 @@
   color: var(--color-role-text-signal);
 }
 
+.viewfinder__voice-left {
+  margin-inline-start: 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /*
  * §E17.1's four-second undo, as a countdown rather than a toast.
  *

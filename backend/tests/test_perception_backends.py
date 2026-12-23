@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from nemesis.config import get_settings
 from nemesis.perception import backends
 from nemesis.trust.redaction import RedactedStore, redact_image
 from tests.trust_fixtures import UPRIGHT, FixedDetector, as_taken, signpost, way_up
@@ -33,21 +34,25 @@ class _Whisper:
         return segments, SimpleNamespace(language="mr", language_probability=0.91, duration=1.5)
 
 
+@pytest.mark.parametrize("ran_on", [False, True])
 def test_whisper_is_handed_samples_and_never_the_clip(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ran_on: bool
 ) -> None:
     """faster-whisper will open a clip itself if given one, and that is the bug.
 
     Its decoder passes PyAV an argument PyAV 19 removed, so handing it the
     bytes back would silence every voice note again — in production only, because
     the stage treats a failed transcription as a degraded report and carries on.
+
+    The limit goes to the decoder, which is the only place it saves anything, and
+    whether it was reached comes back on the transcript.
     """
     samples = object()
-    decoded: list[bytes] = []
+    decoded: list[tuple[bytes, float]] = []
 
-    def decode(data: bytes) -> object:
-        decoded.append(data)
-        return samples
+    def decode(data: bytes, *, at_most: float) -> tuple[object, bool]:
+        decoded.append((data, at_most))
+        return samples, ran_on
 
     whisper = _Whisper()
     transcriber = backends.WhisperTranscriber(
@@ -58,11 +63,12 @@ def test_whisper_is_handed_samples_and_never_the_clip(
 
     transcript = transcriber.transcribe(b"a voice note", locales=["mr-IN", "en"])
 
-    assert decoded == [b"a voice note"]
+    assert decoded == [(b"a voice note", get_settings().perception.max_audio_seconds)]
     assert whisper.heard is samples
     assert transcript.text == "रस्त्यावर खड्डा"
     assert (transcript.language, transcript.language_confidence) == ("mr-IN", 0.91)
     assert transcript.duration_seconds == 1.5
+    assert transcript.cut_short is ran_on
 
 
 class _Clip:

@@ -198,6 +198,26 @@ describe("§16.1 — the contractor profile publishes no collapsible score", () 
   });
 });
 
+describe("§8.4 — the recorder stops where the server stops listening", () => {
+  it("`VOICE_NOTE_SECONDS` is the server's default `max_audio_seconds`", () => {
+    /**
+     * Longer here, and the end of what somebody said is dropped by the server
+     * after they have been told it was attached. Nobody can be handed the clip
+     * to find out. Shorter, and they are cut off for nothing.
+     */
+    const read = (...path: string[]): string => readFileSync(join(ROOT, ...path), "utf8");
+    const recorder = /VOICE_NOTE_SECONDS = (\d+);/.exec(
+      read("src", "citizen", "Viewfinder.tsx"),
+    )?.[1];
+    const server = /max_audio_seconds: float = Field\(default=([\d.]+)/.exec(
+      read("..", "backend", "nemesis", "config.py"),
+    )?.[1];
+    expect(recorder, "VOICE_NOTE_SECONDS is not where this looks for it").toBeDefined();
+    expect(server, "max_audio_seconds is not where this looks for it").toBeDefined();
+    expect(Number(recorder)).toBe(Number(server));
+  });
+});
+
 describe("§E19.4 — an ambiguous SSIM says so", () => {
   it("scores inside the band are labelled ambiguous, not rounded into a verdict", () => {
     expect(isAmbiguous(0.53)).toBe(true);

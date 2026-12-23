@@ -84,10 +84,13 @@ class Transcript:
     voice complaint in the citizen's own language works; measuring whether it did
     requires the number, not just the label.
 
-    ``duration_seconds`` is the audio's length, not the inference time. It is
+    ``duration_seconds`` is how much was listened to, not the inference time. It is
     what the §27.1 budget is normalised against — a 4-second clip and a 90-second
     one are not comparable latencies, and a p95 over both mixed together tracks
     the length distribution rather than the model.
+
+    ``cut_short`` is true when the clip ran on after that, and ``text`` is how it
+    began rather than all of it.
     """
 
     text: str
@@ -95,6 +98,7 @@ class Transcript:
     language_confidence: float
     duration_seconds: float
     model_id: str
+    cut_short: bool = False
 
 
 class ImageEncoder(Protocol):

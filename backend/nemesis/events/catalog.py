@@ -340,6 +340,41 @@ class MediaTranscribedV1(EventPayload):
     language_uncertain: bool = False
 
 
+def _media_transcribed_v1_to_v2(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Nothing limited how much of a clip was heard before v2, so none was cut."""
+    upcast = dict(payload)
+    upcast.setdefault("cut_short", False)
+    return upcast
+
+
+@register_event(
+    "media_transcribed",
+    version=2,
+    entity_type=EntityType.COMPLAINT,
+    upcaster_from_previous=_media_transcribed_v1_to_v2,
+)
+class MediaTranscribedV2(EventPayload):
+    """§8.4, now that a clip can run on past what is listened to.
+
+    In v1 the clip's length and the part that was heard were one fact. They are
+    two once ``max_audio_seconds`` is enforced, and a transcript that stops in the
+    middle has to say so itself: nobody can be handed the clip to find out.
+    """
+
+    transcript: str
+    #: From the model's own detection, and never constrained. See v1.
+    language: str
+    language_confidence: Confidence
+    #: How much was listened to: the whole clip, unless ``cut_short``.
+    audio_seconds: float = Field(ge=0.0)
+    model_id: str
+    #: The tenant's default prompts were used, not this language's. See v1.
+    language_uncertain: bool = False
+    #: The clip ran on. What was said after ``audio_seconds`` was never heard, by
+    #: the safety check included.
+    cut_short: bool = False
+
+
 @register_event("pipeline_stage_degraded", version=1, entity_type=EntityType.COMPLAINT)
 class PipelineStageDegradedV1(EventPayload):
     """§24.2: a stage took its fallback path instead of doing its job.
