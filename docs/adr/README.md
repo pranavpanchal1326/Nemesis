@@ -144,6 +144,7 @@ The concrete signal that should reopen this decision.
 | [0084](0084-each-modality-has-its-own-calibration-and-the-combined-floor-is-their-blend.md) | Each modality has its own calibration, and the combined floor is their blend | Accepted | DATA |
 | [0089](0089-a-report-is-broadcast-under-a-handle-that-opens-nothing.md) | A report is broadcast under a handle that opens nothing | Accepted | SEC · PROD |
 | [0092](0092-the-films-photograph-is-exposed-for-its-own-inks.md) | The film's photograph is exposed for its own inks | Accepted | DESIGN · PROD |
+| [0093](0093-an-incident-is-as-severe-as-its-worst-report.md) | An incident is as severe as its worst report, recorded on its own chain | Accepted | PLT · PROD |
 
 ## Reserved numbers
 

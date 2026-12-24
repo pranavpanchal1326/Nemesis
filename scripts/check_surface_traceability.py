@@ -209,6 +209,12 @@ UNSURFACED: dict[str, str] = {
         "API read rather than on the envelope, and the §E27 row for "
         "work_order_created already covers the card itself"
     ),
+    "cluster_severity_recorded": (
+        "on the incident's chain and in complaint_clusters.current_severity; the "
+        "work board reads it from GET /api/v1/work-orders. The report's own score "
+        "is the severity_scored row above, and it has no public shape on the "
+        "stream (ADR-0093)"
+    ),
     "budget_allocated": (
         "returned by GET /api/v1/work-orders/{id} and rendered by the budget entry "
         "surface from fixtures (§E28, M7); no screen binds the event, so a `stream` "

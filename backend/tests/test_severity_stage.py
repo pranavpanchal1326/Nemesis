@@ -42,7 +42,7 @@ from nemesis.severity.score import reproduce, reproduces
 from nemesis.severity.stage import severity_scoring_stage
 from nemesis.tenancy.context import tenant_scope
 from tests.conftest import postgres_required
-from tests.dedup_fixtures import BASE, PUNE_LAT, PUNE_LON, make_cluster
+from tests.dedup_fixtures import BASE, PUNE_LAT, PUNE_LON, make_incident_chain
 
 pytestmark = [postgres_required, pytest.mark.integration]
 
@@ -136,8 +136,8 @@ async def _submit(
     category: str = "pothole",
     cluster_id: uuid.UUID | None = None,
     report_count: int = 1,
-    first_reported: object = None,
-    last_reported: object = None,
+    first_reported: datetime | None = None,
+    last_reported: datetime | None = None,
 ) -> uuid.UUID:
     """A complaint chain through classification, projected, optionally clustered."""
     complaint_id = uuid.uuid4()
@@ -178,16 +178,15 @@ async def _submit(
         )
 
     if cluster_id is not None:
-        # Through the shared fixture rather than an inline ORM row: the cluster
-        # centroid is NOT NULL and a geography column, so a hand-built row fails
-        # on the constraint rather than on anything this file is about.
-        await make_cluster(
+        # An incident with a real chain, because scoring appends to it
+        # (ADR-0093) and the row is projected from it.
+        await make_incident_chain(
             session,
             tenant_id=tenant_id,
             cluster_id=cluster_id,
-            report_count=report_count,
-            last_reported=last_reported or BASE,
+            members=[complaint_id, *(uuid.uuid4() for _ in range(report_count - 1))],
             first_reported=first_reported or BASE,
+            last_reported=last_reported or BASE,
         )
         await store.append(
             entity_id=complaint_id,
@@ -622,6 +621,16 @@ async def test_the_rescore_sweep_escalates_a_cluster_that_turned_dense(
     assert breakdown["reason"] == "cluster_density"
     assert breakdown["density_multiplier"] == pytest.approx(1.5)
     assert reproduces(breakdown)
+    # The incident follows its report (ADR-0093), in the same transaction.
+    async with sessions() as session:
+        incident = (
+            await session.execute(
+                select(ComplaintCluster.current_severity).where(
+                    ComplaintCluster.tenant_id == tenant_id, ComplaintCluster.id == cluster_id
+                )
+            )
+        ).scalar_one()
+    assert incident == moved.after
     # Append-only: two scores on the chain, not one edited one.
     assert (await _events(sessions, tenant_id, complaint_id)).count("severity_scored") == 2
 

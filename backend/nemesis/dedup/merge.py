@@ -31,6 +31,7 @@ that had been written without it.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from typing import Any, Final
 
 from geoalchemy2 import Geometry
@@ -254,9 +255,11 @@ async def revert(
         session, tenant_id=tenant_id, complaint_id=complaint_id
     )
     replacement = new_cluster_id or uuid.uuid4()
-    policy_version = await _policy_version_of(
-        session, tenant_id=tenant_id, complaint_id=complaint_id
-    )
+    state = (
+        await replay_entity(
+            session, tenant_id=tenant_id, entity_type=COMPLAINT.value, entity_id=complaint_id
+        )
+    ).state
 
     return (
         EmittedEvent(
@@ -279,6 +282,7 @@ async def revert(
                 "longitude": longitude,
             },
         ),
+        *_carried_severity(state, complaint_id=complaint_id, cluster_id=replacement),
         _clustered(
             complaint_id=complaint_id,
             cluster_id=replacement,
@@ -288,7 +292,32 @@ async def revert(
             # chain in the revert event, which is where a reversal belongs.
             outcome=DedupOutcome.DISTINCT,
             confidence=None,
-            policy_version=policy_version,
+            policy_version=_policy_version_of(state),
+        ),
+    )
+
+
+def _carried_severity(
+    state: Mapping[str, Any], *, complaint_id: uuid.UUID, cluster_id: uuid.UUID
+) -> tuple[EmittedEvent, ...]:
+    """The report's existing score, on the chain of the incident it moves to.
+
+    The severity stage runs once per complaint, so nothing else would ever tell
+    the replacement incident what its only report scored (ADR-0093).
+    """
+    score = state.get("severity_score")
+    if score is None:
+        return ()
+    return (
+        EmittedEvent(
+            entity_type=CLUSTER,
+            entity_id=cluster_id,
+            event_type="cluster_severity_recorded",
+            payload={
+                "complaint_id": str(complaint_id),
+                "score": score,
+                "policy_version": state["severity_policy_version"],
+            },
         ),
     )
 
@@ -315,9 +344,7 @@ async def _coordinates_of(
     return float(row[0]), float(row[1])
 
 
-async def _policy_version_of(
-    session: AsyncSession, *, tenant_id: uuid.UUID, complaint_id: uuid.UUID
-) -> str:
+def _policy_version_of(state: Mapping[str, Any]) -> str:
     """The dedup policy version already stamped on this complaint.
 
     Reused rather than re-resolved, because a revert is a statement about a
@@ -325,10 +352,7 @@ async def _policy_version_of(
     with today's policy would make the log say the old merge was evaluated
     against a document that did not exist when it happened.
     """
-    result = await replay_entity(
-        session, tenant_id=tenant_id, entity_type=COMPLAINT.value, entity_id=complaint_id
-    )
-    stamped = result.state.get("dedup_policy_version")
+    stamped = state.get("dedup_policy_version")
     return stamped if isinstance(stamped, str) else _UNKNOWN_POLICY
 
 

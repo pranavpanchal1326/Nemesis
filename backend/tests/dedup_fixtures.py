@@ -28,6 +28,9 @@ from nemesis.db.models.complaint import (
 )
 from nemesis.dedup import corpus as corpus_module
 from nemesis.domain.lifecycle import ComplaintStatus
+from nemesis.events.store import EventStore
+from nemesis.projections.replay import replay_entity
+from nemesis.projections.writer import write_projection
 
 BASE = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
 #: Pune, matching the fixtures the Phase 8 tests already use.
@@ -186,6 +189,53 @@ async def make_cluster(
         )
     )
     return cluster_id
+
+
+async def make_incident_chain(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    cluster_id: uuid.UUID,
+    members: Sequence[uuid.UUID],
+    first_reported: datetime = BASE,
+    last_reported: datetime = BASE,
+) -> None:
+    """An incident built from its events and projected, the way dedup builds one.
+
+    ``make_cluster`` writes a row with no chain behind it, which is enough for a
+    query test and not for anything that appends to the incident: the next
+    projection would be replayed from a log that never created it.
+    """
+    store = EventStore(session)
+    await store.append(
+        entity_id=cluster_id,
+        event_type="cluster_created",
+        payload={
+            "seed_complaint_id": str(members[0]),
+            "latitude": PUNE_LAT,
+            "longitude": PUNE_LON,
+        },
+        tenant_id=tenant_id,
+        occurred_at=first_reported,
+    )
+    for count, member in enumerate(members[1:], start=2):
+        await store.append(
+            entity_id=cluster_id,
+            event_type="cluster_match_found",
+            payload={
+                "complaint_id": str(member),
+                "geo_distance_meters": 4.0,
+                "combined_confidence": 0.9,
+                "policy_version": "dedup_thresholds@1",
+                "report_count_after": count,
+            },
+            tenant_id=tenant_id,
+            occurred_at=last_reported,
+        )
+    projection = await replay_entity(
+        session, tenant_id=tenant_id, entity_type="complaint_cluster", entity_id=cluster_id
+    )
+    await write_projection(session, tenant_id=tenant_id, result=projection)
 
 
 async def make_member(
