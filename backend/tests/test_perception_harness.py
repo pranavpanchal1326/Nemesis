@@ -18,6 +18,7 @@ category with no evidence.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -32,10 +33,10 @@ from nemesis.perception.harness import (
     embed_specs,
     evaluate,
 )
-from nemesis.perception.scoring import Calibration
+from nemesis.perception.scoring import Calibration, CategoryVectors, Curves
 from tests.perception_fixtures import DictTextEncoder, axis, tilted
 
-NEUTRAL = Calibration(temperature=0.05, bias=0.0, abstain_below=0.0, min_margin=0.0)
+NEUTRAL = Curves(default=Calibration(temperature=0.05, bias=0.0, abstain_below=0.0, min_margin=0.0))
 
 
 def _prediction(
@@ -240,8 +241,8 @@ def test_a_perfectly_separable_corpus_scores_one() -> None:
         split="holdout",
         text_categories=categories,
         text_encoder=encoder,
-        calibration={},
-        default=NEUTRAL,
+        image_curves=NEUTRAL,
+        text_curves=NEUTRAL,
         image_weight=0.45,
     )
 
@@ -268,8 +269,8 @@ def test_the_harness_embeds_prompts_as_passages_and_queries_as_queries() -> None
         split="holdout",
         text_categories=categories,
         text_encoder=encoder,
-        calibration={},
-        default=NEUTRAL,
+        image_curves=NEUTRAL,
+        text_curves=NEUTRAL,
         image_weight=0.45,
     )
 
@@ -302,8 +303,8 @@ def test_an_example_this_run_cannot_read_is_skipped_not_counted_as_a_miss() -> N
         split="holdout",
         text_categories=categories,
         text_encoder=encoder,
-        calibration={},
-        default=NEUTRAL,
+        image_curves=NEUTRAL,
+        text_curves=NEUTRAL,
         image_weight=0.45,
     )
 
@@ -319,8 +320,8 @@ def test_evaluate_with_no_encoder_at_all_is_refused() -> None:
             examples,
             corpus=_corpus(*examples),
             split="holdout",
-            calibration={},
-            default=NEUTRAL,
+            image_curves=NEUTRAL,
+            text_curves=NEUTRAL,
             image_weight=0.45,
         )
 
@@ -350,8 +351,8 @@ def test_below_floor_lists_exactly_the_categories_under_the_gate_threshold() -> 
         split="holdout",
         text_categories=categories,
         text_encoder=encoder,
-        calibration={},
-        default=NEUTRAL,
+        image_curves=NEUTRAL,
+        text_curves=NEUTRAL,
         image_weight=0.45,
     )
 
@@ -502,11 +503,16 @@ def test_the_proposed_document_is_shaped_for_the_policy_api() -> None:
 
     document = PerceptionCalibration.model_validate(harness.calibration_document(fitted))
 
-    assert document.categories[0].category == "pothole"
-    assert document.categories[0].sample_size == 54
+    # Under `text`, because text is what it was fitted on. A photograph scored
+    # on this curve would be centred for the wrong encoder.
+    assert document.text is not None
+    assert document.text.categories[0].category == "pothole"
+    assert document.text.categories[0].sample_size == 54
+    assert document.image is None
+    assert document.categories == ()
 
 
-def test_calibration_from_round_trips_into_the_scorer_shape() -> None:
+def test_curves_from_round_trips_into_the_scorer_shape() -> None:
     fitted = (
         harness.FittedCategory(
             category="a",
@@ -521,11 +527,105 @@ def test_calibration_from_round_trips_into_the_scorer_shape() -> None:
             provenance="",
         ),
     )
-    curves = harness.calibration_from(fitted)
+    curves = harness.curves_from(fitted)
 
-    assert curves["a"] == Calibration(
+    assert curves.of("a") == Calibration(
         temperature=0.01, bias=-0.8, abstain_below=0.2, min_margin=0.05
     )
+
+
+def _fitted(category: str, *, positive: float, negative: float) -> harness.FittedCategory:
+    return harness.FittedCategory(
+        category=category,
+        temperature=round((positive - negative) / harness.TARGET_LOGIT_GAP, 6),
+        bias=-negative,
+        abstain_below=0.1,
+        min_margin=0.05,
+        sample_size=54,
+        positives=6,
+        mean_positive_similarity=positive,
+        mean_negative_similarity=negative,
+        provenance="test",
+    )
+
+
+def test_the_fallback_curve_sits_on_the_scale_of_the_fitted_ones() -> None:
+    fallback = harness.fallback_curve(
+        (_fitted("a", positive=0.84, negative=0.80), _fitted("b", positive=0.88, negative=0.82))
+    )
+
+    assert fallback.bias == pytest.approx(-0.81)
+    assert fallback.temperature == pytest.approx(0.05 / harness.TARGET_LOGIT_GAP)
+    assert fallback.abstain_below == 0.1
+    assert fallback.min_margin == 0.05
+
+
+def test_a_fallback_curve_needs_something_to_stand_between() -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        harness.fallback_curve(())
+
+
+def test_drift_is_silent_on_rounding_and_names_everything_else() -> None:
+    fitted = harness.curves_from(
+        (_fitted("a", positive=0.84, negative=0.80), _fitted("b", positive=0.88, negative=0.82))
+    )
+    curve = fitted.of("a")
+    assert harness.calibration_drift(fitted=fitted, shipped=fitted) == ()
+
+    rounded = Curves(
+        default=fitted.default,
+        per_category={**fitted.per_category, "a": replace(curve, bias=curve.bias + 5e-6)},
+    )
+    assert harness.calibration_drift(fitted=fitted, shipped=rounded) == ()
+
+    edited = Curves(
+        default=replace(fitted.default, bias=0.0),
+        per_category={"a": replace(curve, abstain_below=0.3), "c": curve},
+    )
+    findings = harness.calibration_drift(fitted=fitted, shipped=edited)
+    assert len(findings) == 4
+    assert any(item.startswith("b: fitted") for item in findings)
+    assert any(item.startswith("c: the template ships a curve") for item in findings)
+    assert any(item.startswith("(default): bias") for item in findings)
+    assert any(item.startswith("a: abstain_below") for item in findings)
+
+
+def test_a_template_shipping_no_text_curves_is_a_drift() -> None:
+    """What `nem f1` would have said before the template carried any."""
+    fitted = harness.curves_from((_fitted("a", positive=0.84, negative=0.80),))
+    assert harness.calibration_drift(fitted=fitted, shipped=NEUTRAL)
+
+
+def test_scoring_by_locale_uses_only_that_locales_prompts() -> None:
+    """The pipeline stage loads one locale's bundle; the pooled table does not."""
+    encoder = DictTextEncoder({"a en": axis(0), "b en": axis(1), "a mr": axis(1), "b mr": axis(0)})
+    examples = (_text_example("1", "a", "a en"),)
+    by_locale = {
+        locale: embed_specs(
+            tuple(
+                PromptSpec(category=category, prompts=(f"{category} {locale}",))
+                for category in ("a", "b")
+            ),
+            encoder=encoder,
+        )
+        for locale in ("en", "mr")
+    }
+
+    def _run(locales: dict[str, tuple[CategoryVectors, ...]]) -> str | None:
+        result = evaluate(
+            examples,
+            corpus=_corpus(*examples),
+            split="holdout",
+            text_categories_by_locale=locales,
+            text_encoder=encoder,
+            image_curves=NEUTRAL,
+            text_curves=NEUTRAL,
+            image_weight=0.45,
+        )
+        return result.predictions[0].predicted
+
+    assert _run(by_locale) == "a"
+    assert _run({"en": by_locale["mr"], "mr": by_locale["en"]}) == "b"
 
 
 # ---------------------------------------------------------------------------

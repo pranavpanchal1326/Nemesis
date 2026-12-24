@@ -72,7 +72,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
 from nemesis.perception.encoders import cosine
@@ -118,6 +118,22 @@ class Calibration:
     abstain_below: float = 0.0
     #: Required lead over the runner-up. Zero disables the check.
     min_margin: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class Curves:
+    """One modality's calibration: a curve per measured category, and the rest.
+
+    A type of its own so that ``decide`` takes two of them by name. The two
+    encoders' cosines share no scale, and a pair of loose arguments is how one
+    modality's fit ends up applied to the other.
+    """
+
+    default: Calibration
+    per_category: Mapping[str, Calibration] = field(default_factory=dict)
+
+    def of(self, category: str) -> Calibration:
+        return self.per_category.get(category, self.default)
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,9 +314,11 @@ def combine(
 
     weight = min(max(image_weight, 0.0), 1.0)
     keys = set(image.alternatives) | set(text.alternatives)
-    keys.update(key for key in (image.category, text.category) if key is not None)
-    # An abstention still carries a full distribution in `alternatives` plus its
-    # own top key, so no category is lost by either side declining to decide.
+    # `top_category`, not `category`. An abstention has a winner it declined to
+    # name, and `alternatives` is everything except that winner. When both sides
+    # abstained on the same category it appeared in neither, and the runner-up
+    # was claimed in its place.
+    keys.update(key for key in (_top(image), _top(text)) if key is not None)
     image_dist = _distribution(image)
     text_dist = _distribution(text)
 
@@ -351,8 +369,8 @@ def decide(
     image: ScoreResult | None,
     text: ScoreResult | None,
     *,
-    calibration: Mapping[str, Calibration],
-    default: Calibration,
+    image_curves: Curves,
+    text_curves: Curves,
     image_weight: float,
 ) -> Decision:
     """Fuse the modalities and apply the tenant's abstain rule to the result.
@@ -361,6 +379,15 @@ def decide(
     calibration entry.** Taking it per modality would abstain on a photograph
     that is ambiguous alone and decisive alongside the description — which is the
     case fusion exists for.
+
+    **The floor is the two modalities' floors, blended by the weight that blended
+    the confidences (ADR-0084).** A floor means something only against the
+    distribution it was set for, and the fused one is ``image_weight`` parts
+    photograph to the rest text. No other choice keeps both of these true: a
+    category each modality would claim alone is still claimed together, and one
+    neither would claim is not. The lead over the runner-up blends the same way.
+    When the two curves are equal, as in every document written before the
+    sections existed, this is that one floor.
     """
     fused = combine(image, text, image_weight=image_weight)
 
@@ -381,9 +408,14 @@ def decide(
             fused=fused,
         )
 
-    entry = calibration.get(fused.category or "", default)
+    floor, required_margin = _thresholds(
+        fused.category or "",
+        image_curves=image_curves if image is not None else None,
+        text_curves=text_curves if text is not None else None,
+        image_weight=image_weight,
+    )
 
-    if fused.category is None or fused.confidence < entry.abstain_below:
+    if fused.category is None or fused.confidence < floor:
         return Decision(
             category=None,
             confidence=fused.confidence,
@@ -391,12 +423,12 @@ def decide(
             abstained=True,
             abstain_reason=(
                 f"the best category reached {fused.confidence:.3f}, below the "
-                f"{entry.abstain_below:.3f} floor this tenant's approved calibration sets. "
+                f"{floor:.3f} floor this tenant's approved calibration sets. "
                 f"Parking the report for a human is the designed outcome, not a failure"
             ),
             fused=fused,
         )
-    if entry.min_margin > 0.0 and fused.margin < entry.min_margin:
+    if required_margin > 0.0 and fused.margin < required_margin:
         return Decision(
             category=None,
             confidence=fused.confidence,
@@ -404,7 +436,7 @@ def decide(
             abstained=True,
             abstain_reason=(
                 f"{fused.category!r} led the runner-up by {fused.margin:.3f}, under the "
-                f"{entry.min_margin:.3f} margin required. Two categories this close is a "
+                f"{required_margin:.3f} margin required. Two categories this close is a "
                 f"question for a human, not a coin flip"
             ),
             fused=fused,
@@ -419,17 +451,42 @@ def decide(
     )
 
 
+def _thresholds(
+    category: str,
+    *,
+    image_curves: Curves | None,
+    text_curves: Curves | None,
+    image_weight: float,
+) -> tuple[float, float]:
+    """The abstain floor and required lead for ``category``, for the evidence present."""
+    present = [curves.of(category) for curves in (image_curves, text_curves) if curves is not None]
+    if len(present) == 1:
+        return present[0].abstain_below, present[0].min_margin
+    image, text = present
+    weight = min(max(image_weight, 0.0), 1.0)
+    # Written as a step from one to the other so that equal curves give back
+    # exactly their own number, with no rounding for a stored document to notice.
+    return (
+        text.abstain_below + weight * (image.abstain_below - text.abstain_below),
+        text.min_margin + weight * (image.min_margin - text.min_margin),
+    )
+
+
+def _top(result: ScoreResult) -> str | None:
+    return result.top_category or result.category
+
+
 def _distribution(result: ScoreResult) -> dict[str, float]:
-    """A result's full probability map, winner included."""
+    """A result's full probability map, winner included.
+
+    The winner is read from ``top_category``, whether or not it was claimed. It
+    used to be recovered from an abstention as the highest raw cosine, which is
+    the winner only while every category shares one curve.
+    """
     full = dict(result.alternatives)
-    if result.category is not None:
-        full[result.category] = result.confidence
-    elif result.raw_similarities:
-        # An abstention has no `category`, but its top entry is still part of the
-        # distribution and dropping it would let the *other* modality win a
-        # fusion by default rather than on evidence.
-        top = max(result.raw_similarities, key=lambda key: result.raw_similarities[key])
-        full.setdefault(top, result.confidence)
+    top = _top(result)
+    if top is not None:
+        full[top] = result.confidence
     return full
 
 
@@ -455,6 +512,7 @@ __all__ = [
     "MIN_TEMPERATURE",
     "Calibration",
     "CategoryVectors",
+    "Curves",
     "Decision",
     "ScoreResult",
     "combine",

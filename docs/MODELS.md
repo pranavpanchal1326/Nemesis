@@ -90,7 +90,7 @@ nem f1
 
 | Model | What was measured | Result |
 |---|---|---|
-| **multilingual-e5-small** | Per-category precision/recall/F1 over a stratified held-out set of authored citizen-voice complaints in `en`/`hi`/`mr` | macro **F1 0.595**, micro 0.629, coverage 0.72; p95 44 ms per example against §27.1's 10 s budget |
+| **multilingual-e5-small** | Per-category precision/recall/F1 over a stratified held-out set of authored citizen-voice complaints in `en`/`hi`/`mr` | macro **F1 0.595**, micro 0.629, coverage 0.72, on the curves a new municipality is provisioned with (ADR-0084); 0.677 when each report is scored on its own language's prompts, as the pipeline does; p95 67 ms per example against §27.1's 10 s budget |
 | **BlazeFace short-range** | §22.1 distant-face recall as a function of face width, on a controlled stimulus in a 640×480 frame | **recall 1.00 at 80 px, 0.00 at 72 px** on its own — 12.5% of that frame, not a size; with `trust/tiling.py`, 1.00 from 20 px in any frame |
 | **CLIP ViT-B-32** | *Accuracy not measured.* No licence-clean corpus of photographed civic defects exists here, and scoring against rendered scenes would measure the renderer. The gate does prove the tower runs end to end on a real submission | — |
 

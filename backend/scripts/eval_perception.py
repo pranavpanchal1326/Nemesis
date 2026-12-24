@@ -14,20 +14,24 @@ and writes ``docs/reports/perception-f1.json`` and ``docs/reports/perception-f1.
    from the corpus file alone, so re-running this on another machine produces
    the same two sets.
 2. Embeds the tenant template's prompt sets with the real encoders.
-3. Fits a per-category temperature, bias and abstain floor on the **calibration**
-   split — the "per-tenant, per-category confidence calibration derived from
-   measured curves" the phase ships — and writes the fitted document out in the
-   shape the policy API accepts, so an operator proposes it rather than this
-   script deploying it.
-4. Scores the **held-out** split twice: once with the tenant template's document
-   defaults (the baseline a new tenant actually gets) and once with the fitted
-   curves. Both numbers are published; a fit that made things worse is a fact
-   about the fit.
-5. Measures distant-face recall against the registered MediaPipe detector, which
+3. Provisions a real tenant from the template, in a transaction that is rolled
+   back, and reads the calibration that tenant resolves. **That is what the
+   headline number is measured with**: the curves a new city is governed by, and
+   not the ones this script would like it to have.
+4. Fits a per-category temperature, bias and abstain floor on the **calibration**
+   split, writes the fitted document out in the shape the policy API accepts, and
+   compares it with what the template ships. A difference is ``FIT DRIFT``.
+5. Scores the **held-out** split three times: with the shipped curves, with the
+   document defaults (a city provisioned without this template), and with the
+   shipped curves again but one locale's prompts per report, which is how the
+   pipeline stage scores. All three are published.
+6. Measures distant-face recall against the registered MediaPipe detector, which
    is Phase 0's carried-forward §22.1 question and is explicitly *not* discharged
    by Phase 8's "a face was blurred".
-6. Writes the JSON and the Markdown, prints the table, and exits non-zero only
-   if it could not measure — never because the number was disappointing. Whether
+7. Writes the JSON and the Markdown, prints the table, and exits non-zero only
+   if it could not measure or the template has drifted from the fit — never
+   because the number was disappointing. A drifted run still writes its files,
+   because the proposed document is what repairs it. Whether
    a disappointing number blocks the phase is ``scripts/gate_phase9.py``'s
    decision, and it belongs there: this program's job is to be honest, not to be
    the judge of its own output.
@@ -43,23 +47,33 @@ do not name the checkpoints ``docs/MODELS.md`` declares.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
+import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
 from nemesis.config import get_settings
+from nemesis.control_plane import templates
+from nemesis.control_plane.provisioning import provision
+from nemesis.control_plane.schemas import ProvisioningRequest, TenantSpec
 from nemesis.perception import corpus as corpus_module
-from nemesis.perception import harness
+from nemesis.perception import harness, prompts
+from nemesis.perception.calibration import image_curves, text_curves
 from nemesis.perception.encoders import (
     EncoderKind,
     active_image_encoder,
     active_text_encoder,
     active_transcriber,
 )
-from nemesis.perception.scoring import Calibration
+from nemesis.policy.documents import PerceptionCalibration
+from nemesis.policy.resolver import RESOLVER
+from nemesis.tenancy.context import tenant_scope
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 REPORTS = ROOT / "docs" / "reports"
@@ -152,24 +166,54 @@ PROMPT_PASS: tuple[str, ...] = (
 )
 
 
-def _calibration_defaults() -> tuple[dict[str, Calibration], Calibration, float]:
-    """The tenant-template defaults, read from the policy document's own defaults.
+async def _provisioned(
+    template: str, locales: Sequence[str]
+) -> tuple[PerceptionCalibration, str, dict[str, prompts.PromptBundle]]:
+    """What a city provisioned from ``template`` a moment ago classifies with.
 
-    Read off ``PerceptionCalibration`` rather than retyped, so the baseline this
-    report publishes is the baseline a tenant with no approved document actually
-    gets. A constant here would drift from the document the first time somebody
-    changed a default, and the report would keep claiming the old one.
+    Its resolved calibration, that document's stamp, and the text prompts it
+    would load for each locale. Through ``control_plane.provision`` and the
+    policy resolver rather than off the template file, for the reason
+    ``eval_dedup`` gives: a template whose document never reached the tenant
+    would otherwise publish a number no city gets. The transaction is rolled
+    back, so there is nothing to tear down.
     """
-    from nemesis.policy.documents import PerceptionCalibration
-
-    document = PerceptionCalibration()
-    default = Calibration(
-        temperature=document.default_temperature,
-        bias=0.0,
-        abstain_below=document.default_abstain_below,
-        min_margin=document.default_min_margin,
-    )
-    return {}, default, document.image_weight
+    # Every language the template speaks, whichever were asked for: provisioning
+    # refuses a tenant that has not declared one of them.
+    spoken = templates.load(template).locales
+    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+            result = await provision(
+                session,
+                request=ProvisioningRequest(
+                    tenant=TenantSpec(
+                        slug=f"f1-eval-{uuid.uuid4().hex[:12]}",
+                        name="Perception evaluation (scratch)",
+                        locales=spoken,
+                        primary_locale=spoken[0],
+                    ),
+                    template=template,
+                ),
+            )
+            with tenant_scope(result.tenant_id):
+                resolved = await RESOLVER.perception_calibration(
+                    session, tenant_id=result.tenant_id
+                )
+                bundles = {
+                    locale: await prompts.load_bundle(
+                        session,
+                        tenant_id=result.tenant_id,
+                        locale=locale,
+                        encoder=prompts.ENCODER_TEXT,
+                        fallback_locales=spoken,
+                    )
+                    for locale in locales
+                }
+            await session.rollback()
+    finally:
+        await engine.dispose()
+    return resolved.body, resolved.stamp, bundles
 
 
 def _install_encoders() -> None:
@@ -222,7 +266,14 @@ def run(
     )
 
     categories = harness.embed_specs(specs, encoder=text_encoder)
-    empty_calibration, default, image_weight = _calibration_defaults()
+    document, stamp, bundles = asyncio.run(_provisioned(template, chosen_locales))
+    shipped = text_curves(document)
+    defaults = PerceptionCalibration()
+    print(
+        f"calibration: a fresh {template!r} tenant resolves {stamp}, with "
+        f"{len(shipped.per_category)} text curve(s)",
+        flush=True,
+    )
 
     print(f"fitting calibration on {len(calibration_split)} example(s)...", flush=True)
     fitted = harness.fit(
@@ -243,21 +294,44 @@ def run(
         split="holdout",
         text_categories=categories,
         text_encoder=text_encoder,
-        calibration=empty_calibration,
-        default=default,
-        image_weight=image_weight,
+        image_curves=image_curves(defaults),
+        text_curves=text_curves(defaults),
+        image_weight=defaults.image_weight,
     )
 
-    print("scoring the same examples with the fitted curves...", flush=True)
+    print("scoring the same examples with the shipped curves...", flush=True)
     measured = harness.evaluate(
         holdout,
         corpus=labelled,
         split="holdout",
         text_categories=categories,
         text_encoder=text_encoder,
-        calibration=harness.calibration_from(fitted),
-        default=default,
-        image_weight=image_weight,
+        image_curves=image_curves(document),
+        text_curves=shipped,
+        image_weight=document.image_weight,
+    )
+    as_served = harness.evaluate(
+        holdout,
+        corpus=labelled,
+        split="holdout",
+        text_categories_by_locale={
+            locale: harness.embed_specs(
+                [
+                    harness.PromptSpec(
+                        category=item.category,
+                        prompts=tuple(item.prompts),
+                        negative_prompts=tuple(item.negative_prompts),
+                    )
+                    for item in bundle.sets
+                ],
+                encoder=text_encoder,
+            )
+            for locale, bundle in bundles.items()
+        },
+        text_encoder=text_encoder,
+        image_curves=image_curves(document),
+        text_curves=shipped,
+        image_weight=document.image_weight,
     )
 
     # The §43.2 work list, on the split the curves were already fitted on. Never
@@ -268,9 +342,9 @@ def run(
         split="calibration",
         text_categories=categories,
         text_encoder=text_encoder,
-        calibration=harness.calibration_from(fitted),
-        default=default,
-        image_weight=image_weight,
+        image_curves=image_curves(document),
+        text_curves=shipped,
+        image_weight=document.image_weight,
     )
 
     # §27.1 for all three models, not just the one the corpus happens to
@@ -291,12 +365,16 @@ def run(
         corpus_description=labelled.description,
         template=template,
         calibration_source=(
-            f"fitted on the {len(calibration_split)}-example calibration split of "
-            f"{labelled.corpus_id}"
+            f"`{stamp}`, as a tenant provisioned from the `{template}` template "
+            f"resolves it; its text curves were fitted on the "
+            f"{len(calibration_split)}-example calibration split of {labelled.corpus_id}"
         ),
+        prompts_fingerprint=harness.prompts_fingerprint(template, encoder="text"),
+        drift=harness.calibration_drift(fitted=harness.curves_from(fitted), shipped=shipped),
         latency_budget_seconds=get_settings().perception.latency_budget_seconds,
         holdout=measured,
         baseline=baseline,
+        as_served=as_served,
         worklist=worklist,
         per_model_latency=per_model_latency,
         calibration_split_size=len(calibration_split),
@@ -499,11 +577,33 @@ def _markdown(report: harness.Report) -> str:
     add("")
     if report.baseline is not None:
         add(
-            f"At the tenant template's **document defaults**, the same held-out examples "
-            f"score macro F1 {report.baseline.macro_f1:.3f} at coverage "
-            f"{report.baseline.coverage:.2f}. The fitted curves are what the difference "
-            f"buys, and they are a proposal for an approver rather than a deployment."
+            f"That is the calibration a new `{report.template}` city is provisioned with "
+            f"(ADR-0084). At the **document defaults**, which a city provisioned without "
+            f"the template gets, the same held-out examples score macro F1 "
+            f"{report.baseline.macro_f1:.3f} at coverage {report.baseline.coverage:.2f}."
         )
+        add("")
+    if report.as_served is not None:
+        served = report.as_served
+        add(
+            "The table scores each report against every locale's prompts at once, so that "
+            "one number per category has the whole held-out set behind it. The pipeline "
+            "scores a report against **its own locale's prompts only**. Measured that way, "
+            f"with the same curves: macro F1 **{served.macro_f1:.3f}** at coverage "
+            f"{served.coverage:.2f} ("
+            + ", ".join(f"`{key}` {value:.3f}" for key, value in served.per_locale.items())
+            + "). No setting was chosen from either held-out number."
+        )
+        add("")
+    if report.drift:
+        add(
+            "**The template has drifted from the fit.** The calibration half no longer "
+            "gives the curves the template ships, so the numbers above are not about a "
+            "calibration that was fitted on this corpus and these prompts:"
+        )
+        add("")
+        for finding in report.drift:
+            add(f"- {finding}")
         add("")
     add("### Reading the columns")
     add("")
@@ -731,8 +831,14 @@ def main() -> int:
         for truth, predicted, count in report.worklist.confusions[:12]:
             print(f"  {truth} -> {predicted} x{count}")
 
+    if report.as_served is not None:
+        print(
+            f"one locale's prompts per report, as the pipeline scores: macro F1 "
+            f"{report.as_served.macro_f1:.3f} · coverage {report.as_served.coverage:.2f}"
+        )
+
     if args.print_only:
-        return 0
+        return _drift_exit(report)
 
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
@@ -752,7 +858,25 @@ def main() -> int:
     print(f"\nwrote {out / JSON_REPORT.name}")
     print(f"wrote {out / MARKDOWN_REPORT.name}")
     print(f"wrote {out / PROPOSED_CALIBRATION.name}")
-    return 0
+    return _drift_exit(report)
+
+
+def _drift_exit(report: harness.Report) -> int:
+    if not report.drift:
+        return 0
+    print(
+        f"FIT DRIFT: the {report.template!r} template does not ship the curves the "
+        f"calibration half fits:",
+        file=sys.stderr,
+    )
+    for finding in report.drift:
+        print(f"  {finding}", file=sys.stderr)
+    print(
+        f"copy {PROPOSED_CALIBRATION.name} into the template's perception_calibration "
+        f"policy, bump the template version and run this again",
+        file=sys.stderr,
+    )
+    return 1
 
 
 if __name__ == "__main__":
