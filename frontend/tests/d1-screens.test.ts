@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { SeverityWhy } from "@/citizen/SeverityWhy";
 import {
   closedBy,
   conditions,
@@ -28,6 +31,7 @@ import {
   type QueueCard,
   type QueuePage,
 } from "@/console/work/board";
+import type { Complaint } from "@/lib/api/complaints";
 import { explain } from "@/lib/severity-breakdown";
 
 /**
@@ -327,6 +331,24 @@ describe("grants and delegation", () => {
         now,
       ),
     ).toBe("revoked");
+  });
+});
+
+describe("the citizen's severity badge", () => {
+  it.each([
+    [9.1, "critical"],
+    [6.4, "high"],
+    [4, "medium"],
+    [1.2, "low"],
+  ])("bands a stored score of %s as %s, and prints the score as stored", (stored, level) => {
+    const html = renderToStaticMarkup(
+      createElement(SeverityWhy, {
+        complaint: { severity_score: stored } as Complaint,
+        strings: { locale: "en", namespace: "common", bundle: {}, missing: new Set<string>() },
+      }),
+    );
+    expect(html).toContain(`data-severity="${level}"`);
+    expect(html).toContain(stored.toFixed(2));
   });
 });
 

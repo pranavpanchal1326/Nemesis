@@ -5,7 +5,7 @@ import { useState } from "react";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import type { Complaint } from "@/lib/api/complaints";
 import { notTranslatable, t, type Strings } from "@/lib/i18n/strings";
-import { levelFor } from "@/lib/severity";
+import { levelForEventScore } from "@/lib/severity";
 import { explain, type Explanation } from "@/lib/severity-breakdown";
 
 import "./citizen.css";
@@ -71,7 +71,7 @@ export function SeverityWhy({
   return (
     <div className="severity-why" data-state="scored">
       <span className="severity-why__label type-micro">{t(strings, "severity.label")}</span>
-      <SeverityBadge level={levelFor(score)} score={score} strings={strings} />
+      <SeverityBadge level={levelForEventScore(score)} score={score} strings={strings} />
 
       <button
         type="button"

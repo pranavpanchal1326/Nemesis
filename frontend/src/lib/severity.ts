@@ -16,10 +16,11 @@
  * and §E9.4 rule 3 is explicit that the severity a badge shows and the glaze a
  * shader fires must be the same decision, not merely the same colour.
  *
- * The band edges are on the 0–100 scale `ComplaintRead.severity_score` uses.
- * `severity_scored`'s event payload is on 0–10 (`catalog.py`), so a caller
- * holding an event score converts before calling — `levelForEventScore()` does
- * exactly that, and exists so the factor of ten is written down once.
+ * The band edges are on 0–100, the scale the clay layer's `severityScore`
+ * uses. Everything the server sends is on 0–10: the `severity_scored` event,
+ * and `ComplaintRead.severity_score` and the work queue's `severity`, which are
+ * projected from it unchanged. A caller holding a server score therefore uses
+ * `levelForEventScore()`, which exists so the factor of ten is written down once.
  */
 
 import type { SeverityLevel } from "@/design/generated/tokens";
@@ -32,7 +33,7 @@ export const SEVERITY_BANDS = [
   { atLeast: 0, level: "low" },
 ] as const satisfies readonly { atLeast: number; level: SeverityLevel }[];
 
-/** `severity_score` on a complaint read: 0–100. */
+/** A score already on the frontend's 0–100 scale. A server score is not. */
 export function levelFor(score: number): SeverityLevel {
   for (const band of SEVERITY_BANDS) {
     if (score >= band.atLeast) return band.level;
@@ -41,15 +42,15 @@ export function levelFor(score: number): SeverityLevel {
 }
 
 /**
- * The factor between the two scales the system uses for one number.
+ * The factor between the server's scale and the frontend's.
  *
- * `SeverityScoredV1.score` is `ge=0.0, le=10.0`; `ComplaintRead.severity_score`
- * is 0–100. That is a backend inconsistency rather than a frontend one, and
- * this constant is where the frontend agrees to know about it exactly once.
+ * `SeverityScoredV1.score` is `ge=0.0, le=10.0`, and every read model copies it
+ * as it is. The 0–100 scale is the frontend's own, and this constant is where
+ * the two meet exactly once.
  */
 export const EVENT_SCORE_SCALE = 10;
 
-/** `severity_scored.score` off the event stream: 0–10 (`catalog.py`). */
+/** Any score the server sent, from an event or a read model: 0–10 (`catalog.py`). */
 export function levelForEventScore(score: number): SeverityLevel {
   return levelFor(score * EVENT_SCORE_SCALE);
 }
