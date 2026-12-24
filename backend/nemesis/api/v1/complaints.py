@@ -70,6 +70,7 @@ from nemesis.observability import metrics
 from nemesis.observability.logging import get_correlation_id
 from nemesis.pipeline.tasks import dispatch_pipeline
 from nemesis.policy.resolver import RESOLVER
+from nemesis.realtime.handles import report_handle
 from nemesis.tenancy.context import tenant_scope
 from nemesis.trust import exif
 
@@ -218,6 +219,7 @@ async def submit_complaint(
         # append that just happened; reading `event_chain_heads` again to
         # recover it would be a round trip for a value this request computed.
         "chain_hash": receipt.chain_hash,
+        "stream_handle": report_handle(receipt.complaint_id),
     }
     response = Response(
         content=_json(body),
@@ -322,7 +324,9 @@ async def get_complaint(
 
     Coordinates come out through ``ST_Y``/``ST_X`` rather than being carried in a
     parallel pair of float columns, so there is exactly one authoritative
-    position per complaint and no way for the two to disagree.
+    position per complaint and no way for the two to disagree. They are coarsened
+    in ``ComplaintResponse.from_row``: the exact point does not leave on a route
+    whose only gate is the id (ADR-0089).
 
     ``work_order_id`` is resolved by a correlated subquery. §26.2 lists the field
     and it is not a complaint column — a complaint reaches its work order through
@@ -532,6 +536,7 @@ async def get_complaint_history(
     response.headers["Cache-Control"] = "no-store"
     return ComplaintHistory(
         complaint_id=complaint_id,
+        stream_handle=report_handle(complaint_id),
         chain_head=str(head.head_hash),
         chain_head_sequence=int(head.sequence),
         events=[_to_history_event(row) for row in rows],

@@ -45,10 +45,11 @@ Exactly one entry will have `status: published`. That is the exam. Note its
 Read what it actually asks:
 
 ```bash
-curl -s "http://localhost:8000/api/v1/control-plane/simulations/evaluation-sets/<CODE>/labels" -H "X-Tenant-Id: <TENANT>"
+curl -s "http://localhost:8000/api/v1/control-plane/simulations/evaluation-sets/<CODE>/labels" -H "X-Tenant-Id: <TENANT>" -H "X-Control-Plane-Token: $NEMESIS_CONTROL_PLANE_TOKEN"
 ```
 
-Each label names a complaint, a written `rationale`, and the expectations a
+This read needs `simulation:read`, or the control-plane token as above, because it
+lists report ids and an id opens its report (ADR-0089). Each label names a complaint, a written `rationale`, and the expectations a
 candidate has to satisfy. If a label looks wrong, that is a finding about the
 set — see "The set itself is wrong" below — not a reason to bypass it.
 

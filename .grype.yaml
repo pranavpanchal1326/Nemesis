@@ -259,11 +259,6 @@ ignore:
   # file. OpenCV opens no file here; if that ever changes, this entry goes first.
   - { vulnerability: CVE-2026-154752, package: { name: ffmpeg, type: binary, location: "**/opencv_contrib_python.libs/**" } }
 
-  # Added 2026-12-24. A crafted ASF or WMV file overflows the ASF demuxer's stack.
-  # opencv-contrib-python 5.1.0.95 was still the newest release that day.
-  # CVE-2026-154752 (High) ffmpeg — fixed in FFmpeg 9.0.3, not yet in any opencv wheel
-  - { vulnerability: CVE-2026-154752, package: { name: ffmpeg, type: binary, location: "**/opencv_contrib_python.libs/**" } }
-
   # 3b. libavfilter, through FFmpeg 9.1 — both copies. Added 2026-12-19.
   #
   # Each is a bug inside one named filter, and a filter runs only when a graph

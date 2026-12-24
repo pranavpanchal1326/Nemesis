@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery, type Query, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useStore } from "zustand/react";
 
 import { realtimeStore, type TransportState } from "@/lib/realtime/store";
@@ -71,6 +71,44 @@ export function isPollingTransport(transport: TransportState): boolean {
 export const complaintKey = (complaintId: string) => ["complaint", complaintId] as const;
 export const complaintHistoryKey = (complaintId: string) =>
   ["complaint", complaintId, "history"] as const;
+
+/** Whether this read has answered, and with a body about `handle`. */
+function isAbout(query: Query, handle: string): boolean {
+  if (query.queryKey[0] !== "complaint") return false;
+  const data = query.state.data as Pick<Complaint, "stream_handle"> | undefined;
+  return data?.stream_handle === handle;
+}
+
+/**
+ * Refetch every read of the report the stream calls `handle` — ADR-0089.
+ *
+ * The stream does not say a report's id, because the id opens the report. Both
+ * reads say the handle beside the id, so the cache already holds the join for
+ * every report on screen, and nothing else needs it. A handle no read has
+ * mentioned belongs to somebody else's report, a cluster or a job, and there is
+ * nothing here to refetch.
+ *
+ * **Except in the moment before a first read answers.** The cache cannot yet say
+ * whose handle it is, and dropping the hint would leave a screen showing a state
+ * from before the event. So a first read in flight is waited for, not restarted
+ * (React Query joins the request when there is no data yet), and asked again.
+ */
+export async function refetchReport(client: QueryClient, handle: string): Promise<void> {
+  const cache = client.getQueryCache();
+  const about = () => cache.findAll({ predicate: (query) => isAbout(query, handle) });
+
+  if (about().length === 0) {
+    await client.refetchQueries({
+      predicate: ({ queryKey, state }) =>
+        queryKey[0] === "complaint" && state.data === undefined && state.fetchStatus === "fetching",
+    });
+  }
+
+  // By id rather than by query: the ledger and the projection share a prefix,
+  // and one of them naming the handle is enough to refresh both.
+  const ids = new Set(about().map((query) => String(query.queryKey[1])));
+  await Promise.all([...ids].map((id) => client.refetchQueries({ queryKey: complaintKey(id) })));
+}
 
 function usePollInterval(): number | false {
   const transport = useStore(realtimeStore, (state) => state.transport);

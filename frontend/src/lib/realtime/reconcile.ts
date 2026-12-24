@@ -26,6 +26,8 @@ import { realtimeStore } from "./store";
  * priority for a surface someone is looking at.
  */
 
+/** `entityId` is the envelope's own: for a report, its handle and not its id
+ *  (ADR-0089). */
 export type Refetch = (entityId: string) => Promise<void>;
 
 export interface ReconcilerOptions {

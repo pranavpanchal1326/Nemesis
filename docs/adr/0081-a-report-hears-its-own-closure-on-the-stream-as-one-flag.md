@@ -124,6 +124,9 @@ missing was one field.
 
 ## Found while deciding this — not decided here
 
+> **Decided in ADR-0089, 2026-12-24.** The stream now carries a handle, and the
+> figure is scoped to that handle. The text below is the finding as it stood.
+
 **Report ids are on the public stream, and a report id opens the report.** Every
 complaint-chain envelope carries the report's UUID as `entity_id`, and
 `/ws/pipeline-events` needs only a tenant id. `GET /complaints/{id}` and

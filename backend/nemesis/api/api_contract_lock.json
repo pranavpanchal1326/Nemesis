@@ -73,6 +73,10 @@
           "required": true,
           "type": "string"
         },
+        "stream_handle": {
+          "required": true,
+          "type": "string"
+        },
         "version": {
           "required": false,
           "type": "integer"
@@ -111,6 +115,10 @@
         "offset": {
           "required": true,
           "type": "integer"
+        },
+        "stream_handle": {
+          "required": true,
+          "type": "string"
         },
         "total": {
           "required": true,

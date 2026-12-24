@@ -55,6 +55,7 @@ from nemesis.domain.lifecycle import (
 from nemesis.outbox.relay import drain_once
 from nemesis.policy.documents import ClosurePolicy
 from nemesis.policy.resolver import RESOLVER
+from nemesis.realtime.handles import report_handle
 from nemesis.tenancy.context import tenant_scope
 from tests.closure_fixtures import (
     activate_closure_policy,
@@ -945,12 +946,12 @@ async def test_each_report_hears_how_its_own_closure_ended(
 ) -> None:
     """ADR-0081, asserted on what the relay hands the socket.
 
-    A figure that follows one report holds that report's id, and
+    A figure that follows one report knows that report's handle, and
     ``citizen_confirmed`` names the work order, so the figure can only hear the
     closure on the report's own chain. Before ADR-0081 that envelope arrived
     empty. Two jobs go through the real writer and the real relay, one answered
     and one left to expire, and every report in each cluster is told which: on
-    its own id, with ``auto_confirmed`` and nothing else, at the same instant as
+    its own handle, with ``auto_confirmed`` and nothing else, at the same instant as
     the job's ``citizen_confirmed``. That shared timestamp is the pairing the ADR
     says the stream exposed before this field did.
     """
@@ -1007,7 +1008,7 @@ async def test_each_report_hears_how_its_own_closure_ended(
                 envelope
                 for envelope in relayed
                 if envelope["event_type"] == "complaint_closure_recorded"
-                and envelope["entity_id"] == report
+                and envelope["entity_id"] == report_handle(uuid.UUID(report))
             ]
             assert {envelope["entity_type"] for envelope in told} == {"complaint"}
             # `verified` first, which is no ending, and then the ending itself.

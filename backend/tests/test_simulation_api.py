@@ -121,6 +121,18 @@ async def test_reading_runs_needs_no_token(
     assert response.json() == []
 
 
+@pytest.mark.parametrize("path", [f"/runs/{uuid.uuid4()}", "/evaluation-sets/ward-review/labels"])
+async def test_a_read_that_names_reports_needs_simulation_read(
+    api_client: AsyncClient, tenant_id: uuid.UUID, path: str
+) -> None:
+    """ADR-0089. A stored report lists the complaints a candidate would have
+    treated differently and a set lists the ones it judges, and a complaint's id
+    is all it takes to read the complaint."""
+    response = await api_client.get(f"{BASE_URL}{path}", headers=headers(tenant_id))
+    assert response.status_code == 403
+    assert response.json()["required_permission"] == "simulation:read"
+
+
 # ---------------------------------------------------------------------------
 # Running
 # ---------------------------------------------------------------------------
@@ -151,7 +163,8 @@ async def test_a_backtest_produces_a_stored_report(
     assert body["certificate"] is None, "nothing claimed about activation without certify"
 
     fetched = await api_client.get(
-        f"{BASE_URL}/runs/{body['run']['id']}", headers=headers(tenant_id)
+        f"{BASE_URL}/runs/{body['run']['id']}",
+        headers=headers(tenant_id, token=CONTROL_PLANE_TOKEN),
     )
     assert fetched.status_code == 200
     assert fetched.json()["report"] == body["run"]["report"]
@@ -221,7 +234,9 @@ async def test_another_tenants_run_is_a_404_not_a_403(
     )
     run_id = created.json()["run"]["id"]
 
-    response = await api_client.get(f"{BASE_URL}/runs/{run_id}", headers=headers(other_tenant_id))
+    response = await api_client.get(
+        f"{BASE_URL}/runs/{run_id}", headers=headers(other_tenant_id, token=CONTROL_PLANE_TOKEN)
+    )
     assert response.status_code == 404
 
 
@@ -322,7 +337,7 @@ async def test_a_published_set_appears_in_the_listing(
 
     listing = await api_client.get(f"{BASE_URL}/evaluation-sets", headers=headers(tenant_id))
     labels = await api_client.get(
-        f"{BASE_URL}/evaluation-sets/ward-review/labels", headers=headers(tenant_id)
+        f"{BASE_URL}/evaluation-sets/ward-review/labels", headers=authorised
     )
 
     assert listing.status_code == 200
@@ -335,7 +350,8 @@ async def test_an_unknown_evaluation_set_is_a_404(
     api_client: AsyncClient, tenant_id: uuid.UUID
 ) -> None:
     response = await api_client.get(
-        f"{BASE_URL}/evaluation-sets/nope/labels", headers=headers(tenant_id)
+        f"{BASE_URL}/evaluation-sets/nope/labels",
+        headers=headers(tenant_id, token=CONTROL_PLANE_TOKEN),
     )
     assert response.status_code == 404
     assert response.json()["type"].endswith("/not-found")
