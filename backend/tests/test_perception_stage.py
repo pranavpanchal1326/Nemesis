@@ -706,9 +706,9 @@ async def test_a_harness_fitted_calibration_can_be_approved_and_changes_the_deci
     # `calibration_document` rather than hand-written, so a change to the
     # harness's output shape fails here rather than in an operator's console.
     proposed = harness.calibration_document(
-        (
+        tuple(
             harness.FittedCategory(
-                category="pothole",
+                category=category,
                 # **Both numbers matter and the temperature is the load-bearing
                 # one.** The fake encoder's prompt vectors are orthogonal, so at
                 # the document default of 0.05 the softmax saturates to a
@@ -717,6 +717,11 @@ async def test_a_harness_fitted_calibration_can_be_approved_and_changes_the_deci
                 # passed the activation and then classified anyway, proving
                 # nothing. A temperature of 10.0 flattens the same two
                 # similarities to ~0.52, which the floor below then refuses.
+                #
+                # **Both categories, because the document's default is fitted
+                # too.** Left out, garbage_pile would be scored on a default
+                # centred for e5's cosines, and an orthogonal vector is far
+                # enough below that centre to saturate the softmax again.
                 temperature=10.0,
                 bias=0.0,
                 abstain_below=0.9,
@@ -726,7 +731,8 @@ async def test_a_harness_fitted_calibration_can_be_approved_and_changes_the_deci
                 mean_positive_similarity=0.84,
                 mean_negative_similarity=0.81,
                 provenance="fitted by the validation harness on the calibration split",
-            ),
+            )
+            for category in ("pothole", "garbage_pile")
         )
     )
 
