@@ -23,6 +23,7 @@ from nemesis.events.store import EventStore
 from nemesis.ingest.service import Submission, submit
 from nemesis.outbox import writer as outbox
 from nemesis.outbox.relay import drain_once
+from nemesis.realtime.handles import report_handle
 from nemesis.tenancy.context import tenant_scope
 from tests.conftest import postgres_required
 
@@ -72,7 +73,8 @@ async def test_a_committed_event_is_enqueued_and_relayed(
     published_tenant, envelope = channel.published[0]
     assert published_tenant == tenant_id
     assert envelope["event_type"] == "complaint_submitted"
-    assert envelope["entity_id"] == str(complaint_id)
+    # Under its handle, not under the id that opens it (ADR-0089).
+    assert envelope["entity_id"] == report_handle(complaint_id)
     assert envelope["cursor"] > 0
 
     with tenant_scope(tenant_id):

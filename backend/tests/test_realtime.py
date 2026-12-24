@@ -14,6 +14,7 @@ import contextlib
 import json
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
@@ -202,6 +203,43 @@ def test_published_coordinates_are_coarsened() -> None:
     # number it can place on a map.
     assert isinstance(centroid["lat"], float)
     assert GPS_DECIMALS == 3
+
+
+def _named(entity_type: str, entity_id: uuid.UUID) -> str:
+    fields: dict[str, Any] = {
+        "event_type": "complaint_submitted",
+        "sequence": 1,
+        "occurred_at": datetime(2026, 12, 24, tzinfo=UTC),
+        "payload": {},
+        "cursor": 1,
+    }
+    built = build_envelope(entity_type=entity_type, entity_id=entity_id, **fields)
+    return str(built["entity_id"])
+
+
+def test_a_report_is_broadcast_under_a_handle_and_never_its_id() -> None:
+    """ADR-0089. The id is the capability to read the report (ADR-0043)."""
+    report = uuid.uuid4()
+    handle = _named("complaint", report)
+
+    assert str(report) not in handle
+    assert report.hex not in handle
+    with pytest.raises(ValueError, match="badly formed"):
+        uuid.UUID(handle)
+
+    # Stable, so a page can recognise its own report...
+    assert handle == _named("complaint", report)
+    # ...and nobody else's.
+    assert handle != _named("complaint", uuid.uuid4())
+
+
+def test_only_a_cluster_and_a_work_order_are_named_by_their_own_id() -> None:
+    """Default deny. A chain published later goes out under a handle until
+    somebody decides its id opens nothing."""
+    entity = uuid.uuid4()
+    assert _named("complaint_cluster", entity) == str(entity)
+    assert _named("work_order", entity) == str(entity)
+    assert str(entity) not in _named("a_chain_added_later", entity)
 
 
 def test_a_merge_envelope_names_no_complaint_ids() -> None:

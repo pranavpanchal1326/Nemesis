@@ -2,6 +2,7 @@
 
 import { createStore } from "zustand/vanilla";
 
+import type { ComplaintReceipt } from "@/lib/api/complaints";
 import type { RealtimeEnvelope } from "@/lib/realtime/envelope";
 import { subscribeToEvents } from "@/lib/realtime/store";
 
@@ -58,6 +59,7 @@ export interface LiveMerge {
 
 /** A severity the stream published, and the entity it was published *about*. */
 export interface LiveSeverity {
+  /** The envelope's `entity_id`: for a report, its stream handle. */
   readonly entityId: string;
   /** The 0–10 score `severity_scored` carries. Act 6 renders §E16's 0–1 figure
    *  from it through `lib/severity.ts`, which is where that scale conversion
@@ -68,6 +70,10 @@ export interface LiveSeverity {
 export interface StoryLive {
   /** The complaint Acts 5 and 6 are following, if the reader made one. */
   readonly complaintId: string | null;
+  /** What the stream calls that complaint. The stream never says a report's id,
+   *  because the id opens the report (ADR-0089), so an envelope is matched
+   *  against this and a read is made with the id above. */
+  readonly streamHandle: string | null;
   /** The last real merge the film was told about. */
   readonly merge: LiveMerge | null;
   /**
@@ -86,7 +92,7 @@ export interface StoryLive {
    *  `tests/story.spec.ts` reads to assert a scene was fired by an event and
    *  not by a click. */
   readonly seen: readonly string[];
-  readonly follow: (complaintId: string) => void;
+  readonly follow: (receipt: Pick<ComplaintReceipt, "complaint_id" | "stream_handle">) => void;
   readonly apply: (envelope: RealtimeEnvelope) => void;
   readonly reset: () => void;
 }
@@ -107,12 +113,13 @@ function number(value: unknown): number | null {
 
 export const storyLive = createStore<StoryLive>()((set) => ({
   complaintId: null,
+  streamHandle: null,
   merge: null,
   severity: null,
   seen: [],
 
-  follow: (complaintId) => {
-    set({ complaintId });
+  follow: (receipt) => {
+    set({ complaintId: receipt.complaint_id, streamHandle: receipt.stream_handle });
   },
 
   apply: (envelope) => {
@@ -146,7 +153,7 @@ export const storyLive = createStore<StoryLive>()((set) => ({
   },
 
   reset: () => {
-    set({ complaintId: null, merge: null, severity: null, seen: [] });
+    set({ complaintId: null, streamHandle: null, merge: null, severity: null, seen: [] });
   },
 }));
 

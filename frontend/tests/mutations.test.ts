@@ -40,6 +40,7 @@ const RECEIPT = {
   status: "submitted",
   estimated_processing_time_seconds: 8,
   chain_hash: "a".repeat(64),
+  stream_handle: "rpt_0123456789abcdef0123456789abcdef",
 };
 
 function draft(overrides: Partial<ComplaintDraft> = {}): ComplaintDraft {

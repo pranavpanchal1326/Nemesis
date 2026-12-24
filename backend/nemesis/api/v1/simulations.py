@@ -2,9 +2,12 @@
 
 Mounted beside the policy router under ``/api/v1/control-plane`` and following
 its conventions exactly, because it is the same control plane: **reads are
-tenant-scoped and token-free, writes carry the control-plane token.** Reading an
-impact report is the same class of operation as reading which rubric is scoring
-your complaints. Publishing an evaluation set changes what activations the
+tenant-scoped and token-free, writes carry the control-plane token.** Reading the
+list of runs is the same class of operation as reading which rubric is scoring
+your complaints. **The two reads that name individual reports are the
+exception**: one run's stored report and a set's labels need
+``simulation:read``, because a complaint's id opens the complaint (ADR-0089).
+Publishing an evaluation set changes what activations the
 system will *refuse*, which is at least as consequential as changing a policy
 and carries the same shared secret until Phase 13 replaces it with an operator
 identity.
@@ -383,7 +386,8 @@ async def list_runs(
 @router.get(
     "/runs/{run_id}",
     summary="One run, with its impact report",
-    dependencies=[Depends(public())],
+    # Names individual reports, and a report's id opens it (ADR-0089).
+    dependencies=[Depends(requires_or_control_plane_token("simulation:read"))],
 )
 async def get_run(run_id: uuid.UUID, tenant: TenantDep, session: SessionDep) -> RunDetail:
     with tenant_scope(tenant.id):
@@ -412,7 +416,8 @@ async def list_sets(
 @router.get(
     "/evaluation-sets/{code}/labels",
     summary="The judgements in a set",
-    dependencies=[Depends(public())],
+    # Names individual reports, and a report's id opens it (ADR-0089).
+    dependencies=[Depends(requires_or_control_plane_token("simulation:read"))],
 )
 async def list_labels(code: str, tenant: TenantDep, session: SessionDep) -> list[LabelResponse]:
     with tenant_scope(tenant.id):

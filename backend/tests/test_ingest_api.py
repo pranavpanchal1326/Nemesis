@@ -357,9 +357,8 @@ async def test_retrieval_reads_the_projection_and_never_replays(
     assert body["status"] == "submitted"
     # Coordinates come back out of the geography column via ST_Y/ST_X rather
     # than from a parallel pair of float columns, so there is one authoritative
-    # position per complaint.
-    assert body["latitude"] == pytest.approx(18.5204, abs=1e-6)
-    assert body["longitude"] == pytest.approx(73.8567, abs=1e-6)
+    # position per complaint. Coarsened on the way out (ADR-0089).
+    assert (body["latitude"], body["longitude"]) == (18.52, 73.857)
     assert body["reported_at"] is not None
 
 

@@ -31,7 +31,9 @@ from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from nemesis.domain.lifecycle import EntityType
 from nemesis.events.hashing import format_timestamp
+from nemesis.realtime.handles import report_handle
 
 #: Decimal places kept on a published latitude or longitude. Three places is
 #: ~110 m at the equator and less further from it. §22.1 treats an exact
@@ -244,6 +246,15 @@ def shaped_event_types() -> frozenset[str]:
     return frozenset(_SHAPERS)
 
 
+#: Entities whose own id may be published, because no unauthenticated route opens
+#: anything with it. Default deny, like the shapers: any other chain goes out
+#: under a handle until somebody argues otherwise. A complaint is never on this
+#: list while its id is the capability to read it (ADR-0043, ADR-0089).
+_OPENLY_NAMED: Final[frozenset[str]] = frozenset(
+    {EntityType.COMPLAINT_CLUSTER.value, EntityType.WORK_ORDER.value}
+)
+
+
 def build_envelope(
     *,
     event_type: str,
@@ -261,11 +272,17 @@ def build_envelope(
     say "send me everything again" or "start from now", and the second one
     silently drops whatever arrived during the disconnect — which on a 3D map
     means a pin that never appears and no way to notice.
+
+    ``entity_id`` is the entity's own id for a cluster and a work order, and a
+    handle for a report. The substitution happens here rather than in the
+    callers because the relay, the replay and the webhook dispatcher all build
+    their envelopes with this function, so none of them can forget it.
     """
+    named = str(entity_id) if entity_type in _OPENLY_NAMED else report_handle(entity_id)
     return {
         "event_type": event_type,
         "entity_type": entity_type,
-        "entity_id": str(entity_id),
+        "entity_id": named,
         "sequence": sequence,
         "timestamp": format_timestamp(occurred_at),
         "cursor": cursor,
@@ -306,6 +323,8 @@ class RealtimeEnvelope(BaseModel):
     #: browser with an empty payload — default deny, ADR-0016.
     event_type: str
     entity_type: str
+    #: The entity's id, except on a ``complaint`` envelope, where it is the
+    #: report's ``stream_handle``. A handle opens nothing (ADR-0089).
     entity_id: str
     sequence: int
     timestamp: str

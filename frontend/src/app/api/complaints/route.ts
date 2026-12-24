@@ -153,7 +153,8 @@ export async function POST(request: Request): Promise<Response> {
  * check against a contract it never verified, which is the silent-lying failure
  * §E24 bans hand-written contracts to prevent. The fields checked are exactly
  * the ones `<Receipt>` renders, and `chain_hash` is among them — a receipt with
- * no hash is §E17.3's document with its claim removed (ADR-0044).
+ * no hash is §E17.3's document with its claim removed (ADR-0044). `stream_handle`
+ * is checked too: without it the film cannot tell its own report on the stream.
  */
 function isSubmissionResponse(value: unknown): value is SubmissionResponse {
   if (typeof value !== "object" || value === null) return false;
@@ -162,6 +163,7 @@ function isSubmissionResponse(value: unknown): value is SubmissionResponse {
     typeof candidate["complaint_id"] === "string" &&
     typeof candidate["status"] === "string" &&
     typeof candidate["chain_hash"] === "string" &&
+    typeof candidate["stream_handle"] === "string" &&
     typeof candidate["estimated_processing_time_seconds"] === "number"
   );
 }

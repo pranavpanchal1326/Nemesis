@@ -96,7 +96,8 @@ export function StoryFigure({
    * The report the film is following, once the reader has filed one.
    *
    * Read from the film's own store rather than passed down, because it is the
-   * same fact Acts 5 and 6 read and one source is one source. It scopes the bus
+   * same fact Acts 5 and 6 read and one source is one source. It is the report's
+   * stream handle, the only name the bus has for it (ADR-0089). It scopes the bus
    * binding: this figure is the person who filed *this* report, so it must not
    * relax because somebody else's complaint was confirmed. Null before Act 4
    * has produced anything, in which case the figure hears the whole stream —
@@ -109,7 +110,7 @@ export function StoryFigure({
    * whichever reporter in the cluster answered, and the figure's words say *it
    * was confirmed*, not *you confirmed it*.
    */
-  const complaintId = useStore(storyLive, (state) => state.complaintId);
+  const streamHandle = useStore(storyLive, (state) => state.streamHandle);
 
   useEffect(() => {
     const target = ACT_IDS.indexOf(act);
@@ -153,7 +154,7 @@ export function StoryFigure({
       className="ink--act"
       machine={machine}
       live
-      entityId={complaintId}
+      entityId={streamHandle}
       {...(onState === undefined ? {} : { onState })}
     />
   );

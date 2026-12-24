@@ -16,6 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from nemesis.events.catalog import Latitude, Longitude
 from nemesis.events.hashing import format_timestamp
+from nemesis.realtime.envelope import coarsen
+from nemesis.realtime.handles import report_handle
 
 
 class ComplaintSubmissionResponse(BaseModel):
@@ -42,6 +44,10 @@ class ComplaintSubmissionResponse(BaseModel):
     #: *"this record cannot be edited"* is worse than no hash at all. The live
     #: head is read from ``GET /complaints/{id}/events``, which has no cache.
     chain_hash: str
+
+    #: What the realtime stream calls this report (ADR-0089). See
+    #: ``ComplaintResponse.stream_handle``.
+    stream_handle: str
 
 
 class SeverityBreakdown(BaseModel):
@@ -90,6 +96,10 @@ class ComplaintResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     complaint_id: uuid.UUID
+    #: What the realtime stream calls this report. ``complaint_id`` opens the
+    #: report, so it is never broadcast; an envelope whose ``entity_id`` equals
+    #: this is about this report. It opens nothing (ADR-0089).
+    stream_handle: str
     status: str
     category: str | None = None
     classification_confidence: float | None = None
@@ -117,6 +127,10 @@ class ComplaintResponse(BaseModel):
     cluster_report_count: int | None = None
     cluster_first_reported: str | None = None
 
+    #: Coarsened to ``GPS_DECIMALS``, about 110 m, never exact. §22.1 treats the
+    #: exact position as personal data, and this body goes to whoever holds the
+    #: id, which a forwarded receipt also carries (ADR-0089). A route
+    #: that needs the exact point must be permissioned.
     latitude: Latitude | None = None
     longitude: Longitude | None = None
     reported_at: str | None = None
@@ -155,6 +169,7 @@ class ComplaintResponse(BaseModel):
         breakdown = row.severity_breakdown
         return cls(
             complaint_id=row.id,
+            stream_handle=report_handle(row.id),
             status=str(row.status),
             category=row.category,
             classification_confidence=row.classification_confidence,
@@ -171,8 +186,8 @@ class ComplaintResponse(BaseModel):
                 if row.cluster_first_reported is None
                 else format_timestamp(row.cluster_first_reported)
             ),
-            latitude=row.latitude,
-            longitude=row.longitude,
+            latitude=coarsen(row.latitude),
+            longitude=coarsen(row.longitude),
             reported_at=None if row.reported_at is None else format_timestamp(row.reported_at),
             version=int(row.version),
             degraded_stage=row.degraded_stage,
@@ -228,6 +243,9 @@ class ComplaintHistory(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     complaint_id: uuid.UUID
+    #: See ``ComplaintResponse.stream_handle``. On this body too, because a
+    #: surface can read the ledger without ever reading the projection.
+    stream_handle: str
     #: The entity's chain head **now**. Equal to the last returned event's
     #: ``event_hash`` when the whole history fits in one page, and to something
     #: later when it does not — which is why it is returned separately rather
