@@ -444,7 +444,7 @@ class _Run:
 
     async def _append(self, event_type: str, payload: Mapping[str, Any], *, key: str) -> None:
         try:
-            await self._write(event_type, payload, key=key)
+            await self._append_once(event_type, payload, key=key)
         except IntegrityError as exc:
             # The store looks for an earlier delivery before it takes the chain
             # lock, so two workers can both find none. The key then refuses the
@@ -454,7 +454,7 @@ class _Run:
             raise _SupersededError from exc
         metrics.pipeline_events_total.labels(event_type=event_type).inc()
 
-    async def _write(self, event_type: str, payload: Mapping[str, Any], *, key: str) -> None:
+    async def _append_once(self, event_type: str, payload: Mapping[str, Any], *, key: str) -> None:
         with tenant_scope(self.tenant_id):
             async with session_scope() as session:
                 event = await EventStore(session).append(
