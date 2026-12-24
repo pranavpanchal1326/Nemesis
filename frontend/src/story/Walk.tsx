@@ -147,6 +147,7 @@ export function Walk({
   const root = useRef<HTMLDivElement>(null);
   const reel = useRef<HTMLDivElement>(null);
   const scene = useRef<SceneHandle | null>(null);
+  const pose = useRef<ReturnType<typeof poseAt> | null>(null);
 
   const [ceiling, setCeiling] = useState<Rung | null>(null);
 
@@ -164,6 +165,10 @@ export function Walk({
 
   const onReady = useCallback((handle: SceneHandle | null) => {
     scene.current = handle;
+    // A pinned film sets its pose once, long before the scene has been built, so
+    // the scene takes the last one on arrival. Without this every fixed shot was
+    // the resting view, whichever act it asked for.
+    if (pose.current !== null) handle?.setCameraPose(pose.current);
   }, []);
 
   // --- the ladder, one frame after hydration (see the note above) ----------
@@ -247,7 +252,8 @@ export function Walk({
       }
       // Theatre interpolates, the rig places, the lens racks. One call, once a
       // frame, and no React render anywhere in it.
-      scene.current?.setCameraPose(poseAt(state.t));
+      pose.current = poseAt(state.t);
+      scene.current?.setCameraPose(pose.current);
     });
 
     if (pinnedT === undefined || pinnedT === null) {
@@ -260,6 +266,7 @@ export function Walk({
     return () => {
       unsubscribe();
       walk.detach();
+      pose.current = null;
       scene.current?.setCameraPose(null);
     };
   }, [filmable, pinnedT]);

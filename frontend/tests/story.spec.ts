@@ -587,6 +587,46 @@ test.describe("§E13 — the ladder, forced", () => {
 });
 
 // --------------------------------------------------------------------------
+// The composition — nothing printed over anything else
+// --------------------------------------------------------------------------
+
+test.describe("the film's layout", () => {
+  for (const width of [961, 1201, 1440, 1920]) {
+    test(`the name stays clear of the place list at ${String(width)}px`, LIVE, async ({ page }) => {
+      await needsFilm(page);
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(LANDING);
+      await settle(page);
+      const name = await page.locator(".cold-open__glyph").last().boundingBox();
+      const list = await page.locator(".walk__stage .clay__panel").boundingBox();
+      if (name === null || list === null)
+        throw new Error("the name or the list is not on the page");
+      expect(name.x + name.width).toBeLessThanOrEqual(list.x);
+    });
+  }
+
+  for (const width of [320, 390, 768]) {
+    test(`the place list follows the film at ${String(width)}px`, LIVE, async ({ page }) => {
+      await needsFilm(page);
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(LANDING);
+      await settle(page);
+      const reel = await page.locator(".walk__reel").boundingBox();
+      const list = await page.locator(".walk__stage .clay__panel").boundingBox();
+      if (reel === null || list === null)
+        throw new Error("the reel or the list is not on the page");
+      expect(list.y).toBeGreaterThanOrEqual(reel.y + reel.height - 1);
+      expect(list.width).toBeGreaterThanOrEqual(width - 20);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+// --------------------------------------------------------------------------
 // The golden images — "per scene at fixed seed and camera"
 // --------------------------------------------------------------------------
 
@@ -644,6 +684,16 @@ test.describe("§E24 — a golden image per act", () => {
       // a regression.
       // Not the figures in that list: a mask is drawn over a hidden element too,
       // so masking them would print the data's shape back onto the picture.
+      // A pinned film holds its camera wherever the page is, so the act has to
+      // be scrolled to: without this all nine pictures were of the cold open.
+      const section = page.locator(`.walk__reel [data-act="${act}"]`);
+      await section.evaluate((node, share) => {
+        const box = node.getBoundingClientRect();
+        const spare = Math.max(0, box.height - window.innerHeight);
+        window.scrollTo({ top: window.scrollY + box.top + share * spare, behavior: "instant" });
+      }, fraction);
+      await expect(section).toBeInViewport({ ratio: 0.3 });
+
       const volatile: Locator[] = await page.locator(`${VOLATILE}:not(.clay-peers__list *)`).all();
       await expect(page).toHaveScreenshot(`story-${act}.png`, {
         mask: volatile,
@@ -654,6 +704,23 @@ test.describe("§E24 — a golden image per act", () => {
       });
     });
   }
+
+  test("two acts are photographed from two places", async ({ page }) => {
+    // The nine baselines were once nine copies of the resting view, and each one
+    // matched itself. Only the model is compared: the type is taken away.
+    await needsFilm(page);
+    const shots: Buffer[] = [];
+    for (const act of ["cold-open", "stop"]) {
+      await page.goto(`${PROOF}&act=${act}&f=0.5`);
+      await sceneIsBuilt(page);
+      await page.addStyleTag({
+        content: ".walk > :not(.walk__film), .walk__reel, .walk__figure { visibility: hidden; }",
+      });
+      await page.waitForTimeout(1000);
+      shots.push(await page.locator(".clay__stage").screenshot());
+    }
+    expect(shots[0]?.equals(shots[1] ?? Buffer.alloc(0))).toBe(false);
+  });
 
   test("the storyboard, as a design deliverable", async ({ page }) => {
     // §E13: Tier C is reviewed, not merely generated. A baseline is what makes

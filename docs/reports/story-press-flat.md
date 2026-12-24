@@ -2,6 +2,7 @@
 
 - **Found by:** opening the landing and watching it, after a report that "no animation is working"
 - **Status:** **closed** by [ADR-0061](../adr/0061-a-run-is-printed-at-an-exposure-and-the-story-run-needs-one.md), which took option (3) below — the run is graded at an exposure before the plates are solved, and the story run states 0.72. The cause as measured here is unchanged; only the decision was outstanding.
+- **Reopened and closed again, 2026-12-24:** the grade was measured on tones the scene never renders, so the landing still printed flat. [ADR-0092](../adr/0092-the-films-photograph-is-exposed-for-its-own-inks.md) exposes the film's photograph for its own inks.
 - **Reproduce:** `/developers/proof/story?t=0.12&seed=1` against `?stage=model` and `?stage=photograph`
 
 ---

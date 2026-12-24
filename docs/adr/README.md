@@ -145,6 +145,7 @@ The concrete signal that should reopen this decision.
 | [0087](0087-the-agent-is-a-small-state-machine-over-our-own-log.md) | The agent is a small state machine over our own log, not LangGraph | Accepted | DATA |
 | [0088](0088-the-agent-gives-reasons-from-a-list-and-never-chooses-a-tool-from-a-residents-words.md) | The agent gives reasons from a list, and never chooses a tool from a resident's words | Accepted | DATA · SEC |
 | [0089](0089-a-report-is-broadcast-under-a-handle-that-opens-nothing.md) | A report is broadcast under a handle that opens nothing | Accepted | SEC · PROD |
+| [0092](0092-the-films-photograph-is-exposed-for-its-own-inks.md) | The film's photograph is exposed for its own inks | Accepted | DESIGN · PROD |
 | [0093](0093-an-incident-is-as-severe-as-its-worst-report.md) | An incident is as severe as its worst report, recorded on its own chain | Accepted | PLT · PROD |
 
 ## Reserved numbers

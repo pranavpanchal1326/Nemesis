@@ -62,7 +62,6 @@ import {
   PAPER_LINEAR,
   WEATHER,
   WORLD,
-  RENDER,
 } from "@/design/generated/tokens";
 import type { InkSetName } from "@/design/generated/tokens";
 import { steppedClock } from "@/lib/stepped-clock";
@@ -448,11 +447,10 @@ export async function createClayScene(options: ClaySceneOptions): Promise<ClaySc
      * way *out* of the pipeline and the press is inside it. So the map is a
      * node, applied once to the photograph, and everything downstream — the
      * press, and the `photograph` stage a reviewer inspects — sees the same
-     * display-referred frame. `RENDER.exposure` is authored in
-     * `design/tokens.json`: an exposure is an art-direction decision, and it
-     * belongs beside the inks it has to land inside.
+     * display-referred frame. The exposure is the run's own, authored in
+     * `design/tokens.json` beside the inks it has to land inside (ADR-0092).
      */
-    const exposure = float(RENDER.exposure);
+    const exposure = float(INK_SET[options.surface].exposure);
     // `as Node<"vec3">`: three's TSL functions are typed as the general `Node`
     // and the composers want a typed one. The same narrowing `lens.ts` and
     // `press-tsl.ts` do at their own boundaries, for the same reason — this is
@@ -489,6 +487,7 @@ export async function createClayScene(options: ClaySceneOptions): Promise<ClaySc
       flare,
       flareMaterial,
       lens,
+      photograph,
       press,
       pipeline,
     };
@@ -665,8 +664,12 @@ export async function createClayScene(options: ClaySceneOptions): Promise<ClaySc
     // `setStep` on whatever `built.press` is, and leaving the old handle in
     // place would jitter a set of plate uniforms nothing is reading any more —
     // a press that has visibly stopped misregistering, with no error anywhere.
+    //
+    // It prints `photograph`, as the first build does, and not the bare lens: a
+    // rebuild that skipped the exposure turned the city to solid ink the first
+    // time a slow device changed quality.
     built.press = createPressPass(
-      { sample: built.lens.sampleAt, uv: screenUV, resolution },
+      { sample: built.photograph, uv: screenUV, resolution },
       rebuilt,
       sheet,
     );

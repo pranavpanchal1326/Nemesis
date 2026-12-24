@@ -95,7 +95,14 @@ interface Tokens {
   };
   readonly inkSet: Record<
     string,
-    { stock: string; sheet?: string; inks: readonly string[]; gradeGamma?: number } | string
+    | {
+        stock: string;
+        sheet?: string;
+        inks: readonly string[];
+        exposure?: number;
+        gradeGamma?: number;
+      }
+    | string
   >;
   readonly press: {
     readonly screenAngles: { readonly value: readonly number[] };
@@ -412,6 +419,8 @@ function buildCss(t: Tokens): string {
   // `tokens.json` for why the answer is the press's own ground rather than a
   // veil, and why the number is this one.
   lines.push(`  --story-scrim-reach: ${String(t.story["scrimReachPct"] ?? 58)}%;`);
+  // The masthead beside the place list, so the name never prints across it.
+  lines.push(`  --story-wordmark-size: ${String(t.story["wordmarkVw"] ?? 8.8)}vw;`);
   lines.push("}", "");
 
   // §E9.3 — the console at night is a light table, not an inverted palette, so
@@ -580,21 +589,29 @@ function buildTs(t: Tokens): string {
     " * the room and the print on it is backlit — and `sheet` is filled in here",
     " * so no consumer has to remember which case it is in.",
     " *",
-    " * `gradeGamma` is the run's exposure (ADR-0061), applied to the photograph",
+    " * `exposure` is what the model is photographed at for this run (ADR-0092).",
+    " * Filled in with `render.exposure` wherever the source does not state one.",
+    " *",
+    " * `gradeGamma` is the run's grade (ADR-0061), applied to the photograph",
     " * about the sheet's white point before the plates are solved. Filled in at",
     " * 1.0 — the identity — wherever the source does not state one, so a reader",
     " * of this file can see that only one run is graded and every other is not.",
     " */",
     `export const INK_SET = ${j(
       Object.fromEntries(
-        entries<{ stock: string; sheet?: string; inks: readonly string[]; gradeGamma?: number }>(
-          t.inkSet,
-        ).map(([name, set]) => [
+        entries<{
+          stock: string;
+          sheet?: string;
+          inks: readonly string[];
+          exposure?: number;
+          gradeGamma?: number;
+        }>(t.inkSet).map(([name, set]) => [
           name,
           {
             stock: set.stock,
             sheet: set.sheet ?? set.stock,
             inks: set.inks,
+            exposure: set.exposure ?? t.render["exposure"],
             gradeGamma: set.gradeGamma ?? 1,
           },
         ]),

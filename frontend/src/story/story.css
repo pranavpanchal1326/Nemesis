@@ -153,6 +153,8 @@
   inset-block-start: 1rem;
   inset-inline-end: 1rem;
   z-index: var(--layer-chrome);
+  /* The model prints right under this corner. */
+  background: var(--color-role-ground);
 }
 
 /*
@@ -226,12 +228,24 @@
 .walk__stage .clay {
   block-size: 100%;
   align-items: stretch;
-  /* Wider than the component's 1.6fr / 1fr. That ratio is right for a console
+}
+
+/* Two columns only where there is room for two. Stated without a width, this
+   outranked the component's own one-column rule and gave a phone a 59 px list. */
+@media (min-width: 60.0625rem) {
+  .walk__stage .clay {
+    /* Wider than the component's 1.6fr / 1fr. That ratio is right for a console
      panel where the list is half the work; on the film the model is the subject
      and the index is a card set on it — and now that ADR-0061 has put a city
      back in the frame, the difference is the difference between a film and a
      sidebar with a picture beside it. */
-  grid-template-columns: minmax(0, 2.3fr) minmax(17rem, 1fr);
+    grid-template-columns: minmax(0, 2.3fr) minmax(17rem, 1fr);
+  }
+
+  /* Its own column even before a canvas exists: the acts' copy is in the first. */
+  .walk__stage .clay__panel {
+    grid-column: 2;
+  }
 }
 
 .walk__stage .clay__stage {
@@ -370,6 +384,90 @@
   scroll-snap-type: y proximity;
 }
 
+/*
+ * The film on a phone.
+ *
+ * A portrait frame has no inline-start column to give the copy, so the sheet
+ * turns with the frame: paper holds the top, where the acts set their type, and
+ * the model comes up out of it below. The figure stands at the end edge.
+ *
+ * The place list cannot share that frame with a headline, so it follows the
+ * film at full width. It is still in the page in every tier (§E22). The two
+ * wrappers become `contents` so the canvas and the list are the film's own grid
+ * rows: the canvas sticks for the reel's row and lets go where the list begins.
+ */
+@media (max-width: 60rem) {
+  .walk__film {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .walk__stage,
+  .walk__stage .clay {
+    display: contents;
+  }
+
+  .walk__stage::after {
+    content: none;
+  }
+
+  .walk__stage .clay__stage {
+    grid-area: 1 / 1;
+    align-self: start;
+    position: sticky;
+    inset-block-start: 0;
+    block-size: 100dvh;
+    border: 0;
+    z-index: var(--layer-world);
+    pointer-events: none;
+  }
+
+  .walk__stage .clay__stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      var(--color-role-ground) 38%,
+      transparent calc(var(--story-scrim-reach) + 12%)
+    );
+  }
+
+  .walk__reel {
+    grid-area: 1 / 1;
+    min-inline-size: 0;
+  }
+
+  .walk__figure {
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: end;
+    margin: 0;
+    inset-block-start: 62dvh;
+    block-size: 38dvh;
+    inline-size: 45vw;
+  }
+
+  .walk__stage .clay__panel {
+    grid-area: 2 / 1;
+    padding: 2rem clamp(1rem, 5vw, 5rem);
+    background: var(--color-role-ground);
+    /* Over the canvas, which stays stuck until the whole film has gone by. */
+    position: relative;
+    z-index: var(--layer-paper);
+  }
+
+  /* No scroller inside the page's scroll. */
+  .walk__stage .clay-peers__list {
+    max-block-size: none;
+    overflow: visible;
+  }
+
+  .walk .cold-open {
+    align-content: start;
+  }
+}
+
 /* See <Walk>: a pinned film is a still frame and has no beats to land. */
 .walk[data-pinned="true"] .walk__reel,
 .walk[data-pinned="true"] .act {
@@ -447,6 +545,18 @@
   gap: var(--density-gutter);
   /* §E11.1 motion 4 — the Lift. The entire chrome vocabulary. */
   animation: story-lift var(--duration-base) var(--ease-out) both;
+}
+
+/* The reading ground fades out before the longer lines end, and the model under
+   them is a picture now, so an act's copy carries its own sheet. The name does
+   not: it is signage, and it sits on the ground at full strength. */
+.walk__reel .act:not(.cold-open) .act__panel,
+.walk__reel .walk-lines__line,
+.walk__reel .walk-lines + p {
+  justify-self: start;
+  margin-inline: -0.75rem;
+  padding: 0.75rem;
+  background: var(--color-role-ground);
 }
 
 @keyframes story-lift {
@@ -537,6 +647,19 @@
    * somewhere a golden image will show it rather than quietly hyphenating.
    */
   flex-wrap: nowrap;
+}
+
+/* Beside the card, the name takes the card's column rather than the sheet: at
+   the poster step it printed across the last places in the list. The padding
+   lifts it clear of the figure's head. */
+@media (min-width: 60.0625rem) {
+  .cold-open {
+    padding-block-end: 5rem;
+  }
+
+  .cold-open__name {
+    font-size: min(var(--text-poster), var(--story-wordmark-size));
+  }
 }
 
 /* Glyph by glyph at a 24 ms stagger — §E16's own number, expressed as a

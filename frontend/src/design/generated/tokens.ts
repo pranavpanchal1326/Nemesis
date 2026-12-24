@@ -223,7 +223,10 @@ export const SEVERITY_ROLE = {
  * the room and the print on it is backlit — and `sheet` is filled in here
  * so no consumer has to remember which case it is in.
  *
- * `gradeGamma` is the run's exposure (ADR-0061), applied to the photograph
+ * `exposure` is what the model is photographed at for this run (ADR-0092).
+ * Filled in with `render.exposure` wherever the source does not state one.
+ *
+ * `gradeGamma` is the run's grade (ADR-0061), applied to the photograph
  * about the sheet's white point before the plates are solved. Filled in at
  * 1.0 — the identity — wherever the source does not state one, so a reader
  * of this file can see that only one run is graded and every other is not.
@@ -233,36 +236,42 @@ export const INK_SET = {
     stock: "paper-50",
     sheet: "paper-50",
     inks: ["riso-brown", "riso-sunflower", "riso-aqua"],
+    exposure: 6,
     gradeGamma: 0.72,
   },
   public: {
     stock: "paper-50",
     sheet: "paper-50",
     inks: ["riso-black", "riso-aqua", "severity"],
+    exposure: 1.35,
     gradeGamma: 1,
   },
   citizen: {
     stock: "kraft-100",
     sheet: "kraft-100",
     inks: ["riso-black", "riso-brown", "severity"],
+    exposure: 1.35,
     gradeGamma: 1,
   },
   "console-day": {
     stock: "kraft-100",
     sheet: "kraft-100",
     inks: ["riso-black", "riso-fed-blue", "severity"],
+    exposure: 1.35,
     gradeGamma: 1,
   },
   "console-night": {
     stock: "mitti-950",
     sheet: "bone-200",
     inks: ["riso-black", "riso-fed-blue", "severity"],
+    exposure: 1.35,
     gradeGamma: 1,
   },
   document: {
     stock: "chalk",
     sheet: "chalk",
     inks: ["riso-black", "riso-flu-pink"],
+    exposure: 1.35,
     gradeGamma: 1,
   },
 } as const;
@@ -399,7 +408,7 @@ export const RENDER = { exposure: 1.35 } as const;
 /** §E16's film, as height. See the note in `tokens.json`: the reel was
  *  twenty screens because the shortest act needed one, which let the
  *  shortest act set the length of the whole film. */
-export const STORY = { viewports: 10, panelTopVh: 18, scrimReachPct: 58 } as const;
+export const STORY = { viewports: 10, panelTopVh: 18, wordmarkVw: 8.8, scrimReachPct: 58 } as const;
 
 /** The clay city, in real ground metres — never in scene units (M8.2). */
 export const WORLD = {
