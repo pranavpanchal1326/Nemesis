@@ -1284,6 +1284,61 @@
         }
       }
     },
+    "GET /api/v1/review/queue/{item_id}/investigation": {
+      "required_params": [
+        "item_id"
+      ],
+      "response": {
+        "adjusted": {
+          "required": false,
+          "type": "boolean"
+        },
+        "cluster_id": {
+          "required": false,
+          "type": "null|string"
+        },
+        "failure_mode": {
+          "required": false,
+          "type": "null|string"
+        },
+        "finished_at": {
+          "required": false,
+          "type": "null|string"
+        },
+        "model_id": {
+          "required": false,
+          "type": "null|string"
+        },
+        "prompt_version": {
+          "required": false,
+          "type": "null|string"
+        },
+        "reasons": {
+          "required": false,
+          "type": "array<string>"
+        },
+        "recommendation": {
+          "required": false,
+          "type": "null|string"
+        },
+        "started_at": {
+          "required": false,
+          "type": "null|string"
+        },
+        "status": {
+          "required": true,
+          "type": "string"
+        },
+        "steps": {
+          "required": false,
+          "type": "array<object:InvestigationStep>"
+        },
+        "texts_compared": {
+          "required": false,
+          "type": "integer"
+        }
+      }
+    },
     "GET /api/v1/versions": {
       "required_params": [],
       "response": {

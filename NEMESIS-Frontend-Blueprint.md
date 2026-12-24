@@ -1172,6 +1172,7 @@ registered events appeared on no row at all. See [`docs/reports/e27-audit.md`](d
 | `cluster_merge_reverted` | Console, map | The merge running backward; rings re-separate |
 | `severity_scored` | Everywhere | Glaze colour; pin height; the `why? →` breakdown |
 | `review_queued` / `review_decided` | Console review queue | Queue row; decision stamp |
+| `investigation_agent_invoked` / `investigation_agent_evidence_gathered` / `investigation_agent_concluded` | Console review queue, officer evidence trail | The agent's suggestion, its reasons, and each check it made, beside the decision it does not make *(Phase 16)* |
 | `abuse_pattern_flagged` | Console | Fluorescent hatch + disclaimer |
 | `pipeline_stage_degraded` / `system_degradation` | Every surface | `<DegradedBanner>` |
 | `policy_drafted` / `policy_certified` / `policy_transitioned` | Policy studio | Revision list; activation stamp |

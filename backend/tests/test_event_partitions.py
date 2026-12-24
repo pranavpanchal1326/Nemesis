@@ -413,6 +413,9 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
         # unanswered closure in `pending_verification` forever, which looks
         # exactly like a city whose citizens are all still deciding.
         "nemesis.closure.sweep_confirmations",
+        # Phase 16. Unloaded, a run whose worker died would show a reviewer
+        # "the agent is still looking" for good.
+        "nemesis.agent.sweep",
     }
 
 

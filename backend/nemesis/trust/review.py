@@ -93,10 +93,9 @@ class ReviewReason(StrEnum):
     #: declining to guess. Merging the two would make an honest ambiguity look
     #: like a fraud flag on a citizen's report.
     #:
-    #: §14.1 routes this band to the Phase 16 Investigation Agent. Until that
-    #: exists the queue is where it goes, which is the same substitution Phase 8
-    #: made for the visual half of the safety check: a human doing the work the
-    #: agent will do, rather than the band silently collapsing.
+    #: §14.1 routes this band to the Phase 16 Investigation Agent. The item is
+    #: still raised at once and the agent adds a recommendation beside it
+    #: (``nemesis.agent``), so a person has the case whatever the agent does.
     AMBIGUOUS_DEDUP = "ambiguous_dedup"
     LOW_TRUST = "low_trust"
 

@@ -97,6 +97,8 @@ DOMAIN_PACKAGES = (
     # department code or a ward name compiled in here would be §15.2's
     # governed ruleset bypassed in the one place nobody would look for it.
     "nemesis/routing",
+    # Phase 16. Listed from its first commit, like every package here.
+    "nemesis/agent",
     # Phase 12, SLA half. Listed from its first commit. The sweep scans
     # work orders across every tenant and writes inside each row's own
     # scope, which is exactly the shape that needs checking rather than

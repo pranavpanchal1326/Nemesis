@@ -31,12 +31,15 @@ worse than no labels — the model would learn the reviewer's fatigue.
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
+from nemesis.agent import service as agent_service
+from nemesis.agent.contracts import NearbyIncident, PlaceReading
 from nemesis.api.deps import ConfigDep, SessionDep
 from nemesis.api.errors import (
     HTTP_404_NOT_FOUND,
@@ -245,6 +248,118 @@ async def get_queue_item(
 
     media = await _redacted_media_for(session, tenant_id=principal.tenant_id, items=[item])
     return _to_item(item, media.get(item.complaint_id, []))
+
+
+class InvestigationStep(ApiModel):
+    step: int
+    action: str
+    tool: str
+    #: What was allowed at this point, so a reader can see what was passed over.
+    options: list[str]
+    #: ``model``, or ``rule`` when only one action was allowed.
+    chosen_by: Literal["model", "rule"]
+    #: How far and how far back it looked, for the history tool.
+    radius_meters: float | None = None
+    window_hours: int | None = None
+    #: What came back. Both null when the call failed.
+    incidents: list[NearbyIncident] | None = None
+    truncated: bool = False
+    places: list[PlaceReading] | None = None
+    failure_mode: str | None
+    duration_ms: int
+
+
+class Investigation(ApiModel):
+    """What the Investigation Agent did about one item. Advice, never an action."""
+
+    #: ``none`` means it has not started, or does not cover this kind of item.
+    #: ``interrupted`` means its time ran out and nothing recorded an ending.
+    status: Literal["none", "running", "interrupted", "recommended", "degraded"]
+    recommendation: str | None = None
+    cluster_id: uuid.UUID | None = None
+    reasons: list[str] = Field(default_factory=list)
+    #: True when a check overruled or trimmed what the model answered.
+    adjusted: bool = False
+    failure_mode: str | None = None
+    texts_compared: int = 0
+    model_id: str | None = None
+    prompt_version: str | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
+    steps: list[InvestigationStep] = Field(default_factory=list)
+
+
+@router.get(
+    "/queue/{item_id}/investigation",
+    response_model=Investigation,
+    summary="What the Investigation Agent found, step by step",
+    dependencies=[Depends(requires("review:read"))],
+)
+async def get_investigation(
+    item_id: uuid.UUID,
+    principal: PrincipalDep,
+    session: SessionDep,
+) -> Investigation:
+    """Read from the event log, under the same authorization as the item itself."""
+    try:
+        item = await review_service.get_item(
+            session, tenant_id=principal.tenant_id, item_id=item_id
+        )
+    except ReviewError as exc:
+        raise _problem(exc) from exc
+
+    try:
+        await decisions.authorize(
+            principal=principal,
+            permission="review:read",
+            resource=await review_item_resource(
+                session, tenant_id=principal.tenant_id, complaint_id=item.complaint_id
+            ),
+        )
+    except IdentityError as error:
+        raise translate(error) from error
+
+    trace = await agent_service.read_trace(
+        session, tenant_id=principal.tenant_id, complaint_id=item.complaint_id, item_id=item_id
+    )
+    if trace is None:
+        return Investigation(status="none")
+    ended = trace.conclusion
+    status_now: Literal["running", "interrupted", "recommended", "degraded"]
+    if ended is not None:
+        status_now = ended.outcome
+    else:
+        status_now = "interrupted" if trace.overdue(datetime.now(tz=UTC)) else "running"
+    return Investigation(
+        status=status_now,
+        recommendation=None if ended is None else ended.recommendation,
+        cluster_id=(
+            None if ended is None or ended.cluster_id is None else uuid.UUID(ended.cluster_id)
+        ),
+        reasons=[] if ended is None else [reason.value for reason in ended.reasons],
+        adjusted=False if ended is None else ended.adjusted,
+        failure_mode=None if ended is None else ended.failure_mode,
+        texts_compared=trace.texts_compared,
+        model_id=trace.model_id,
+        prompt_version=trace.prompt_version,
+        started_at=trace.started_at.isoformat(),
+        finished_at=None if trace.finished_at is None else trace.finished_at.isoformat(),
+        steps=[
+            InvestigationStep(
+                step=recorded.step.step,
+                action=recorded.step.action.value,
+                tool=recorded.step.tool,
+                options=[option.value for option in recorded.step.options],
+                chosen_by=recorded.step.chosen_by,
+                radius_meters=recorded.step.arguments.get("radius_meters"),
+                window_hours=recorded.step.arguments.get("window_hours"),
+                **(recorded.step.result or {}),
+                failure_mode=recorded.step.failure_mode,
+                duration_ms=recorded.duration_ms,
+            )
+            for recorded in trace.steps
+        ],
+    )
 
 
 @router.post(

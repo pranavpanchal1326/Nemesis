@@ -54,6 +54,9 @@ DECLARED_READERS = frozenset(
         # column direct. A narrower rule would have missed it.
         "dedup/engine.py",
         "dedup/similarity.py",
+        # Phase 16. The agent's history tool passes the same two vectors into
+        # the same SELECT, inside a transaction Postgres holds read-only.
+        "agent/tools.py",
     }
 )
 

@@ -21,7 +21,8 @@
 - `agent_investigation` stage duration at or beyond its 90 s budget, or absent
   entirely because invocations are failing before they start.
 - Log events `system_degradation` with `dependency="ollama"` and a reason of
-  `connect_timeout`, `request_timeout`, or `model_not_found`.
+  `connect_error`, `connect_timeout`, `request_timeout`, `overloaded`,
+  `model_not_found` or `invalid_reply`. The review screen shows the same word.
 
 ## How to confirm
 
@@ -53,14 +54,14 @@ problem. Do not restart Ollama.
 
 2. If the degradation is intermittent — some invocations succeeding, most
    timing out — that is worse than a clean failure, because each attempt holds a
-   worker for the full 90 s timeout before falling back. Pull the handle to make
+   worker slot for up to 75 s before falling back. Only one runs at a time. Pull the handle to make
    the failure clean and fast:
 
    ```bash
    nem flag kill pipeline_agent_investigation --actor "$USER" --reason "ollama flapping, incident <id>"
    ```
 
-   Every ambiguous case now goes straight to human review with no 90 s wait.
+   Every ambiguous case now goes straight to human review with no wait.
    This is the same path §27.3 specifies, entered deliberately.
 
 3. Restart the host service if it is genuinely down:
@@ -89,6 +90,10 @@ problem. Do not restart Ollama.
 
 Ordered by observed frequency on this hardware:
 
+0. **The model was loading from cold.** Ollama unloads a model after five idle
+   minutes, and on 2026-12-24 a first call did not finish inside the 45 s limit
+   (`NEMESIS_AGENT__MODEL_CALL_TIMEOUT_SECONDS`). It shows as `request_timeout`
+   on isolated runs while `/api/version` answers at once.
 1. **VRAM exhaustion.** The RTX 5060 has 8 GB and `llama3.1:8b` uses ~5.5 GB
    under context. A browser WebGL context sharing the card can push it over —
    which is why Phase 19 budgets scene VRAM at ≤ 512 MB and asserts it in CI.
@@ -103,9 +108,8 @@ Ordered by observed frequency on this hardware:
 
 ## Prevention
 
-- Phase 16's gate requires Ollama-down to degrade to human review with a
-  `system_degradation` event and never to hang. That gate is the durable fix;
-  this runbook covers the window before it lands.
+- `nem gate-phase16` forces a refused connection, a silent server and a slow tool,
+  and requires each to end in human review with a `system_degradation` event.
 - Phase 25 exercises this scenario as an automated `toxiproxy` test, at which
   point "we think the fallback works" becomes "the fallback is verified on every
   commit".

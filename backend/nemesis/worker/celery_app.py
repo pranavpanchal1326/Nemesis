@@ -63,6 +63,8 @@ TASK_MODULES = (
     # scheduled — a request handler cannot enqueue a task for a row that has not
     # committed yet, so the sweep is what notices pending notifications.
     "nemesis.closure.tasks",
+    # Phase 16. Listed here *and* scheduled below, like the others.
+    "nemesis.agent.tasks",
 )
 
 celery_app = Celery(
@@ -195,6 +197,14 @@ celery_app.conf.beat_schedule = {
         # request. Immaterial against a 48-hour window, and the in-app row is
         # readable the moment the closure commits regardless.
         "schedule": 300.0,
+        "options": {"queue": QUEUE_IO},
+    },
+    # --- Phase 16 Investigation Agent ---------------------------------------
+    "sweep-agent-investigations": {
+        "task": "nemesis.agent.sweep",
+        # Dedup enqueues each investigation itself. This finds the ones that
+        # were lost with a worker, so a minute is latency on the rare path.
+        "schedule": 60.0,
         "options": {"queue": QUEUE_IO},
     },
     # --- Phase 12 OSM enrichment (B-12.4) ----------------------------------

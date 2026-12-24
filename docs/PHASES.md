@@ -2869,6 +2869,25 @@ recorded below rather than absorbed, and the gate prints the last one itself.
 
 ## Phase 16 — Investigation Agent & agent platform · DATA
 
+> **First slice shipped 2026-12-24: the unclear duplicate**
+> ([brief](briefs/phase-16-unclear-duplicate.md),
+> [gate result](reports/phase-16-gate.md), `nem gate-phase16`). The agent looks
+> at earlier reports nearby and the cached map, and leaves the reviewer a
+> suggestion with reasons. It changes nothing.
+>
+> **Different from the list below:** a small state machine instead of LangGraph
+> (ADR-0087); reasons from a fixed list instead of a free-text justification
+> (ADR-0088). **Not built:** the additional-photo tool (gap G16), nearby utility
+> lines (the cache holds roads and amenities), any other trigger, and joining two
+> groups of reports (gap G6, D4).
+>
+> **Not measured:** how good `llama3.1:8b` is at this, and the 90-second clause
+> with a model that answers. The phase stays open until both are.
+>
+> **What the gate caught:** the deployed worker's first call to the real model
+> did not finish inside its 45-second limit, because the model was loading from
+> cold. No unit test could have shown that.
+
 The single genuinely agentic component (§12.4), built to survive "walk me
 through what it decided."
 

@@ -775,6 +775,27 @@ def _gate_phase15(_: list[str]) -> int:
     return run([sys.executable, "scripts/gate_phase15.py"])
 
 
+@task("gate-phase16", "Phase 16 gate: an agent that can be replayed, and that never hangs a report")
+def _gate_phase16(_: list[str]) -> int:
+    """The first slice's clauses, against the running stack.
+
+    Passes with Ollama down, because that is a state the agent must survive.
+    What needs the real model then prints as a gap.
+    """
+    if not _poll(
+        "api", f"{API_BASE}/ready", lambda body: '"status":"ok"' in body, seconds=60
+    ):
+        print("api never became ready; run `nem up` first")
+        return 1
+    return run([sys.executable, "scripts/gate_phase16.py"])
+
+
+@task("agent-score", "Score the Investigation Agent against its scenarios (needs Ollama)")
+def _agent_score(args: list[str]) -> int:
+    """`--accept` records the score, and refuses one that is not better."""
+    return run([*IN_API, "python", "-m", "nemesis.agent.harness", *args])
+
+
 @task("gate-phase9", "Phase 9 gate: reproduce the F1 report, then classify an invented category")
 def _gate_phase9(_: list[str]) -> int:
     """Four clauses, and none of them can be checked from inside the test suite.

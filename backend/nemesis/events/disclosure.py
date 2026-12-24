@@ -265,6 +265,17 @@ def _review_decided(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {"decision": payload.get("decision")}
 
 
+def _investigation_agent_step(_: Mapping[str, Any]) -> dict[str, Any]:
+    """That the agent looked, and nothing it found.
+
+    The payloads hold ids and distances of other residents' reports. The
+    recommendation is advice to a reviewer who may well disagree, and publishing
+    it to the reporter would present it as an answer. ``_review_decided``
+    publishes the decision a person makes.
+    """
+    return {}
+
+
 def _complaint_closure_recorded(payload: Mapping[str, Any]) -> dict[str, Any]:
     """§21.2's ending, to the person who reported it — including the honest one.
 
@@ -319,6 +330,9 @@ _HISTORY_SHAPERS: Final[dict[str, HistoryShaper]] = {
     "review_queued": _review_queued,
     "review_decided": _review_decided,
     "complaint_closure_recorded": _complaint_closure_recorded,
+    "investigation_agent_invoked": _investigation_agent_step,
+    "investigation_agent_evidence_gathered": _investigation_agent_step,
+    "investigation_agent_concluded": _investigation_agent_step,
 }
 
 #: Fields that must never appear in a shaped history payload, whatever a future
