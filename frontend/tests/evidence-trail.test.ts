@@ -291,4 +291,18 @@ describe("no event a complaint's chain can carry renders as a key", () => {
     });
     expect(untranslated).toEqual([]);
   });
+
+  it("a row that says only its type does not claim how the check came out", () => {
+    // Each is recorded whatever was found: a photo with no metadata or the
+    // wrong place, a photo with no face in it, a report that matched nothing.
+    const overclaims: Readonly<Record<string, RegExp>> = {
+      exif_check_completed: /taken (here|now)|intact|match/i,
+      media_redacted: /blurred/i,
+      complaint_clustered: /existing|added|match|nearby/i,
+    };
+    for (const [eventType, claim] of Object.entries(overclaims)) {
+      expect(chain).toContain(eventType);
+      expect.soft(english[`event.${eventType}`], eventType).not.toMatch(claim);
+    }
+  });
 });
