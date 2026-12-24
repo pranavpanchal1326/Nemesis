@@ -80,6 +80,8 @@ export const config = {
     "/api/control/:path*",
     "/api/policy/:path*",
     "/api/review/:path*",
+    "/api/work/:path*",
+    "/api/access/:path*",
     // The crew's list and not the upload beside it: Next cuts a body that
     // passes through here at ten megabytes (`api/field/evidence`).
     "/api/field/jobs",
