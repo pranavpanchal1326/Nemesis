@@ -116,7 +116,7 @@ The intelligence phases are blocked on data, not on code.
 - *Photo corpus* (G1, B-10.1), with licensing recorded; image modality measured; dedup `image_weight` exercised
 - **Distant-face blur** below 80 px (G2) — a privacy obligation, not a feature
 - *Licensed spoken audio*: transcription quality measured (G3); Whisper length ceiling enforced to match §27.1 (G5)
-- Marathi accuracy gap diagnosed (G4)
+- ~~Marathi accuracy gap diagnosed (G4)~~ ✅ 2026-12-24: [the encoder](reports/marathi-accuracy-gap.md); the fix is D3's
 
 **Gate:** published F1 for the image modality on a held-out split; face-blur
 recall at ≥ 80 px **and** below it meets the §22.1 target; transcription WER

@@ -104,14 +104,14 @@ CAVEATS: tuple[str, ...] = (
     "logit gap so the softmax can compare categories at all. A confidence of 0.7 from "
     "this system does not mean seven in ten, and the document's `provenance` field says "
     "so on every entry an approver will read.",
-    "**Marathi is measurably worse than English and Hindi here, and the corpus cannot "
-    "say why.** The per-locale table is the finding; the explanation is not in it. It "
-    "could be the encoder (multilingual-e5's Marathi coverage is thinner than its "
-    "Hindi), the prompts (written in Marathi by the same hand that wrote the corpus, so "
-    "a systematic vocabulary mismatch would be invisible), or the corpus (four examples "
-    "per category per locale is a small number to conclude anything from). Separating "
-    "those three needs a native-speaker review of the prompts and more Marathi "
-    "examples, and until that happens the honest statement is the gap and not a cause.",
+    "**Marathi is measurably worse than English, and the cause is the encoder.** "
+    "multilingual-e5-small holds a Marathi complaint's right category about half as "
+    "far from the wrong ones as it does in English. Its own Marathi prompts serve it "
+    "better than the Hindi or English ones, and curves fitted for Marathi alone made "
+    "it worse. The per-locale rows above also overstate the distance from Hindi, "
+    "because the split gives the two languages partly different complaints. "
+    "`docs/reports/marathi-accuracy-gap.md` has the measurement, and "
+    "`scripts/diagnose_locale_gap.py` repeats it.",
     "**Nine held-out examples per category is a small sample and the per-category "
     "numbers move accordingly.** One example is 0.125 of a category's recall, so a "
     "category's F1 can shift by more than a tenth on a single sentence. Read the "
