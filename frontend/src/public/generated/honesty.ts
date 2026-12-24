@@ -618,7 +618,7 @@ export const SURFACE_CLAIMS: readonly SurfaceClaim[] = [
     capability: "PWA, offline queue, outdoor mode",
     component: "REAL",
     componentNote:
-      "M11/F17; /field installs, captures with the network switched off, survives a restart and files exactly once on reconnect (ADR-0056), and outdoor mode is a third role ground whose every text floor is checked at 7:1. The job list is the exception and carries the §E24 chip: openapi.json has no work-order schema, and this screen draws no fixture jobs at all — three invented jobs on a do this next surface is where a fixture stops being a fixture",
+      "M11/F17; /field installs, captures with the network switched off, survives a restart and files exactly once on reconnect (ADR-0056), and outdoor mode is a third role ground whose every text floor is checked at 7:1. The job list is real too since D1: up to three live jobs, and a photograph of the start or the finished work goes to the job itself (ADR-0083)",
     data: "REAL",
     dataNote: "server-side idempotency is what makes the queue safe, and it ships",
     closesAt: "M11 · Phase 22",
