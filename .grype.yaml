@@ -253,6 +253,11 @@ ignore:
   - { vulnerability: CVE-2026-135742, package: { name: ffmpeg, type: binary, location: "**/opencv_contrib_python.libs/**" } }
   # CVE-2026-135743 (Critical) ffmpeg — fixed in FFmpeg 9.1, not yet in any opencv wheel
   - { vulnerability: CVE-2026-135743, package: { name: ffmpeg, type: binary, location: "**/opencv_contrib_python.libs/**" } }
+  # CVE-2026-154752 (High) ffmpeg — fixed in FFmpeg 9.0.3 and 9.1, not yet in any
+  # opencv wheel (5.1.0.95 is still the newest). Added 2026-12-24. A stack
+  # overflow in the ASF demuxer, reached only by opening a crafted ASF or WMV
+  # file. OpenCV opens no file here; if that ever changes, this entry goes first.
+  - { vulnerability: CVE-2026-154752, package: { name: ffmpeg, type: binary, location: "**/opencv_contrib_python.libs/**" } }
 
   # Added 2026-12-24. A crafted ASF or WMV file overflows the ASF demuxer's stack.
   # opencv-contrib-python 5.1.0.95 was still the newest release that day.
