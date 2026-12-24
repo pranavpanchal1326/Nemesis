@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
@@ -16,19 +14,15 @@ import { expect, test, type Browser, type BrowserContext, type Page } from "@pla
  * raises the work order, the server compares the two pictures. The test clicks
  * what a person would click and reads what the screens then say.
  *
- * **One step is not driven through the UI, because there is no UI for it.** The
- * crew photographs the repair at `/field`, here, for real. Nothing on that screen
- * can say which job the photograph is evidence for, because it cannot list
- * anybody's jobs yet, so `scripts/field_evidence.py` makes that link over HTTP
- * with the crew member's own token. The gate's words are "entirely through the
- * UI": until that screen exists, it is met but for this.
+ * **Every step goes through a screen**, which are the gate's own words. The crew
+ * finds the job in its list at `/field` and photographs it there, before and
+ * after, and each photograph counts once the worker has redacted it (ADR-0083).
  *
  * It needs the pipeline's workers and a city with routing rules, so it is not in
  * CI's `e2e-live` job, which boots no models. Run it with `nem journey`, which
  * provisions a city, points this front end at it, and runs this file.
  */
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CITY = fileURLToPath(new URL("../playwright/.auth/journey.json", import.meta.url));
 const media = (name: string): string =>
   fileURLToPath(new URL(`./fixtures/media/${name}`, import.meta.url));
@@ -51,11 +45,22 @@ async function signIn(browser: Browser, person: Person): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto("/sign-in");
+  await passTheDoor(page, person);
+  await expect(page.locator(".console"), `${person.role} could not sign in`).toBeVisible();
+  return page;
+}
+
+async function passTheDoor(page: Page, person: Person): Promise<void> {
   await page.locator("#identifier").fill(person.identifier);
   await page.locator("#password").fill(person.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator(".console"), `${person.role} could not sign in`).toBeVisible();
-  return page;
+}
+
+/** Photograph the one job in the crew's list, and wait until it is evidence. */
+async function photograph(crew: Page, stage: "start" | "complete", file: string): Promise<void> {
+  const control = crew.locator(`.jobs__job [data-stage="${stage}"]`);
+  await control.locator("input").setInputFiles(media(file));
+  await expect(control).toHaveAttribute("data-photo", "recorded", { timeout: 60_000 });
 }
 
 async function openJob(page: Page): Promise<void> {
@@ -65,12 +70,6 @@ async function openJob(page: Page): Promise<void> {
   await expect(cards).toHaveCount(1);
   await cards.first().click();
   await expect(page.getByRole("heading", { name: /^work order /i })).toBeVisible();
-}
-
-async function link(workOrder: string, stage: "start" | "complete", report: string) {
-  const python = process.env["NEMESIS_PYTHON"] ?? "python";
-  const args = ["--work-order", workOrder, "--stage", stage, "--complaint", report];
-  await promisify(execFile)(python, ["scripts/field_evidence.py", ...args], { cwd: ROOT });
 }
 
 test.describe("D1 — the loop, end to end, by the people who run it", () => {
@@ -151,24 +150,22 @@ test.describe("D1 — the loop, end to end, by the people who run it", () => {
       await officer.getByRole("button", { name: "Start work" }).click();
       await expect(officer.getByRole("button", { name: "Submit for verification" })).toBeVisible();
 
-      // The crew photographs the finished repair. A few streets off, because
-      // the field app files a photograph as a report of its own, and one from
-      // the same spot could join the incident and be asked to confirm it.
-      const crew = await signIn(browser, city.people.crew);
-      contexts.push(crew.context());
-      await crew.context().grantPermissions(["geolocation"]);
-      await crew.context().setGeolocation({ latitude: 18.559, longitude: 73.8077 });
+      // The crew opens the field app, and signs in from it. Everybody here has a
+      // password somebody else made, so each is asked for a new one first.
+      const pocket = await browser.newContext();
+      contexts.push(pocket);
+      const crew = await pocket.newPage();
       await crew.goto("/field");
-      const camera = crew.locator(".capture__input");
-      await expect(camera).toBeEnabled({ timeout: 15_000 });
-      await camera.setInputFiles(media("pothole-repaired.jpg"));
-      const filed = crew.getByText(/^[0-9a-f]{8}-[0-9a-f-]{27}$/);
-      await expect(filed).toBeVisible({ timeout: 30_000 });
-      const repairId = (await filed.innerText()).trim();
+      await crew.getByRole("link", { name: "Sign in" }).click();
+      await passTheDoor(crew, city.people.crew);
+      await expect(crew).toHaveURL(/\/console\/account/);
+      await crew.goto("/field");
 
-      // Not through a screen: see the note at the top of this file.
-      await link(workOrderId, "start", complaintId);
-      await link(workOrderId, "complete", repairId);
+      // A new city, so the firm has one job and it is this one.
+      await expect(crew.locator(".jobs__job")).toHaveCount(1);
+      await expect(crew.locator(".jobs__job")).toContainText(workOrderId.slice(0, 8));
+      await photograph(crew, "start", "pothole.jpg");
+      await photograph(crew, "complete", "pothole-repaired.jpg");
 
       // Their evidence is on the job, and moving the job on is not theirs.
       await openJob(crew);
