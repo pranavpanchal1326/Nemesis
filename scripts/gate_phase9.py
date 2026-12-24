@@ -560,6 +560,18 @@ def main() -> int:
         )
     )
 
+    # The curves are part of the number. If the template stops shipping what the
+    # calibration half fits, the report still reproduces and its provenance is
+    # false, which is the case `gate_phase10` checks for the dedup radii.
+    fit = reproduced.get("fit") or {}
+    results.append(
+        _report(
+            fit.get("template_matches_fit") is True,
+            "the template ships the curves the calibration half fits",
+            "; ".join(fit.get("drift") or []) or "no drift",
+        )
+    )
+
     # -- 2. Clause 2: the floor triggers a prompt pass, honestly -----------
     sys.stdout.write("\n  Clause 2 - the 65% floor, and the honest number either way\n")
     below = list(published.get("below_floor") or [])
