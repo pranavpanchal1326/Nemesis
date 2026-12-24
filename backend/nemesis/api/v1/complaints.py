@@ -39,8 +39,6 @@ from sqlalchemy import cast, func, select
 from nemesis.api.deps import ConfigDep, SessionDep, TenantContext, TenantDep
 from nemesis.api.errors import (
     HTTP_404_NOT_FOUND,
-    HTTP_413_CONTENT_TOO_LARGE,
-    HTTP_415_UNSUPPORTED_MEDIA_TYPE,
     HTTP_422_UNPROCESSABLE,
     HTTP_429_TOO_MANY_REQUESTS,
     PROBLEM_BASE,
@@ -48,6 +46,7 @@ from nemesis.api.errors import (
 )
 from nemesis.api.identity_deps import public
 from nemesis.api.ratelimit import get_limiter
+from nemesis.api.uploads import store_upload
 from nemesis.api.v1.schemas import (
     ComplaintHistory,
     ComplaintHistoryEvent,
@@ -65,9 +64,6 @@ from nemesis.events.hashing import format_timestamp
 from nemesis.ingest.media import (
     MediaStore,
     StoredMedia,
-    UnsupportedMediaError,
-    UploadError,
-    UploadTooLargeError,
 )
 from nemesis.ingest.service import Submission, submit
 from nemesis.observability import metrics
@@ -613,46 +609,14 @@ async def _store_upload(
     settings: Settings,
     field: str,
 ) -> StoredMedia | None:
-    """Persist one part, translating storage errors into problem details."""
+    """Persist one part, counting a refusal against submissions."""
     if upload is None:
         return None
     try:
-        stored = await store.store(
-            upload,
-            allowed_types=allowed,
-            max_bytes=settings.ingest.max_upload_bytes,
-            chunk_bytes=settings.ingest.stream_chunk_bytes,
-        )
-    except UploadTooLargeError as exc:
+        return await store_upload(store, upload, allowed=allowed, settings=settings, field=field)
+    except ProblemDetailError:
         metrics.ingest_submissions_total.labels(outcome="rejected").inc()
-        raise ProblemDetailError(
-            status_code=HTTP_413_CONTENT_TOO_LARGE,
-            title="Upload too large",
-            detail=str(exc),
-            problem_type=f"{PROBLEM_BASE}/upload-too-large",
-            extra={"field": field, "max_bytes": settings.ingest.max_upload_bytes},
-        ) from exc
-    except UnsupportedMediaError as exc:
-        metrics.ingest_submissions_total.labels(outcome="rejected").inc()
-        raise ProblemDetailError(
-            status_code=HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            title="Unsupported media type",
-            detail=str(exc),
-            problem_type=f"{PROBLEM_BASE}/unsupported-media",
-            extra={"field": field},
-        ) from exc
-    except UploadError as exc:
-        metrics.ingest_submissions_total.labels(outcome="rejected").inc()
-        raise ProblemDetailError(
-            status_code=HTTP_422_UNPROCESSABLE,
-            title="Upload rejected",
-            detail=str(exc),
-            problem_type=f"{PROBLEM_BASE}/validation-error",
-            extra={"field": field},
-        ) from exc
-
-    metrics.ingest_upload_bytes.observe(stored.size_bytes)
-    return stored
+        raise
 
 
 def _etag(complaint_id: uuid.UUID, version: int) -> str:

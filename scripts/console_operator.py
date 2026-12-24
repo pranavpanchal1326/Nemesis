@@ -32,6 +32,8 @@ Usage::
 
     nem console-operator --tenant <tenant-uuid> --email officer@example.org
     nem console-operator --tenant <tenant-uuid> --email officer@example.org --reset
+    nem console-operator --tenant <tenant-uuid> --email crew@example.org \
+        --roles field_staff --contractor <registration-id>
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ DEFAULT_ROLES = "tenant_admin,reviewer"
 SNIPPET = """
 import asyncio, json, secrets, sys, uuid
 from sqlalchemy import select
-from nemesis.db.models.organisation import User
+from nemesis.db.models.organisation import Contractor, User
 from nemesis.db.session import session_scope
 from nemesis.identity import bootstrap, roles, sessions, users
 from nemesis.tenancy.context import tenant_scope
@@ -62,6 +64,7 @@ EMAIL = sys.argv[2].strip().lower()
 NAME = sys.argv[3]
 ROLES = [code for code in sys.argv[4].split(',') if code]
 RESET = sys.argv[5] == '1'
+FIRM = sys.argv[6]
 
 async def main():
     password = secrets.token_urlsafe(bootstrap.BOOTSTRAP_PASSWORD_CHARS)
@@ -74,6 +77,14 @@ async def main():
                 print('OPERATOR_JSON' + json.dumps({'error': 'unknown roles', 'unknown': unknown,
                     'available': sorted(library)}))
                 return
+            firm = None
+            if FIRM:
+                firm = (await session.execute(select(Contractor.id).where(
+                    Contractor.tenant_id == TENANT,
+                    Contractor.registration_id == FIRM))).scalar_one_or_none()
+                if firm is None:
+                    print('OPERATOR_JSON' + json.dumps({'error': 'unknown contractor'}))
+                    return
             existing = (await session.execute(
                 select(User).where(User.tenant_id == TENANT, User.email == EMAIL))).scalar_one_or_none()
             if existing is not None and not RESET:
@@ -87,10 +98,12 @@ async def main():
                 user_id = existing.id
             else:
                 created = await users.create_user(session, tenant_id=TENANT, display_name=NAME,
-                    email=EMAIL, password=password)
+                    email=EMAIL, password=password,
+                    kind=users.KIND_CONTRACTOR if firm else users.KIND_OPERATOR, contractor_id=firm)
                 for code in ROLES:
                     await roles.grant(session, tenant_id=TENANT, user_id=created.id,
-                        role_id=library[code], reason='console operator setup')
+                        role_id=library[code], reason='console operator setup',
+                        **({'scope_kind': 'contractor_org', 'scope_ref': str(firm)} if firm else {}))
                 user_id = created.id
     print('OPERATOR_JSON' + json.dumps({'user_id': str(user_id), 'password': password,
         'reset': existing is not None}))
@@ -111,6 +124,12 @@ def main(argv: list[str]) -> int:
         "--roles",
         default=DEFAULT_ROLES,
         help=f"comma-separated role codes from the shipped library (default {DEFAULT_ROLES})",
+    )
+    parser.add_argument(
+        "--contractor",
+        default="",
+        metavar="REGISTRATION_ID",
+        help="the account belongs to this registered firm, and its roles reach only the firm's work",
     )
     parser.add_argument(
         "--reset",
@@ -139,6 +158,7 @@ def main(argv: list[str]) -> int:
             args.name or args.email,
             args.roles,
             "1" if args.reset else "0",
+            args.contractor,
         ],
         cwd=ROOT,
         capture_output=True,
@@ -158,6 +178,9 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
+    if body.get("error") == "unknown contractor":
+        print(f"no contractor in this tenant is registered as {args.contractor!r}", file=sys.stderr)
+        return 2
     if body.get("error") == "unknown roles":
         print(
             f"unknown role codes {body['unknown']}; this tenant has {body['available']}",

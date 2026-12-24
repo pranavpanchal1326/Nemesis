@@ -35,12 +35,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Final
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nemesis.api.deps import SessionDep
+from nemesis.api.deps import ConfigDep, SessionDep
 from nemesis.api.errors import (
     HTTP_404_NOT_FOUND,
     HTTP_409_CONFLICT,
@@ -49,6 +50,7 @@ from nemesis.api.errors import (
     ProblemDetailError,
 )
 from nemesis.api.identity_deps import PrincipalDep, requires, translate
+from nemesis.api.uploads import store_upload
 from nemesis.closure import confirmation, verification
 from nemesis.closure.errors import (
     ClosureConflictError,
@@ -60,6 +62,7 @@ from nemesis.db.models.complaint import Complaint
 from nemesis.db.models.event import Event, EventChainHead
 from nemesis.db.models.organisation import Department
 from nemesis.db.models.work_order import WorkOrder
+from nemesis.db.session import session_scope
 from nemesis.domain.lifecycle import (
     AssigneeType,
     EntityType,
@@ -75,12 +78,14 @@ from nemesis.identity.resources import (
     work_order_visibility_condition,
 )
 from nemesis.identity.scopes import Principal
+from nemesis.ingest.media import MediaStore
 from nemesis.observability.logging import get_correlation_id
 from nemesis.policy.resolver import RESOLVER
 from nemesis.workflow import (
     assignment,
     budget,
     distribution,
+    evidence,
     milestones,
     queue,
     transitions,
@@ -95,6 +100,7 @@ from nemesis.workflow.errors import (
     WorkflowValidationError,
     WorkOrderNotFoundError,
 )
+from nemesis.workflow.tasks import dispatch_evidence
 
 router = APIRouter(prefix="/work-orders", tags=["work orders", "workflow"])
 
@@ -449,6 +455,54 @@ class MilestoneResponse(ApiModel):
     media_sha256: str | None
 
 
+class EvidenceAccepted(ApiModel):
+    """A crew's photograph arrived (ADR-0083). It is not evidence yet.
+
+    No hash and no address: the only copy that exists at this moment is the
+    unblurred one, and nothing that names it leaves the server (§22.1).
+    """
+
+    evidence_id: uuid.UUID
+    work_order_id: uuid.UUID
+    stage: str
+    #: ``pending`` | ``recorded`` | ``refused``. Anything but ``pending`` only on
+    #: a repeat of an upload that has already been processed.
+    state: str
+
+
+class FieldStage(ApiModel):
+    stage: str
+    #: ``null`` when no photograph has been sent for this stage.
+    state: str | None
+    #: ``unreadable`` | ``job_moved_on`` | ``not_processed``, when refused.
+    refusal: str | None
+
+
+class FieldJob(ApiModel):
+    work_order_id: uuid.UUID
+    status: str
+    category: str | None
+    ward: str | None
+    first_reported: str
+    sla_deadline: str | None
+    overdue: bool
+    #: The centre of the incident, so a phone can say which job is the near one.
+    latitude: float
+    longitude: float
+    evidence: list[FieldStage]
+
+
+class FieldJobs(ApiModel):
+    """At most three, and never cut short in silence: ``total`` is the real count."""
+
+    items: list[FieldJob]
+    total: int
+    as_of: str
+    crew_member_id: uuid.UUID
+    """Who the list is for. A shared phone keeps a photograph back until the
+    person who took it is the one signed in, since evidence is recorded as them."""
+
+
 class FundReleaseRequest(RequestModel):
     justification: str = Field(min_length=1, max_length=2000)
 
@@ -585,6 +639,57 @@ async def list_work_orders(
         offset=offset,
         sort=sort,
         as_of=now.isoformat(),
+    )
+
+
+@router.get(
+    "/mine",
+    response_model=FieldJobs,
+    summary="The jobs this person is on, for the field screen",
+    dependencies=[Depends(requires("work_orders:evidence"))],
+)
+async def list_my_jobs(
+    principal: PrincipalDep, session: SessionDep, response: Response
+) -> FieldJobs:
+    """Live jobs assigned to this person or to their firm, most urgent first.
+
+    Being assigned narrows the list and does not widen it: the person's evidence
+    grant has to cover the job as well, so a job listed here is one whose
+    photograph will be accepted.
+    """
+    allowed = decisions.visible(principal=principal, permission="work_orders:evidence")
+    now = datetime.now(tz=UTC)
+    jobs, total = await evidence.list_jobs(
+        session,
+        principal=principal,
+        condition=work_order_visibility_condition(
+            tenant_id=principal.tenant_id, allowed=allowed, viewer_id=principal.user_id
+        ),
+        now=now,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return FieldJobs(
+        items=[
+            FieldJob(
+                work_order_id=job.row.work_order_id,
+                status=job.row.status,
+                category=job.row.category,
+                ward=job.row.ward,
+                first_reported=job.row.first_reported.isoformat(),
+                sla_deadline=_instant(job.row.sla_deadline),
+                overdue=job.row.sla_deadline is not None and job.row.sla_deadline < now,
+                latitude=job.latitude,
+                longitude=job.longitude,
+                evidence=[
+                    FieldStage(stage=item.stage, state=item.state, refusal=item.refusal)
+                    for item in job.evidence
+                ],
+            )
+            for job in jobs
+        ],
+        total=total,
+        as_of=now.isoformat(),
+        crew_member_id=principal.user_id,
     )
 
 
@@ -1291,8 +1396,9 @@ async def record_milestone(
     """Evidence, by content address or by note. Nothing is uploaded here.
 
     The media reference must already resolve to a **redacted** artefact in this
-    tenant: Phase 22's field app is what uploads, and §22.1's fail-closed rule
-    means a quarantine address must not travel through an API at all.
+    tenant: §22.1's fail-closed rule means a quarantine address must not travel
+    through an API at all. A photograph taken at the job is sent to the
+    ``evidence`` route below instead, which redacts it first.
     """
     await _load_authorized(
         session,
@@ -1319,6 +1425,91 @@ async def record_milestone(
         work_order_id=result.work_order_id,
         stage=result.stage,
         media_sha256=result.media_sha256,
+    )
+
+
+@router.post(
+    "/{work_order_id}/evidence",
+    response_model=EvidenceAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Photograph the job, for one milestone stage",
+    responses={
+        409: {"description": "The job is not live, or the key named another photograph"},
+        413: {"description": "Upload exceeded the size cap"},
+        415: {"description": "Unsupported media type"},
+    },
+    dependencies=[Depends(requires("work_orders:evidence"))],
+)
+async def upload_evidence(
+    work_order_id: uuid.UUID,
+    principal: PrincipalDep,
+    session: SessionDep,
+    settings: ConfigDep,
+    response: Response,
+    photo: Annotated[UploadFile, File()],
+    stage: Annotated[MilestoneStage, Form()],
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)],
+) -> EvidenceAccepted:
+    """Accept a photograph for a stage of this job; a worker redacts and attaches it.
+
+    202, because it becomes evidence only once redaction has run, and that needs
+    the face detector this process does not have. What became of it is on
+    ``GET /work-orders/mine``. See ADR-0083.
+
+    The key is required, not optional as it is on a report. The only caller is a
+    phone that retries out of a queue, and an upload it could not repeat safely
+    would put two photographs on one stage.
+    """
+    order = await _load_authorized(
+        session,
+        principal=principal,
+        work_order_id=work_order_id,
+        permission="work_orders:evidence",
+    )
+    try:
+        # A repeat of an upload that already arrived is answered even if the job
+        # has since moved on: the photograph was taken in time.
+        earlier = await evidence.find(
+            session, tenant_id=principal.tenant_id, idempotency_key=idempotency_key
+        )
+        if earlier is None:
+            evidence.require_live(order)
+        stored = await store_upload(
+            MediaStore(settings.upload_dir),
+            photo,
+            allowed=settings.ingest.allowed_image_types,
+            settings=settings,
+            field="photo",
+        )
+        # Its own transaction, so the row has committed before the worker is told.
+        async with session_scope() as writing:
+            accepted = await evidence.accept(
+                writing,
+                tenant_id=principal.tenant_id,
+                work_order_id=work_order_id,
+                stage=stage,
+                idempotency_key=idempotency_key,
+                quarantine_uri=stored.uri,
+                actor_id=principal.user_id,
+                actor_label=_actor_label(principal),
+            )
+    except WorkflowError as exc:
+        raise _problem(exc) from exc
+
+    if accepted.replayed:
+        response.headers["Idempotent-Replay"] = "true"
+    else:
+        await run_in_threadpool(
+            dispatch_evidence,
+            tenant_id=principal.tenant_id,
+            evidence_id=accepted.evidence_id,
+            correlation_id=get_correlation_id(),
+        )
+    return EvidenceAccepted(
+        evidence_id=accepted.evidence_id,
+        work_order_id=accepted.work_order_id,
+        stage=accepted.stage,
+        state=accepted.state,
     )
 
 

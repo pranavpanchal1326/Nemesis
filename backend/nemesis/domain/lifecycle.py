@@ -188,6 +188,25 @@ class MilestoneStage(StrEnum):
     COMPLETE = "complete"
 
 
+class EvidenceUploadState(StrEnum):
+    """What became of a crew's photograph between the phone and the job (ADR-0083)."""
+
+    PENDING = "pending"
+    RECORDED = "recorded"
+    REFUSED = "refused"
+
+
+class EvidenceRefusal(StrEnum):
+    """Why a photograph did not become evidence. A key; the browser owns the words."""
+
+    #: The file is not a picture the redactor can read. Taking it again helps.
+    UNREADABLE = "unreadable"
+    #: The job left the statuses evidence is recorded in while this waited.
+    JOB_MOVED_ON = "job_moved_on"
+    #: No worker processed it within the time the sweep allows.
+    NOT_PROCESSED = "not_processed"
+
+
 class NotificationChannel(StrEnum):
     """§21.1's fallback chain, as a closed set.
 

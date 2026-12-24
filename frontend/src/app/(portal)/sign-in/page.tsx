@@ -51,16 +51,23 @@ function readRefusal(value: string | undefined): Refusal | undefined {
 export default async function SignIn({
   searchParams,
 }: {
-  searchParams: Promise<{ readonly refused?: string; readonly signedOut?: string }>;
+  searchParams: Promise<{
+    readonly refused?: string;
+    readonly signedOut?: string;
+    readonly to?: string;
+  }>;
 }) {
   // Already signed in? Then this page has nothing to ask. Asked of the API
   // rather than read off the cookie: a session revoked elsewhere still has a
   // cookie that opens, and trusting it here would bounce between this page
   // and the console's gate forever.
   const session = await readConsoleOperator();
-  if (session.kind === "signed-in") redirect("/console");
-
   const params = await searchParams;
+  // One other place to go, named and never read as a path: a crew signing in
+  // from the field app goes back to it (ADR-0083).
+  const toField = params.to === "field";
+  if (session.kind === "signed-in") redirect(toField ? "/field" : "/console");
+
   const refused = readRefusal(params.refused);
   const signedOut = params.signedOut !== undefined && refused === undefined;
   const config = consoleAuthConfig();
@@ -108,6 +115,8 @@ export default async function SignIn({
               {t(strings, "signIn.signedOut")}
             </p>
           ) : null}
+
+          {toField ? <input type="hidden" name="to" value="field" /> : null}
 
           <label className="sign-in__label type-micro" htmlFor="identifier">
             {t(strings, "signIn.identifier")}

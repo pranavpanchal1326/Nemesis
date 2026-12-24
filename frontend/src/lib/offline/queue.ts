@@ -25,9 +25,16 @@
  * a 415 never will. A row that fails non-retriably is **parked** with the
  * server's own sentence on it, and a person is told. §E3.3: a spinner over a
  * permanent failure is a lie told to somebody standing in a basement.
+ *
+ * **Two kinds of thing wait here: a report, and a photograph for a job**
+ * (ADR-0083). One store and one drain, so a crew's evidence has every property
+ * above without a second copy of them. What evidence adds is that it needs a
+ * person: a row whose crew member is not signed in is **waiting**, which is not
+ * a failure, costs it no attempt, and never discards the photograph.
  */
 
 import { ApiError, submitComplaint, type ComplaintDraft } from "@/lib/api/complaints";
+import { fetchFieldJobs, submitEvidence, type EvidenceDraft } from "@/lib/api/field";
 
 import { openQueue, OUTBOX, request, withStore } from "./db";
 
@@ -41,13 +48,15 @@ export type QueueState =
   | "sent"
   /** The attempt failed and will be tried again. */
   | "retrying"
+  /** Evidence, and the crew member who took it is not signed in. */
+  | "waiting"
   /** The attempt failed in a way that retrying cannot fix. */
   | "parked";
 
 /**
  * One row of the outbox.
  *
- * A `ComplaintDraft` plus what has happened to it. The draft's `photo` and
+ * A draft plus what has happened to it. The draft's `photo` and
  * `audio` are `Blob`s and are stored as `Blob`s (ADR-0056): IndexedDB stores
  * structured clones, so the bytes stay in the browser's blob store instead of
  * being base64-inflated by a third into the object store.
@@ -55,7 +64,7 @@ export type QueueState =
 export interface QueuedSubmission {
   /** The primary key. See ADR-0056 — this is the identity of the submission. */
   readonly idempotencyKey: string;
-  readonly draft: ComplaintDraft;
+  readonly draft: ComplaintDraft | EvidenceDraft;
   readonly state: QueueState;
   readonly attempts: number;
   /** Epoch millis. The index the drain reads in order. */
@@ -66,6 +75,11 @@ export interface QueuedSubmission {
   readonly replayed: boolean;
   /** The server's own sentence, when something went wrong. */
   readonly failure: string | null;
+}
+
+/** The row's draft if it is a photograph for a job, or `null` for a report. */
+export function evidenceOf(row: QueuedSubmission): EvidenceDraft | null {
+  return "workOrderId" in row.draft ? row.draft : null;
 }
 
 type Listener = (rows: readonly QueuedSubmission[]) => void;
@@ -114,7 +128,7 @@ export async function get(idempotencyKey: string): Promise<QueuedSubmission | nu
  * keeps the newer draft's bytes and the older row's progress, because the two
  * are the same submission by definition.
  */
-export async function enqueue(draft: ComplaintDraft): Promise<boolean> {
+export async function enqueue(draft: ComplaintDraft | EvidenceDraft): Promise<boolean> {
   const existing = await get(draft.idempotencyKey);
   const row: QueuedSubmission = {
     idempotencyKey: draft.idempotencyKey,
@@ -165,7 +179,9 @@ export const MAX_ATTEMPTS = 6;
  */
 export function drainable(rows: readonly QueuedSubmission[]): readonly QueuedSubmission[] {
   return rows.filter(
-    (row) => (row.state === "queued" || row.state === "retrying") && row.attempts < MAX_ATTEMPTS,
+    (row) =>
+      (row.state === "queued" || row.state === "retrying" || row.state === "waiting") &&
+      row.attempts < MAX_ATTEMPTS,
   );
 }
 
@@ -182,10 +198,13 @@ export function drainable(rows: readonly QueuedSubmission[]): readonly QueuedSub
 export function resumeState(row: QueuedSubmission): QueueState {
   if (row.state === "sent") return "sent";
   if (row.state === "parked") return "parked";
+  if (row.state === "waiting") return "waiting";
   return "retrying";
 }
 
 let draining = false;
+/** Asked for while a drain was running: whatever was queued since is not in it. */
+let again = false;
 
 /**
  * Send everything that can be sent.
@@ -193,23 +212,70 @@ let draining = false;
  * Serial rather than parallel, deliberately: these are multipart uploads of
  * photographs over the worst connection in the system, and six at once on a 2G
  * link is six that all time out. Guarded against re-entry, because `online`,
- * `visibilitychange` and a mount can all fire within a frame of each other.
+ * `visibilitychange` and a mount can all fire within a frame of each other. A
+ * request that lands during a drain runs one more pass after it, because the
+ * photograph taken while the first was uploading is not in that drain's list.
  */
 export async function drain(): Promise<void> {
-  if (draining) return;
+  if (draining) {
+    again = true;
+    return;
+  }
   draining = true;
   try {
-    for (const row of drainable(await list())) {
-      await send(row);
-    }
+    do {
+      again = false;
+      // Asked once per pass and only if there is evidence to send.
+      let person: Promise<string | null> | null = null;
+      for (const row of drainable(await list())) {
+        const evidence = evidenceOf(row);
+        if (evidence !== null) {
+          person ??= whoIsSignedIn();
+          const decided = await person;
+          if (decided !== UNKNOWN && decided !== evidence.takenBy) {
+            await patch(row.idempotencyKey, { state: "waiting", failure: null });
+            continue;
+          }
+        }
+        await send(row);
+      }
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set by a concurrent call
+    } while (again);
   } finally {
     draining = false;
+  }
+}
+
+/** The question could not be answered: no signal, or the service is down. */
+const UNKNOWN = "";
+
+/**
+ * Who evidence would be recorded as, or `null` for nobody.
+ *
+ * Asked before a photograph is sent rather than learned from its refusal, for
+ * three reasons. A 401 after an upload is a photograph's worth of somebody's 2G
+ * spent on being told to sign in. This read is what renews the session's token,
+ * which the upload route cannot do (`api/field/evidence`). And the server
+ * records evidence as whoever is signed in, so on a shared phone one person's
+ * photograph must not go in under the next person's name.
+ */
+async function whoIsSignedIn(): Promise<string | null> {
+  try {
+    return (await fetchFieldJobs()).crew_member_id;
+  } catch (error) {
+    // Any other refusal is the upload's to hear: it has the retry policy.
+    return error instanceof ApiError && error.status === 401 ? null : UNKNOWN;
   }
 }
 
 async function send(row: QueuedSubmission): Promise<void> {
   await patch(row.idempotencyKey, { state: "sending", attempts: row.attempts + 1 });
   try {
+    if ("workOrderId" in row.draft) {
+      const { replayed } = await submitEvidence(row.draft);
+      await patch(row.idempotencyKey, { state: "sent", replayed, failure: null });
+      return;
+    }
     const outcome = await submitComplaint(row.draft);
     await patch(row.idempotencyKey, {
       state: "sent",
@@ -218,6 +284,16 @@ async function send(row: QueuedSubmission): Promise<void> {
       failure: null,
     });
   } catch (error) {
+    if (evidenceOf(row) !== null && error instanceof ApiError && error.status === 401) {
+      // Signed out between the question and the upload. Nothing was tried that
+      // says anything about the photograph, so it costs no attempt.
+      await patch(row.idempotencyKey, {
+        state: "waiting",
+        attempts: row.attempts,
+        failure: null,
+      });
+      return;
+    }
     const retriable = error instanceof ApiError ? error.retriable : true;
     await patch(row.idempotencyKey, {
       // A network failure — the field's normal state — is not an `ApiError` at

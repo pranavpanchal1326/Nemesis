@@ -2,8 +2,8 @@
 
 Small, and separate from both ``ingest.media`` and ``trust.redaction`` on
 purpose. ``check_media_redaction.py`` asserts that ``RedactedStore`` is
-constructed in exactly one place and ``MediaStore`` in exactly two — here and in
-the ingest handler that writes quarantine. A constructor scattered across six
+constructed in exactly one place and ``MediaStore`` only here and in the
+handlers that write quarantine: a report's and a crew's evidence. A constructor scattered across six
 call sites is a guarantee that has to be re-checked at each of them; a
 constructor with one call site is a guarantee you can read.
 

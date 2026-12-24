@@ -33,6 +33,7 @@ const PRIVILEGED_WRITES = [
   { method: "POST", path: "/api/policy/tuning/dedup" },
   { method: "POST", path: "/api/policy/severity/3/activate" },
   { method: "POST", path: "/api/review/queue/00000000-0000-0000-0000-000000000000/decision" },
+  { method: "POST", path: "/api/field/evidence/00000000-0000-0000-0000-000000000000" },
 ] as const;
 
 test.describe("without an operator session", () => {

@@ -1972,7 +1972,8 @@ export interface paths {
      *     reviewer scoped to one ward cannot fetch the photograph attached to a
      *     report in another, even holding its content address. Without this the
      *     queue would be scoped and the evidence behind it would not, which is the
-     *     §25 disclosure surface ADR-0062 found on the console.
+     *     §25 disclosure surface ADR-0062 found on the console. A crew's photograph
+     *     has no complaint, so it is reached through its work order (ADR-0083).
      */
     get: operations["get_media_api_v1_review_media__redacted_sha256__get"];
     put?: never;
@@ -2190,6 +2191,30 @@ export interface paths {
      *     nobody asked, which reads as a bug in the client's selection logic.
      */
     post: operations["bulk_transition_api_v1_work_orders_bulk_transitions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/work-orders/mine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The jobs this person is on, for the field screen
+     * @description Live jobs assigned to this person or to their firm, most urgent first.
+     *
+     *     Being assigned narrows the list and does not widen it: the person's evidence
+     *     grant has to cover the job as well, so a job listed here is one whose
+     *     photograph will be accepted.
+     */
+    get: operations["list_my_jobs_api_v1_work_orders_mine_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2454,6 +2479,34 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/work-orders/{work_order_id}/evidence": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Photograph the job, for one milestone stage
+     * @description Accept a photograph for a stage of this job; a worker redacts and attaches it.
+     *
+     *     202, because it becomes evidence only once redaction has run, and that needs
+     *     the face detector this process does not have. What became of it is on
+     *     ``GET /work-orders/mine``. See ADR-0083.
+     *
+     *     The key is required, not optional as it is on a report. The only caller is a
+     *     phone that retries out of a queue, and an upload it could not repeat safely
+     *     would put two photographs on one stage.
+     */
+    post: operations["upload_evidence_api_v1_work_orders__work_order_id__evidence_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/work-orders/{work_order_id}/fund-release": {
     parameters: {
       query?: never;
@@ -2498,8 +2551,9 @@ export interface paths {
      * @description Evidence, by content address or by note. Nothing is uploaded here.
      *
      *     The media reference must already resolve to a **redacted** artefact in this
-     *     tenant: Phase 22's field app is what uploads, and §22.1's fail-closed rule
-     *     means a quarantine address must not travel through an API at all.
+     *     tenant: §22.1's fail-closed rule means a quarantine address must not travel
+     *     through an API at all. A photograph taken at the job is sent to the
+     *     ``evidence`` route below instead, which redacts it first.
      */
     post: operations["record_milestone_api_v1_work_orders__work_order_id__milestones_post"];
     delete?: never;
@@ -2829,6 +2883,12 @@ export interface components {
       longitude: number;
       /** Photo */
       photo?: string | null;
+    };
+    /** Body_upload_evidence_api_v1_work_orders__work_order_id__evidence_post */
+    Body_upload_evidence_api_v1_work_orders__work_order_id__evidence_post: {
+      /** Photo */
+      photo: string;
+      stage: components["schemas"]["MilestoneStage"];
     };
     /** BudgetLineRequest */
     BudgetLineRequest: {
@@ -3846,6 +3906,29 @@ export interface components {
       /** Status */
       status: string;
     };
+    /**
+     * EvidenceAccepted
+     * @description A crew's photograph arrived (ADR-0083). It is not evidence yet.
+     *
+     *     No hash and no address: the only copy that exists at this moment is the
+     *     unblurred one, and nothing that names it leaves the server (§22.1).
+     */
+    EvidenceAccepted: {
+      /**
+       * Evidence Id
+       * Format: uuid
+       */
+      evidence_id: string;
+      /** Stage */
+      stage: string;
+      /** State */
+      state: string;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
     /** FactResponse */
     FactResponse: {
       /** Description */
@@ -3854,6 +3937,58 @@ export interface components {
       kind: string;
       /** Name */
       name: string;
+    };
+    /** FieldJob */
+    FieldJob: {
+      /** Category */
+      category: string | null;
+      /** Evidence */
+      evidence: components["schemas"]["FieldStage"][];
+      /** First Reported */
+      first_reported: string;
+      /** Latitude */
+      latitude: number;
+      /** Longitude */
+      longitude: number;
+      /** Overdue */
+      overdue: boolean;
+      /** Sla Deadline */
+      sla_deadline: string | null;
+      /** Status */
+      status: string;
+      /** Ward */
+      ward: string | null;
+      /**
+       * Work Order Id
+       * Format: uuid
+       */
+      work_order_id: string;
+    };
+    /**
+     * FieldJobs
+     * @description At most three, and never cut short in silence: ``total`` is the real count.
+     */
+    FieldJobs: {
+      /** As Of */
+      as_of: string;
+      /**
+       * Crew Member Id
+       * Format: uuid
+       */
+      crew_member_id: string;
+      /** Items */
+      items: components["schemas"]["FieldJob"][];
+      /** Total */
+      total: number;
+    };
+    /** FieldStage */
+    FieldStage: {
+      /** Refusal */
+      refusal: string | null;
+      /** Stage */
+      stage: string;
+      /** State */
+      state: string | null;
     };
     /** FundReleaseRequest */
     FundReleaseRequest: {
@@ -9926,6 +10061,26 @@ export interface operations {
       };
     };
   };
+  list_my_jobs_api_v1_work_orders_mine_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FieldJobs"];
+        };
+      };
+    };
+  };
   list_unrouted_api_v1_work_orders_unrouted_get: {
     parameters: {
       query?: {
@@ -10238,6 +10393,64 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["ClosureVerificationResponse"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  upload_evidence_api_v1_work_orders__work_order_id__evidence_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        work_order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_upload_evidence_api_v1_work_orders__work_order_id__evidence_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvidenceAccepted"];
+        };
+      };
+      /** @description The job is not live, or the key named another photograph */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Upload exceeded the size cap */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unsupported media type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

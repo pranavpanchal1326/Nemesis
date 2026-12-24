@@ -129,8 +129,8 @@ class ComplaintResponse(BaseModel):
 
     #: Coarsened to ``GPS_DECIMALS``, about 110 m, never exact. §22.1 treats the
     #: exact position as personal data, and this body goes to whoever holds the
-    #: id, which a forwarded receipt also carries (ADR-0089). No route serves
-    #: the exact point today; one that needs to must be permissioned.
+    #: id, which a forwarded receipt also carries (ADR-0089). A route
+    #: that needs the exact point must be permissioned.
     latitude: Latitude | None = None
     longitude: Longitude | None = None
     reported_at: str | None = None

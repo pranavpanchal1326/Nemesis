@@ -10,8 +10,8 @@ import { QueueList } from "./QueueList";
 /**
  * The field app, in one screen — §E21, F17.
  *
- * Three sections, in the order a field hand meets them: what to do, the camera,
- * and what has not gone yet. No navigation, no tabs, and no board (§E21: *field
+ * Three sections, in the order a field hand meets them: what to do, a camera for
+ * anything else they find, and what has not gone yet. No navigation, no tabs, and no board (§E21: *field
  * staff never see a kanban*) — a person with one glove off and a phone in
  * sunlight gets a single scroll.
  *
@@ -30,7 +30,7 @@ export function FieldScreen({
 
   return (
     <main className="field__main">
-      <Jobs strings={strings} />
+      <Jobs strings={strings} locale={locale} here={here} />
 
       <FieldCapture
         strings={strings}

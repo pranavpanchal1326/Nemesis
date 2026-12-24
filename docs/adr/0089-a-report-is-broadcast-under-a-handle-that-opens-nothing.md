@@ -133,8 +133,10 @@ tracking page are read by people with no account.
   supported join. Nothing is deployed, so no subscriber has to migrate.
 - **The v1 contract grows by one field in three bodies** and loses none
   (ADR-0022). `latitude` and `longitude` keep their type and lose precision.
-- **No route serves an exact position today.** A crew needs one eventually, and
-  that belongs on a permissioned work-order read, not on this one.
+- **An exact position now takes a sign-in and a grant.** A crew gets its job's
+  incident centre from `GET /work-orders/mine`, which needs
+  `work_orders:evidence` (ADR-0083). An incident of one report is centred on
+  that report, so the centre is not published without that grant.
 - `GET /complaints/{id}` still publishes `work_order_id`, as §26.2 lists it.
   `events/disclosure.py` said nothing on that path did, and is corrected.
 
@@ -144,4 +146,5 @@ tracking page are read by people with no account.
   own exact pin, which is a second shape and not a loosening of this one.
 - **Cluster or work-order ids start opening something without a sign-in.** Their
   place on the openly named list rests on that not being so.
-- **A staff surface needs the exact point.** Give it a permissioned read.
+- **A staff surface needs a report's own exact point**, not its incident's
+  centre. Give it a permissioned read.

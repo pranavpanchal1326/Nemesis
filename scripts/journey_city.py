@@ -89,13 +89,18 @@ def _activate_routing(headers: dict[str, str]) -> None:
             raise SystemExit(f"{seed_demo.FAIL} routing rules {verb} - {status}: {answer}")
 
 
-def _account(tenant: str, email: str, role: str) -> str:
+#: Whoever the journey assigns the job to is a firm on the register, and the
+#: field app lists a person the jobs of the firm they belong to (ADR-0083).
+OF_THE_FIRM: Final = {"crew"}
+
+
+def _account(tenant: str, email: str, role: str, firm: str = "") -> str:
     """A console user, by the one path that makes them. Returns the password."""
     result = subprocess.run(  # noqa: S603 - fixed argv into this repo's own script
         [
             sys.executable,
             str(ROOT / "scripts" / "console_operator.py"),
-            *("--tenant", tenant, "--email", email, "--roles", role),
+            *("--tenant", tenant, "--email", email, "--roles", role, "--contractor", firm),
         ],
         cwd=ROOT,
         capture_output=True,
@@ -133,7 +138,6 @@ def _walk(tenant: str, extra: list[str]) -> int:
         "NEMESIS_TENANT_ID": tenant,
         "NEMESIS_CONSOLE_SECRET": secrets.token_hex(32),
         "NEMESIS_JOURNEY": "1",
-        "NEMESIS_PYTHON": sys.executable,
     }
     return subprocess.run(  # noqa: S603 - fixed argv into this repo's own test
         [npx, "playwright", "test", "tests/journey.spec.ts", *extra],
@@ -168,7 +172,12 @@ def main(argv: list[str]) -> int:
         email = f"{name}@{slug}.example.org"
         people[name] = {
             "identifier": email,
-            "password": _account(tenant, email, role),
+            "password": _account(
+                tenant,
+                email,
+                role,
+                seed_demo.DEMO_CONTRACTOR["registration_id"] if name in OF_THE_FIRM else "",
+            ),
             "role": role,
         }
 
