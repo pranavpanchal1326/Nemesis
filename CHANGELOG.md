@@ -16,6 +16,10 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **agent:** investigate the unclear duplicate and advise the reviewer
+- **console:** sign in through the city's identity provider
+- **console:** wire the D1 screens to Phases 13-15
+- **console:** sign in a named user through Phase 13
 - **closure:** implement Phase 15 closure loop and evidence verification
 - **workflow:** implement Phase 12 severity/routing/SLA and Phase 14 department workflow
 - **identity:** implement Phase 13 identity, authorization and audited support access
@@ -42,6 +46,31 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **agent:** pin the scenario files as committed
+- **console:** load the door's own stylesheet when it is opened directly
+- **realtime:** let a report's figure hear its own closure, and drop the map's unreachable flag
+- **closure:** put a report's closure on its own ledger, and say which kind
+- **voice:** end a voice note at thirty seconds, and lose nothing said into it
+- **closure:** refuse the "before" photograph turned in an editor
+- **trust:** leave the uploaded file's comment out of the redacted copy
+- **trust:** keep a portrait photograph the way up it was taken
+- **clay:** keep a closure nobody answered apart from one a citizen agreed to
+- **trust:** blur all of a face, and count it once
+- **trust:** blur bystanders' faces, not only the person in front of the camera
+- **web:** give the storyboard the two front doors, and small links room to tap
+- **perception:** decode voice notes ourselves, so a rebuilt worker can read them
+- **supply-chain:** take orjson, libpq5 and perl out of the images, and re-triage the rest
+- **ci:** start Redis for the test job so the rate limiter is actually exercised
+- **console:** the work board keeps its filters in the URL, always states concentration, and is reachable by keyboard
+- **api:** keep the deprecated control-plane header in the schema, and gate drift in CI
+- **ci:** unblock the secret scan, the type check and the live sign-in spec
+- **supply-chain:** scan against a live database and clear the image findings
+- **report:** render the no-hub banner on the server so /report meets its Lighthouse budget
+- **ci:** skip the frontend SARIF upload when the scan did not run
+- **deps:** patch cross-spawn and fflate in the frontend production tree
+- **api:** let a signed-in user make control-plane writes
+- **ci:** stop uv run re-resolving the lock, and install fontTools
+- **ci:** install from hash-pinned locks and unbreak the postgres image
 - **ci:** repair every broken frontend gate and widen the supply-chain scan
 - **assets:** restore binary images destroyed by a UTF-8 text round-trip
 
@@ -51,6 +80,13 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
+- **phase-16:** brief for the investigation agent's first slice
+- **adr:** index ADR-0082
+- **d1:** record where the gate stands, and the one step without a screen
+- **realtime:** say what the closure envelope carries, now that it carries something
+- **handover:** record that main's CI is green again
+- **closure:** record that a report's closure left UNSURFACED
+- fix the D0 drift and propose a deploy target
 - **handover:** record Phase 15 test and coverage figures
 - **changelog:** regenerate from commits
 - **changelog:** regenerate from commits
