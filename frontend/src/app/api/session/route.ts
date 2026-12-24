@@ -54,8 +54,9 @@ export async function POST(request: Request): Promise<Response> {
         );
   }
 
-  const credentials = await readCredentials(request, form);
-  if (credentials === null) return refuse(form, "refused", 401);
+  const submitted = await readCredentials(request, form);
+  if (submitted === null) return refuse(form, "refused", 401);
+  const { toField, ...credentials } = submitted;
 
   // The tenant is attached by the upstream client's own middleware, from the
   // server-held NEMESIS_TENANT_ID (ADR-0040) — the one place in the BFF that
@@ -67,13 +68,13 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   if (data === undefined) {
-    if (response.status === 429) return refuse(form, "throttled", 429);
+    if (response.status === 429) return refuse(form, "throttled", 429, toField);
     // 400 is "tenant not specified or malformed" — the deployment's fault and
     // never the person's — and 5xx is the API not answering.
     if (response.status === 400 || response.status >= 500) {
-      return refuse(form, "unavailable", 503);
+      return refuse(form, "unavailable", 503, toField);
     }
-    return refuse(form, "refused", 401);
+    return refuse(form, "refused", 401, toField);
   }
 
   const now = nowSeconds();
@@ -91,7 +92,7 @@ export async function POST(request: Request): Promise<Response> {
   // the console's half of the promise rather than its enforcement.
   const mustChange = data.must_change_password ?? false;
   return form
-    ? seeOther(mustChange ? "/console/account?must=1" : "/console")
+    ? seeOther(mustChange ? "/console/account?must=1" : toField ? "/field" : "/console")
     : Response.json({ signedIn: true, mustChangePassword: mustChange }, { status: 200 });
 }
 
@@ -103,8 +104,10 @@ export async function DELETE(request: Request): Promise<Response> {
   return Response.json({ signedIn: false }, { status: 200 });
 }
 
-function refuse(form: boolean, reason: Refusal, status: number): Response {
-  return form ? seeOther(`/sign-in?refused=${reason}`) : problem(status, TITLES[reason]);
+function refuse(form: boolean, reason: Refusal, status: number, toField = false): Response {
+  return form
+    ? seeOther(`/sign-in?refused=${reason}${toField ? "&to=field" : ""}`)
+    : problem(status, TITLES[reason]);
 }
 
 function isForm(request: Request): boolean {
@@ -118,7 +121,14 @@ function isForm(request: Request): boolean {
 async function readCredentials(
   request: Request,
   form: boolean,
-): Promise<{ readonly identifier: string; readonly password: string } | null> {
+): Promise<{
+  readonly identifier: string;
+  readonly password: string;
+  /** They came from the field app and go back to it. A flag and never a path,
+   *  so this cannot be made to redirect anywhere else. */
+  readonly toField: boolean;
+} | null> {
+  let toField = false;
   let identifier: unknown;
   let password: unknown;
 
@@ -127,6 +137,7 @@ async function readCredentials(
       const fields = await request.formData();
       identifier = fields.get("identifier");
       password = fields.get("password");
+      toField = fields.get("to") === "field";
     } else {
       const body: unknown = await request.json();
       if (typeof body !== "object" || body === null) return null;
@@ -145,5 +156,5 @@ async function readCredentials(
   if (trimmed === "" || trimmed.length > 320 || password === "" || password.length > 1024) {
     return null;
   }
-  return { identifier: trimmed, password };
+  return { identifier: trimmed, password, toField };
 }

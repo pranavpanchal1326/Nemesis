@@ -463,6 +463,24 @@
         "title": "Body_submit_complaint_api_v1_complaints_post",
         "type": "object"
       },
+      "Body_upload_evidence_api_v1_work_orders__work_order_id__evidence_post": {
+        "properties": {
+          "photo": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Photo",
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/MilestoneStage"
+          }
+        },
+        "required": [
+          "photo",
+          "stage"
+        ],
+        "title": "Body_upload_evidence_api_v1_work_orders__work_order_id__evidence_post",
+        "type": "object"
+      },
       "BudgetLineRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3194,6 +3212,37 @@
         "title": "EvaluationSetResponse",
         "type": "object"
       },
+      "EvidenceAccepted": {
+        "description": "A crew's photograph arrived (ADR-0083). It is not evidence yet.\n\nNo hash and no address: the only copy that exists at this moment is the\nunblurred one, and nothing that names it leaves the server (§22.1).",
+        "properties": {
+          "evidence_id": {
+            "format": "uuid",
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "work_order_id",
+          "stage",
+          "state"
+        ],
+        "title": "EvidenceAccepted",
+        "type": "object"
+      },
       "FactResponse": {
         "properties": {
           "description": {
@@ -3215,6 +3264,159 @@
           "description"
         ],
         "title": "FactResponse",
+        "type": "object"
+      },
+      "FieldJob": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/FieldStage"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "first_reported": {
+            "title": "First Reported",
+            "type": "string"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "sla_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sla Deadline"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ward": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ward"
+          },
+          "work_order_id": {
+            "format": "uuid",
+            "title": "Work Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "status",
+          "category",
+          "ward",
+          "first_reported",
+          "sla_deadline",
+          "overdue",
+          "latitude",
+          "longitude",
+          "evidence"
+        ],
+        "title": "FieldJob",
+        "type": "object"
+      },
+      "FieldJobs": {
+        "description": "At most three, and never cut short in silence: ``total`` is the real count.",
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "crew_member_id": {
+            "format": "uuid",
+            "title": "Crew Member Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FieldJob"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "as_of",
+          "crew_member_id"
+        ],
+        "title": "FieldJobs",
+        "type": "object"
+      },
+      "FieldStage": {
+        "properties": {
+          "refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "stage",
+          "state",
+          "refusal"
+        ],
+        "title": "FieldStage",
         "type": "object"
       },
       "FundReleaseRequest": {
@@ -15466,7 +15668,7 @@
     },
     "/api/v1/review/media/{redacted_sha256}": {
       "get": {
-        "description": "Serve one blurred image, looked up by content address within the tenant.\n\n**The lookup goes through ``submission_media`` and not straight to the\nfilesystem**, and that is the tenant boundary. The redacted root is one\ndirectory shared by every tenant on a deployment — content-addressed storage\ndeduplicates identical bytes by design — so resolving the path from the URL\nalone would let any tenant fetch any other tenant's photograph by guessing\nor by observing a hash. The row is what says this artefact belongs here.\n\n**Phase 13 adds the second boundary: which reviewer, not just which\ntenant.** The artefact is reached through the complaint that produced it,\nso the authorization is the same decision the queue item gets — a\nreviewer scoped to one ward cannot fetch the photograph attached to a\nreport in another, even holding its content address. Without this the\nqueue would be scoped and the evidence behind it would not, which is the\n§25 disclosure surface ADR-0062 found on the console.",
+        "description": "Serve one blurred image, looked up by content address within the tenant.\n\n**The lookup goes through ``submission_media`` and not straight to the\nfilesystem**, and that is the tenant boundary. The redacted root is one\ndirectory shared by every tenant on a deployment — content-addressed storage\ndeduplicates identical bytes by design — so resolving the path from the URL\nalone would let any tenant fetch any other tenant's photograph by guessing\nor by observing a hash. The row is what says this artefact belongs here.\n\n**Phase 13 adds the second boundary: which reviewer, not just which\ntenant.** The artefact is reached through the complaint that produced it,\nso the authorization is the same decision the queue item gets — a\nreviewer scoped to one ward cannot fetch the photograph attached to a\nreport in another, even holding its content address. Without this the\nqueue would be scoped and the evidence behind it would not, which is the\n§25 disclosure surface ADR-0062 found on the console. A crew's photograph\nhas no complaint, so it is reached through its work order (ADR-0083).",
         "operationId": "get_media_api_v1_review_media__redacted_sha256__get",
         "parameters": [
           {
@@ -15964,6 +16166,29 @@
           }
         },
         "summary": "One action across a selection, row by row",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
+    "/api/v1/work-orders/mine": {
+      "get": {
+        "description": "Live jobs assigned to this person or to their firm, most urgent first.\n\nBeing assigned narrows the list and does not widen it: the person's evidence\ngrant has to cover the job as well, so a job listed here is one whose\nphotograph will be accepted.",
+        "operationId": "list_my_jobs_api_v1_work_orders_mine_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldJobs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The jobs this person is on, for the field screen",
         "tags": [
           "work orders",
           "workflow"
@@ -16468,6 +16693,81 @@
         ]
       }
     },
+    "/api/v1/work-orders/{work_order_id}/evidence": {
+      "post": {
+        "description": "Accept a photograph for a stage of this job; a worker redacts and attaches it.\n\n202, because it becomes evidence only once redaction has run, and that needs\nthe face detector this process does not have. What became of it is on\n``GET /work-orders/mine``. See ADR-0083.\n\nThe key is required, not optional as it is on a report. The only caller is a\nphone that retries out of a queue, and an upload it could not repeat safely\nwould put two photographs on one stage.",
+        "operationId": "upload_evidence_api_v1_work_orders__work_order_id__evidence_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_evidence_api_v1_work_orders__work_order_id__evidence_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The job is not live, or the key named another photograph"
+          },
+          "413": {
+            "description": "Upload exceeded the size cap"
+          },
+          "415": {
+            "description": "Unsupported media type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Photograph the job, for one milestone stage",
+        "tags": [
+          "work orders",
+          "workflow"
+        ]
+      }
+    },
     "/api/v1/work-orders/{work_order_id}/fund-release": {
       "post": {
         "description": "**SIMULATED.** Nothing in this system disburses.\n\nThe event is ``fund_release_simulated``, the response carries\n``simulated: true``, and the column comment says the same thing. §44 requires\nthe label in the data model, the API and the UI; this is two of the three,\nand the third is Track E's.\n\nThe gate is evidence at the completion milestone, read from the replayed log\nrather than from the ``milestone_stage`` column — which only remembers the\nmost recent stage and would let a job that logged a later note at ``mid``\nappear never to have finished.",
@@ -16525,7 +16825,7 @@
     },
     "/api/v1/work-orders/{work_order_id}/milestones": {
       "post": {
-        "description": "Evidence, by content address or by note. Nothing is uploaded here.\n\nThe media reference must already resolve to a **redacted** artefact in this\ntenant: Phase 22's field app is what uploads, and §22.1's fail-closed rule\nmeans a quarantine address must not travel through an API at all.",
+        "description": "Evidence, by content address or by note. Nothing is uploaded here.\n\nThe media reference must already resolve to a **redacted** artefact in this\ntenant: §22.1's fail-closed rule means a quarantine address must not travel\nthrough an API at all. A photograph taken at the job is sent to the\n``evidence`` route below instead, which redacts it first.",
         "operationId": "record_milestone_api_v1_work_orders__work_order_id__milestones_post",
         "parameters": [
           {
