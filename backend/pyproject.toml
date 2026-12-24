@@ -28,7 +28,7 @@ dependencies = [
     # with per-request timeouts and redirect control. urllib in a threadpool
     # would work and would mean hand-rolling both, on the code path where a slow
     # third party must not be able to consume a worker slot.
-    "httpx>=0.28.0",
+    "httpx>=0.29.0",
     # Observability. Instrumented from Phase 0; the collector/Grafana stack is
     # wired in Phase 1. Exporters are no-ops when no endpoint is configured, so
     # local runs carry no cost and no dependency on a running collector.
@@ -87,18 +87,18 @@ ml = [
 # tags Pillow already parses — both are now covered by property-based tests
 # against known vectors, which is more than either dependency was giving us.
 dev = [
-    "pytest>=8.3.0",
-    "pytest-asyncio>=0.24.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=6.0.0",
     # httpx moved to the base dependency list in Phase 4 — the webhook
     # dispatcher needs it at runtime, so listing it here as well would be a
     # second place for the version floor to drift.
-    "ruff>=0.8.0",
-    "mypy>=1.13.0",
+    "ruff>=0.17.8",
+    "mypy>=2.5.0",
     "types-redis>=4.6.0",
     # Invariants worth proving over generated inputs rather than three examples:
     # the hash chain, severity arithmetic, and dedup band ordering.
-    "hypothesis>=6.122.0",
+    "hypothesis>=6.177.1",
 ]
 
 [build-system]
