@@ -2,15 +2,13 @@
 """Provision a city the D1 journey can run in, and the three people who work it.
 
 `frontend/tests/journey.spec.ts` walks one report from a resident's phone to the
-public record. The demo city cannot host that walk: it has no routing rules, so
-no report there ever becomes a work order. That is the correct answer for a city
-that wrote none (`RoutingRules` has no fallback destination, on purpose), and it
-makes the demo the wrong place to ask the question.
+public record. The demo city is the wrong place for that walk: it is full of other
+people's reports, the journey asserts on *the* work order, and a second run filing
+the same photograph into the same city is, correctly, flagged as a duplicate.
 
 So this provisions a **new** city per run, over HTTP, through the same control
-plane every tenant comes from. New rather than reused because the journey asserts
-on *the* work order, and because a second run filing the same photograph into the
-same city is, correctly, flagged as a duplicate.
+plane every tenant comes from: `seed_demo.py --bare`, which is the demo city's
+configuration without its reports.
 
 What it writes is a city's own configuration (wards, categories, a contractor,
 routing rules) and three accounts with one role each. It creates no report, no
@@ -39,7 +37,7 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import seed_demo  # noqa: E402
@@ -60,41 +58,12 @@ PEOPLE: Final[dict[str, str]] = {
 #: `playwright.config.ts` starts the front end here.
 TEST_PORT: Final = 3210
 
-ROUTING: Final[dict[str, Any]] = {
-    "rules": [
-        {
-            "rule_id": "roads",
-            "display_name": "Potholes and footpaths go to Roads",
-            "condition": "category in ('roads.pothole', 'roads.footpath')",
-            "department_code": "PWD-ROADS",
-        }
-    ]
-}
-
-
-def _activate_routing(headers: dict[str, str]) -> None:
-    """Draft, review, approve, activate: the lifecycle every policy takes."""
-    base = f"{seed_demo.CONTROL_PLANE}/policies/routing_rules"
-    reason = "The D1 journey needs its reports to reach a department."
-    status, body = seed_demo._request(
-        "POST", base, headers=headers, body={"body": ROUTING, "change_reason": reason}
-    )
-    if status != 201 or not isinstance(body, dict):
-        raise SystemExit(f"{seed_demo.FAIL} routing rules refused - {status}: {body}")
-    for verb in ("submit", "approve", "activate"):
-        status, answer = seed_demo._request(
-            "POST", f"{base}/{body['revision']}/{verb}", headers=headers, body={"reason": reason}
-        )
-        if status != 200:
-            raise SystemExit(f"{seed_demo.FAIL} routing rules {verb} - {status}: {answer}")
-
-
 #: Whoever the journey assigns the job to is a firm on the register, and the
 #: field app lists a person the jobs of the firm they belong to (ADR-0083).
 OF_THE_FIRM: Final = {"crew"}
 
 
-def _account(tenant: str, email: str, role: str, firm: str = "") -> str:
+def account(tenant: str, email: str, role: str, firm: str = "") -> str:
     """A console user, by the one path that makes them. Returns the password."""
     result = subprocess.run(  # noqa: S603 - fixed argv into this repo's own script
         [
@@ -157,22 +126,19 @@ def main(argv: list[str]) -> int:
     # deliberately (`seed_demo._tenant_id`), and the seeder is told it once.
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
-        status = seed_demo.main(["--slug", slug, "--name", "Journey City"])
+        status = seed_demo.main(["--slug", slug, "--name", "Journey City", "--bare"])
     found = re.search(r"tenant id: ([0-9a-f-]{36})", said.getvalue())
     if status != 0 or found is None:
         sys.stderr.write(f"{seed_demo.FAIL} '{slug}' was not provisioned\n{said.getvalue()}\n")
         return 1
     tenant = found.group(1)
 
-    token = os.environ.get("NEMESIS_CONTROL_PLANE_TOKEN", seed_demo.DEFAULT_TOKEN)
-    _activate_routing({seed_demo.TOKEN_HEADER: token, seed_demo.TENANT_HEADER: tenant})
-
     people = {}
     for name, role in PEOPLE.items():
         email = f"{name}@{slug}.example.org"
         people[name] = {
             "identifier": email,
-            "password": _account(
+            "password": account(
                 tenant,
                 email,
                 role,

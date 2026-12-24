@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
+import { CITY } from "./fixtures/city.ts";
 import { test } from "./fixtures/origin.ts";
 import { LIVE, needsFilm } from "./fixtures/stack.ts";
 
@@ -59,7 +60,6 @@ test.beforeEach(() => {
   test.setTimeout(SCENE_TIMEOUT_MS);
 });
 
-const CITY = "pune-demo";
 const PROOF = `/developers/proof/story?tenant=${CITY}&seed=1`;
 const LANDING = "/";
 

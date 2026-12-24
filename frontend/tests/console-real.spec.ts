@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
+import { CITY } from "./fixtures/city.ts";
 import { test } from "./fixtures/origin.ts";
 import { signInAsOperator } from "./fixtures/operator.ts";
 import { needsBackend } from "./fixtures/stack.ts";
@@ -35,10 +36,10 @@ import { needsBackend } from "./fixtures/stack.ts";
 const CONSOLE = "/console";
 
 /**
- * The slug of the city the e2e user belongs to: the tenant `nem seed-demo`
+ * The slug of the city the e2e user belongs to: the tenant `nem e2e-city`
  * provisions unless told otherwise.
  */
-const OWN_TENANT_SLUG = process.env["NEMESIS_E2E_TENANT_SLUG"] ?? "pune-demo";
+const OWN_TENANT_SLUG = process.env["NEMESIS_E2E_TENANT_SLUG"] ?? CITY;
 
 /** A value nothing else in the database can collide with. F6 provisions real
  *  rows in a real control plane, and a fixed slug would pass once. */

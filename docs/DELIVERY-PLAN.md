@@ -80,7 +80,8 @@ Get the ground flat before building on it.
 
 **Gate:** `main` is green including Playwright e2e against a live stack with a
 real signed-in user; `nem up && nem seed-demo && nem console-operator` gives a
-working console from a clean checkout.
+working console from a clean checkout. CI makes the tests' own city with
+`nem e2e-city`.
 
 ### D1 · Frontend catch-up · **L** · Alpha
 

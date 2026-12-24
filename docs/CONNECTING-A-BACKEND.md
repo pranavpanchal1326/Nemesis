@@ -36,18 +36,40 @@ nem web
 ## 2 · Seed a city
 
 An empty deployment renders honestly — every ward reads *"not yet scored"* and
-*"none filed"*, which is §E3.3 working, not a bug. To get a city with a week
-behind it:
+*"none filed"*, which is §E3.3 working, not a bug. To get a city at work:
 
 ```bash
-nem seed-demo --reports 140
+nem seed-demo
 ```
 
-**`--reports` defaults to 0**, which is why a fresh checkout looks empty. That
-default is deliberate — the flag costs a minute or two of pipeline time — but it
-is also the single most common reason somebody thinks the product is broken.
+On a new city this applies any missing migrations, provisions the wards,
+categories, prompts, routing rules and two contractor firms, and then runs the
+city for a few minutes:
 
-If the tenant already exists the script cannot resolve its id over HTTP (no
+- **57 reports**, about a third each in English, Hindi and Marathi, at least six
+  in every ward. Seven of them are three groups of neighbours reporting one
+  incident, and two describe a danger the safety rules stop on sight.
+- **Jobs at every stage of the board.** Some are left as routing created them;
+  others are assigned, started, or repaired with the crew's own photographs and
+  waiting to be verified.
+- **Answers from residents.** Up to six confirm the repair, one disputes it, and
+  one says nothing.
+
+The one nobody answers **closes itself about an hour later**, if the stack is
+still up. The demo city gives residents one hour instead of the usual 48, the
+shortest a policy allows, because the seeder will not move a clock to pretend.
+Until then the public pages say no closure went unanswered, which is true.
+
+It needs `worker-ml` healthy and Pillow on the host (`python -m pip install
+pillow`), since every report carries a photograph.
+
+| | |
+|---|---|
+| `--bare` | The configuration and nothing else: no reports, no jobs |
+| `--reports N` | File N more reports and work no jobs. On a city that already exists this is the only way to add any |
+
+If the tenant already exists the command brings its configuration up to date and
+files nothing. The script cannot resolve its id over HTTP (no
 control-plane endpoint maps a slug to an id, by design — ADR-0021). Get it from
 the database and pass it:
 
@@ -56,7 +78,7 @@ docker compose exec postgres psql -U nemesis -d nemesis -t -c "select id from te
 ```
 
 ```bash
-nem seed-demo --tenant-id <id> --reports 140
+nem seed-demo --tenant-id <id> --reports 40
 ```
 
 Everything the seeder creates goes **over HTTP through the real handlers** — no
@@ -64,6 +86,10 @@ fixture loader, no `INSERT`. The reports are classified, clustered, redacted and
 scored by the same pipeline a real report goes through, which is why some of
 them come out flagged and some park at `pending_classification`. That is the
 product, not the seed.
+
+**The browser tests have a city of their own.** `nem e2e-city` provisions it and
+its signed-in user once per database, and Playwright serves it whatever
+`.env.local` says. Without it, the specs that need a stack skip and say so.
 
 ---
 

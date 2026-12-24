@@ -249,7 +249,7 @@ test.describe("§E17.1 — the citizen's four screens", () => {
 
   test.use({
     // The same coordinate `citizen.spec.ts` uses — Kothrud, inside a real ward
-    // boundary in the tenant `nem seed-demo` provisions — so the Place card
+    // boundary in the tenant `nem e2e-city` provisions — so the Place card
     // resolves through the PostGIS query rather than through its empty branch.
     permissions: ["geolocation"],
     geolocation: { latitude: 18.5074, longitude: 73.8077 },

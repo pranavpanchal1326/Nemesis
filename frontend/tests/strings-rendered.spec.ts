@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { CITY } from "./fixtures/city.ts";
 
 /**
  * No surface renders a missing-key marker — the gate that was missing.
@@ -28,9 +29,6 @@ import { expect, test, type Page } from "@playwright/test";
  * passed at a route's `loadStrings` call*, which no jsdom render of a component
  * can see. It needs the page.
  */
-
-/** The demo city, provisioned by `nem seed-demo` and published by ADR-0046. */
-const CITY = "pune-demo";
 
 /**
  * The marker `lib/i18n/strings.ts` emits, as its two halves.

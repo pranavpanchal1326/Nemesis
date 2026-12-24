@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 
+import { CITY } from "./fixtures/city.ts";
 import { collectOffOrigin, isOffOrigin, test } from "./fixtures/origin.ts";
 import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
@@ -21,9 +22,6 @@ import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
  * in review — which is the same argument `check_event_catalog.py` makes about
  * an event type nobody registered.
  */
-
-/** The demo city, provisioned by `nem seed-demo` and published by ADR-0046. */
-const CITY = "pune-demo";
 
 /**
  * Routes that render without the backend.

@@ -187,6 +187,15 @@ def open_drain(seed: int) -> bytes:
 
 
 def street_light(seed: int) -> bytes:
+    return _street_light(seed, lit=False)
+
+
+def street_light_repaired(seed: int) -> bytes:
+    """The same pole as ``street_light(seed)``, working: a lit lamp and a lit road."""
+    return _street_light(seed, lit=True)
+
+
+def _street_light(seed: int, *, lit: bool) -> bytes:
     from PIL import Image, ImageDraw, ImageFilter
 
     rng = _rng(seed)
@@ -198,9 +207,16 @@ def street_light(seed: int) -> bytes:
         draw.line([(0, y), (width, y)], fill=(shade, shade + 4, shade + 20))
     draw.rectangle([0, height - 120, width, height], fill=(34, 34, 36))  # the road
     px = rng.randint(180, 440)
+    if lit:  # the cone of light, and the pool it makes on the road
+        draw.polygon(
+            [(px + 60, 50), (px + 102, 50), (px + 210, height - 90), (px - 50, height - 90)],
+            fill=(112, 104, 72),
+        )
+        draw.ellipse([px - 80, height - 120, px + 240, height - 50], fill=(150, 138, 96))
     draw.rectangle([px - 7, 60, px + 7, height - 110], fill=(46, 46, 50))  # the pole
     draw.line([(px, 62), (px + 74, 44)], fill=(46, 46, 50), width=12)      # the arm
-    draw.ellipse([px + 54, 30, px + 108, 60], fill=(40, 40, 44), outline=(58, 58, 62))  # dark lamp
+    lamp = (255, 238, 178) if lit else (40, 40, 44)
+    draw.ellipse([px + 54, 30, px + 108, 60], fill=lamp, outline=(58, 58, 62))
     _noise(image, draw, rng, 3000)
     return _encode(image.filter(ImageFilter.GaussianBlur(0.5)))
 
@@ -294,6 +310,63 @@ RENDERERS: Final[dict[str, object]] = {
     "waste.dumping": dumping,
     "waste.uncollected": uncollected_bin,
 }
+
+
+#: Taxonomy key → the same scene once a crew has been. Two, because these are the
+#: two whose drawing changes enough for §21.2 to accept it every time: a relaid
+#: footpath came out within two bits of the broken one, which the closure check
+#: rightly calls the same photograph. Not in ``RENDERERS`` because it is evidence,
+#: not a thing anybody reports.
+REPAIRS: Final[dict[str, object]] = {
+    "roads.pothole": pothole_repaired,
+    "light.out": street_light_repaired,
+}
+
+#: ``PerceptualHashPolicy.max_hamming_distance``: at or under this, the pipeline
+#: calls two photographs the same photograph.
+_SAME_PHOTOGRAPH: Final = 8
+
+
+class Camera:
+    """Hands out drawings no two of which pass for the same photograph.
+
+    Two residents photograph two lamps and get two pictures. Two *drawings* of a
+    lamp can differ by less than a re-compressed copy does, and the pipeline then
+    flags the second as a re-upload: right about the pictures, wrong about the
+    people they stand for. So a drawing too close to an earlier one is redrawn.
+    """
+
+    def __init__(self, seed: int) -> None:
+        self._next = seed * 1000
+        self._taken: list[int] = []
+
+    def photograph(self, node_key: str) -> tuple[int, bytes]:
+        """The seed it was drawn from, and the JPEG."""
+        for _ in range(200):
+            self._next += 1
+            photo = render(node_key, self._next)
+            seen = _gradient_hash(photo)
+            if all((seen ^ other).bit_count() > _SAME_PHOTOGRAPH for other in self._taken):
+                self._taken.append(seen)
+                return self._next, photo
+        raise SystemExit(f"no drawing of {node_key} is unlike the {len(self._taken)} already used")
+
+
+def _gradient_hash(photo: bytes) -> int:
+    """The 64-bit dHash ``trust.phash`` takes, so the two agree on what is alike."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    pixels = (
+        Image.open(BytesIO(photo)).convert("L").resize((9, 8), Image.Resampling.LANCZOS).tobytes()
+    )
+    bits = 0
+    for row in range(8):
+        for column in range(8):
+            left, right = pixels[row * 9 + column], pixels[row * 9 + column + 1]
+            bits = (bits << 1) | (left > right)
+    return bits
 
 
 def render(node_key: str, seed: int) -> bytes:
