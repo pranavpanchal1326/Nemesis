@@ -21,7 +21,9 @@ from nemesis.perception.errors import ModelLoadError
 from nemesis.perception.scoring import (
     Calibration,
     CategoryVectors,
+    Curves,
     ScoreResult,
+    _thresholds,
     combine,
     decide,
     score_against,
@@ -298,10 +300,13 @@ def test_decide_takes_the_abstain_decision_on_the_fused_result() -> None:
         abstained=False,
         top_category="a",
     )
-    calibration = {"a": Calibration(temperature=0.05, abstain_below=0.42, min_margin=0.0)}
+    curves = Curves(
+        default=NEUTRAL,
+        per_category={"a": Calibration(temperature=0.05, abstain_below=0.42, min_margin=0.0)},
+    )
 
     decision = decide(
-        weak_image, weak_text, calibration=calibration, default=NEUTRAL, image_weight=0.45
+        weak_image, weak_text, image_curves=curves, text_curves=curves, image_weight=0.45
     )
 
     assert not decision.abstained
@@ -322,13 +327,132 @@ def test_decide_carries_the_reason_rather_than_raising() -> None:
     decision = decide(
         None,
         result,
-        calibration={"a": Calibration(temperature=0.05, abstain_below=0.9)},
-        default=NEUTRAL,
+        image_curves=Curves(default=NEUTRAL),
+        text_curves=Curves(
+            default=NEUTRAL,
+            per_category={"a": Calibration(temperature=0.05, abstain_below=0.9)},
+        ),
         image_weight=0.45,
     )
     assert decision.abstained
     assert decision.category is None
     assert decision.fused.top_category == "a"
+
+
+# ---------------------------------------------------------------------------
+# The combined floor (ADR-0084)
+# ---------------------------------------------------------------------------
+
+#: What a municipality ships: photographs on the document defaults, text fitted.
+PHOTO = Curves(default=Calibration(temperature=0.05, abstain_below=0.15, min_margin=0.05))
+WORDS = Curves(
+    default=Calibration(temperature=0.0074, bias=-0.82, abstain_below=0.0958, min_margin=0.05)
+)
+
+
+def _verdict(
+    category: str, confidence: float, *, runner_up: float = 0.01, claimed: bool = True
+) -> ScoreResult:
+    other = "b" if category == "a" else "a"
+    return ScoreResult(
+        category=category if claimed else None,
+        confidence=confidence,
+        margin=confidence - runner_up,
+        alternatives={other: runner_up},
+        raw_similarities={},
+        abstained=not claimed,
+        abstain_reason=None if claimed else "under its own floor",
+        top_category=category,
+    )
+
+
+def test_a_category_both_modalities_would_claim_is_claimed_together() -> None:
+    """What the higher of the two floors gets wrong: 0.125 is under 0.15."""
+    decision = decide(
+        _verdict("a", 0.151),
+        _verdict("a", 0.104),
+        image_curves=PHOTO,
+        text_curves=WORDS,
+        image_weight=0.45,
+    )
+    assert decision.confidence < PHOTO.default.abstain_below
+    assert decision.category == "a"
+
+
+def test_a_category_neither_modality_would_claim_is_not_claimed_together() -> None:
+    """What the lower of the two floors gets wrong: 0.114 is over 0.0958."""
+    decision = decide(
+        _verdict("a", 0.14, claimed=False),
+        _verdict("a", 0.093, claimed=False),
+        image_curves=PHOTO,
+        text_curves=WORDS,
+        image_weight=0.45,
+    )
+    assert decision.confidence > WORDS.default.abstain_below
+    assert decision.abstained
+    assert "0.120 floor" in (decision.abstain_reason or "")
+
+
+@pytest.mark.parametrize("weight", [0.0, 0.1, 0.45, 0.7, 1.0])
+def test_equal_curves_give_back_exactly_their_own_floor(weight: float) -> None:
+    """Every document written before the sections existed. Exactly, not nearly:
+    ``0.45 * x + 0.55 * x`` is not always ``x``."""
+    for hundredth in range(101):
+        entry = Calibration(
+            temperature=0.05, abstain_below=hundredth / 100, min_margin=hundredth / 300
+        )
+        shared = Curves(default=entry)
+        assert _thresholds("a", image_curves=shared, text_curves=shared, image_weight=weight) == (
+            entry.abstain_below,
+            entry.min_margin,
+        )
+
+
+def test_one_modality_is_held_to_its_own_floor() -> None:
+    """A photograph's floor does not reach a report that has none, or the reverse."""
+    text_only = decide(
+        None, _verdict("a", 0.11), image_curves=PHOTO, text_curves=WORDS, image_weight=0.45
+    )
+    photo_only = decide(
+        _verdict("a", 0.11), None, image_curves=PHOTO, text_curves=WORDS, image_weight=0.45
+    )
+    assert text_only.category == "a"
+    assert photo_only.abstained
+
+
+def test_two_abstentions_on_one_category_never_claim_the_runner_up() -> None:
+    """The winner of an abstention is in neither ``category`` nor ``alternatives``.
+
+    Both modalities put `a` first and declined it on the margin. `a` was missing
+    from the fused keys, so `b` stood alone, with a lead over nothing, and was
+    claimed: the one category both had ranked second.
+    """
+    decision = decide(
+        _verdict("a", 0.42, runner_up=0.40, claimed=False),
+        _verdict("a", 0.42, runner_up=0.40, claimed=False),
+        image_curves=PHOTO,
+        text_curves=WORDS,
+        image_weight=0.45,
+    )
+    assert decision.abstained
+    assert decision.fused.top_category == "a"
+
+
+def test_an_abstentions_winner_is_the_ranked_one_not_the_highest_cosine() -> None:
+    """With a curve per category the two differ, and fusion must keep the first."""
+    declined = ScoreResult(
+        category=None,
+        confidence=0.6,
+        margin=0.02,
+        alternatives={"b": 0.3},
+        raw_similarities={"a": 0.80, "b": 0.85},
+        abstained=True,
+        abstain_reason="under its own margin",
+        top_category="a",
+    )
+    fused = combine(_verdict("b", 0.2), declined, image_weight=0.45)
+    assert fused.top_category == "a"
+    assert fused.confidence == pytest.approx(0.45 * 0.01 + 0.55 * 0.6)
 
 
 # ---------------------------------------------------------------------------

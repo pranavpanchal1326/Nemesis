@@ -1771,10 +1771,11 @@ to be disappointing on purpose.
   (ADR-0036), fitted by the harness on the calibration split and written out in
   the shape the policy API accepts — so the harness *proposes* and an approver
   decides, with Phase 6 keeping the trail. Temperature and centre are fitted per
-  category; the abstain floor is fitted once for the tenant, and the
-  `provenance` on every entry says which is which, because an approver told a
-  per-category measurement was made when it was not is being shown a conclusion
-  instead of evidence
+  category; the abstain floor is fitted once for the tenant. **Since ADR-0084**
+  the text curves ship in the `municipality` template, and photographs keep the
+  defaults. The `provenance` on every entry says which is which, because an
+  approver told a per-category measurement was made when it was not is being
+  shown a conclusion instead of evidence
 - **The validation harness, and a committed report artefact** —
   `docs/reports/perception-f1.md`, reproduced by `nem f1`. It runs
   `scoring.decide`, the same function the pipeline stage calls, over a

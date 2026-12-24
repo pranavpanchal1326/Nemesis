@@ -37,6 +37,8 @@ from nemesis.domain.constants import SYSTEM_TENANT_SLUG
 from nemesis.events.verify import verify_chain
 from nemesis.policy import baselines
 from nemesis.policy.documents import PolicyKind
+from nemesis.policy.resolver import RESOLVER
+from nemesis.policy.service import _referenced_categories
 from nemesis.tenancy.context import tenant_scope
 from tests.conftest import postgres_required
 
@@ -150,7 +152,7 @@ def test_every_template_policy_names_only_categories_it_creates() -> None:
         for kind, body in templates.policy_documents(template).items():
             named = {
                 band.category for band in getattr(body, "bands", ()) if band.category is not None
-            }
+            } | _referenced_categories(body)
             missing = sorted(named - keys)
             assert not missing, f"{template.name} {kind.value} names {missing}"
 
@@ -254,6 +256,36 @@ async def test_a_campus_is_provisioned_end_to_end_from_a_template(
     assert {z.code for z in zones} >= {"CAMPUS", "BLD-CHEM"}
     assert [s.code for s in shifts] == ["night-watch"]
     assert {key for key, _ in prompts} >= {"elevator_fault", "lab_spill"}
+
+
+async def test_a_new_municipality_resolves_the_fitted_text_curves(
+    migrated_engine: AsyncEngine,
+) -> None:
+    """The document reaches the tenant, live, through the approval lifecycle.
+
+    The template carrying it is not the claim. `nem f1` measures what the
+    resolver returns for a tenant provisioned a moment ago, and so does every
+    report that city receives.
+    """
+    async with session_for(migrated_engine) as session:
+        result = await provisioning.provision(
+            session,
+            request=request_for(
+                "new-city",
+                template="municipality",
+                tenant=TenantSpec(
+                    slug="new-city", name="New", locales=["en", "hi", "mr"], primary_locale="en"
+                ),
+            ),
+        )
+        await session.commit()
+        with tenant_scope(result.tenant_id):
+            resolved = await RESOLVER.perception_calibration(session, tenant_id=result.tenant_id)
+
+    shipped = templates.policy_documents(templates.load("municipality"))
+    assert resolved.body == shipped[PolicyKind.PERCEPTION_CALIBRATION]
+    assert resolved.body.text is not None
+    assert resolved.body.image is None
 
 
 async def test_the_department_tree_is_built_with_derived_paths(
