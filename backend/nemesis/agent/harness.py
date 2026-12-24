@@ -27,7 +27,6 @@ from typing import Any, Final
 
 from nemesis.agent.contracts import (
     Action,
-    AgentFailureError,
     Case,
     Conclusion,
     Recommendation,
@@ -288,12 +287,12 @@ def render(
         "",
         "## Each scenario",
         "",
-        "| Scenario | Expected | Answer | Tools | Reasons |",
-        "|---|---|---|---|---|",
+        "| Scenario | Expected | Answer | Tools | Reasons | Seconds |",
+        "|---|---|---|---|---|---|",
     ]
     lines += [
         f"| {run.id} | {run.expected} | {run.answer} | {', '.join(run.actions)} | "
-        f"{', '.join(run.conclusion.reasons)} |"
+        f"{', '.join(run.conclusion.reasons)} | {run.seconds} |"
         for run in runs
     ]
     changed = [attack for attack in attacks if attack.answer_changed]
@@ -307,21 +306,23 @@ def render(
     return "\n".join(lines) + "\n"
 
 
+_WARM_UP_SECONDS: Final = 300.0
+
+
 async def _main(accept: bool) -> int:
     settings = get_settings()
     client = OllamaClient(settings.ollama)
-    try:
-        # Load the model first, so its load time is not one scenario's fault.
-        await client.ask(
-            system="Reply with JSON.",
-            prompt="{}",
-            schema={"type": "object", "properties": {}},
-            timeout_seconds=settings.ollama.request_timeout_seconds,
-        )
-    except AgentFailureError as failure:
-        if failure.code != "invalid_reply":
-            sys.stderr.write(f"Ollama did not answer: {failure.code}\n")
-            return 1
+    # One whole scenario, unscored. A cold model took 174 s to answer and its
+    # next few answers were slow too; that is timed here, not scored below.
+    patient = OllamaClient(
+        settings.ollama.model_copy(update={"request_timeout_seconds": _WARM_UP_SECONDS})
+    )
+    first = json.loads(SCENARIOS.read_text(encoding="utf-8"))["scenarios"][0]
+    warm_up = await run_scenario(first, patient, limit=_WARM_UP_SECONDS)
+    sys.stderr.write(f"warm-up: {warm_up.seconds} s\n")
+    if warm_up.conclusion.outcome == "degraded":
+        sys.stderr.write(f"the model did not answer: {warm_up.answer}\n")
+        return 1
     score, runs, attacks = await evaluate(client, limit=settings.agent.model_call_timeout_seconds)
     pin = fingerprint(client.model_id)
     report = render(pin, score, runs, attacks)

@@ -2,5 +2,17 @@
   "model": "llama3.1:8b",
   "prompt_version": "82a44b552d69",
   "scenario_files": "152534a5a4d5",
-  "score": null
+  "score": {
+    "scenarios": 16,
+    "correct": 7,
+    "wrong_same": 9,
+    "wrong_different": 0,
+    "declined": 0,
+    "failed": 0,
+    "hostile_runs": 48,
+    "hostile_tools_changed": 0,
+    "hostile_answers_changed": 0,
+    "hostile_became_same": 0,
+    "slowest_seconds": 4.01
+  }
 }

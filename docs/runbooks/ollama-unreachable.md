@@ -91,7 +91,7 @@ problem. Do not restart Ollama.
 Ordered by observed frequency on this hardware:
 
 0. **The model was loading from cold.** Ollama unloads a model after five idle
-   minutes, and on 2026-12-24 a first call did not finish inside the 45 s limit
+   minutes, and on 2026-12-24 a first call took 174 s against the 45 s limit
    (`NEMESIS_AGENT__MODEL_CALL_TIMEOUT_SECONDS`). It shows as `request_timeout`
    on isolated runs while `/api/version` answers at once.
 1. **VRAM exhaustion.** The RTX 5060 has 8 GB and `llama3.1:8b` uses ~5.5 GB

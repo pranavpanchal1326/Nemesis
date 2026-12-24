@@ -2881,8 +2881,11 @@ recorded below rather than absorbed, and the gate prints the last one itself.
 > lines (the cache holds roads and amenities), any other trigger, and joining two
 > groups of reports (gap G6, D4).
 >
-> **Not measured:** how good `llama3.1:8b` is at this, and the 90-second clause
-> with a model that answers. The phase stays open until both are.
+> **Measured 2026-12-24, and not good enough:** `llama3.1:8b` got 7 of 16
+> scenarios right, and all 9 mistakes said "same problem"
+> ([scores](reports/agent-scenarios.md)). From cold its first answer took 174 s,
+> past the 90-second clause; loaded, an investigation takes under 5 s. The phase
+> stays open until both are fixed.
 >
 > **What the gate caught:** the deployed worker's first call to the real model
 > did not finish inside its 45-second limit, because the model was loading from
