@@ -2082,6 +2082,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/review/queue/{item_id}/investigation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the Investigation Agent found, step by step
+     * @description Read from the event log, under the same authorization as the item itself.
+     */
+    get: operations["get_investigation_api_v1_review_queue__item_id__investigation_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/versions": {
     parameters: {
       query?: never;
@@ -4127,6 +4147,78 @@ export interface components {
        */
       token_type?: string;
     };
+    /**
+     * Investigation
+     * @description What the Investigation Agent did about one item. Advice, never an action.
+     */
+    Investigation: {
+      /**
+       * Adjusted
+       * @default false
+       */
+      adjusted?: boolean;
+      /** Cluster Id */
+      cluster_id?: string | null;
+      /** Failure Mode */
+      failure_mode?: string | null;
+      /** Finished At */
+      finished_at?: string | null;
+      /** Model Id */
+      model_id?: string | null;
+      /** Prompt Version */
+      prompt_version?: string | null;
+      /** Reasons */
+      reasons?: string[];
+      /** Recommendation */
+      recommendation?: string | null;
+      /** Started At */
+      started_at?: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "none" | "running" | "interrupted" | "recommended" | "degraded";
+      /** Steps */
+      steps?: components["schemas"]["InvestigationStep"][];
+      /**
+       * Texts Compared
+       * @default 0
+       */
+      texts_compared?: number;
+    };
+    /** InvestigationStep */
+    InvestigationStep: {
+      /** Action */
+      action: string;
+      /**
+       * Chosen By
+       * @enum {string}
+       */
+      chosen_by: "model" | "rule";
+      /** Duration Ms */
+      duration_ms: number;
+      /** Failure Mode */
+      failure_mode: string | null;
+      /** Incidents */
+      incidents?: components["schemas"]["NearbyIncident"][] | null;
+      /** Options */
+      options: string[];
+      /** Places */
+      places?: components["schemas"]["PlaceReading"][] | null;
+      /** Radius Meters */
+      radius_meters?: number | null;
+      /** Step */
+      step: number;
+      /** Tool */
+      tool: string;
+      /**
+       * Truncated
+       * @default false
+       */
+      truncated?: boolean;
+      /** Window Hours */
+      window_hours?: number | null;
+    };
     /** KeyResponse */
     KeyResponse: {
       /** Created At */
@@ -4275,6 +4367,26 @@ export interface components {
        */
       warning?: string;
     };
+    /** NearbyIncident */
+    NearbyIncident: {
+      /** Cluster Id */
+      cluster_id: string;
+      /** Distance Meters */
+      distance_meters: number;
+      /** Hours Apart */
+      hours_apart: number;
+      /** Image Similarity */
+      image_similarity: number | null;
+      /**
+       * Job
+       * @enum {string}
+       */
+      job: "none" | "open" | "finished";
+      /** Report Count */
+      report_count: number;
+      /** Text Similarity */
+      text_similarity: number | null;
+    };
     /** ObserveRequest */
     ObserveRequest: {
       /** Complaint Ids */
@@ -4394,6 +4506,27 @@ export interface components {
       resource_kind: string | null;
       /** Scopable */
       scopable: boolean;
+    };
+    /**
+     * PlaceReading
+     * @description ``cluster_id`` is None for the report itself.
+     */
+    PlaceReading: {
+      /** Amenity */
+      amenity?: string | null;
+      /** Amenity Distance Meters */
+      amenity_distance_meters?: number | null;
+      /** Cluster Id */
+      cluster_id: string | null;
+      /**
+       * Coverage
+       * @enum {string}
+       */
+      coverage: "measured" | "not_fetched" | "failed";
+      /** Road Distance Meters */
+      road_distance_meters?: number | null;
+      /** Road Type */
+      road_type?: string | null;
     };
     /**
      * PlaceResolution
@@ -9923,6 +10056,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DecisionResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_investigation_api_v1_review_queue__item_id__investigation_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Investigation"];
         };
       };
       /** @description Validation Error */

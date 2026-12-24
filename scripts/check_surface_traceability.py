@@ -91,6 +91,8 @@ DRIVEN: dict[str, str] = {
     "cluster_merge_reverted": "stream",
     "severity_scored": "stream",
     "review_queued": "stream",
+    # Not broadcast. The panel reads the trace from its own route.
+    "investigation_agent_invoked": "read",
     "abuse_pattern_flagged": "stream",
     "pipeline_stage_degraded": "stream",
     # The studio reads revisions and their status; the events are the chain's

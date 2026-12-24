@@ -67,13 +67,7 @@ REGEX_METACHARACTERS = frozenset(".*+?[](){}^$\\")
 #: numerator is its sibling and the result is not zero, it is a perfect score —
 #: which is how §41.1's closure-confirmation KPI spent three phases reporting
 #: 100%. So a name goes here only when it is read alone.
-DEFERRED_EVENT_TYPES: dict[str, str] = {
-    "agent_investigation_started": (
-        "Phase 16 registers it. `nemesis:kpi_agent_invocation_ratio` is a "
-        "baseline with no target and reads 0 until the agent ships, which is "
-        "the truth — it is the numerator and appears nowhere else"
-    ),
-}
+DEFERRED_EVENT_TYPES: dict[str, str] = {}
 ENUM_MEMBER_RE = re.compile(r'^\s+[A-Z_]+\s*=\s*"([a-z_]+)"', re.MULTILINE)
 
 

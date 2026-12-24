@@ -52,6 +52,7 @@ from nemesis.pipeline.stages import (
 from nemesis.projections.replay import replay_entity, write_snapshot_if_due
 from nemesis.projections.writer import is_materialised, write_projection
 from nemesis.tenancy.context import tenant_scope
+from nemesis.trust.review import ReviewReason
 
 log = get_logger(__name__)
 
@@ -86,6 +87,9 @@ class StageExecution:
     halt_reason: str | None
     events_appended: int
     next_stage: str | None
+    #: The review item dedup raised, when it could not decide. The task hands
+    #: it to the Investigation Agent once this transaction has committed.
+    unclear_duplicate_item: uuid.UUID | None = None
 
 
 async def execute_stage(
@@ -220,7 +224,20 @@ async def _run(
         halt_reason=result.halt_reason,
         events_appended=len(appended),
         next_stage=None if result.halt or spec.next_stage is None else spec.next_stage.value,
+        unclear_duplicate_item=_unclear_duplicate(appended),
     )
+
+
+def _unclear_duplicate(appended: list[AppendedEvent]) -> uuid.UUID | None:
+    for event in appended:
+        payload = event.payload
+        if (
+            event.event_type == "review_queued"
+            and isinstance(payload, dict)
+            and payload.get("reason") == ReviewReason.AMBIGUOUS_DEDUP.value
+        ):
+            return uuid.UUID(str(payload["review_item_id"]))
+    return None
 
 
 async def _materialise_and_enqueue(

@@ -166,6 +166,25 @@
   block-size: auto;
 }
 
+.review__agent {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--density-gutter) / 2);
+  border: 1px solid var(--role-rule);
+  padding: var(--density-gutter);
+}
+
+.review__agent-list {
+  margin: 0;
+  padding-inline-start: 2ch;
+  overflow-wrap: anywhere;
+}
+
+.review__agent-note {
+  display: block;
+  color: var(--role-text-secondary);
+}
+
 .review__toggle,
 .review__action {
   display: inline-flex;

@@ -75,7 +75,8 @@ rather than asserted.
 | **13** | **Identity, authorization & org modelling** | ✅ **gated 4/4** (`nem gate-phase13`), two carries — see §6 |
 | **14** | **Department workflow & work orders** | ✅ **gated 3/3** (`nem gate-phase14`), two carries — see §6 |
 | **15** | **Closure loop & evidence verification** | ✅ **gated** (`nem gate-phase15`) — two clauses outright, the third for every surface that exists; three carries — see §6 |
-| 16–17 | Investigation Agent, contractor transparency | ❌ not started |
+| **16** | **Investigation Agent** | 🟡 **first slice** (`nem gate-phase16`): unclear duplicates only. The real model scored 7 of 16, too poor to advise anyone, and takes 174 s from cold, so it is **off by default** — see `docs/reports/phase-16-gate.md` |
+| 17 | Contractor transparency | ❌ not started |
 | 18–22 | Experience | ✅ shipped via `docs/FRONTEND-PHASE-PLAN.md`; **A15/A16 carried** — **project owner's** |
 | 23–29 | Analytics, experimentation, trust, commercial, release | ❌ not started |
 
@@ -94,7 +95,7 @@ distinguishable from one a citizen agreed to, everywhere either is read. Start
 at `backend/nemesis/closure/__init__.py`, which is a reading order rather than a
 module, then ADR-0076 to ADR-0078.
 
-The next phases by dependency are **16** (the Investigation Agent) and **17**
+The next phases by dependency are the rest of **16** (the Investigation Agent) and **17**
 (contractor transparency). 17 is the one with a debt waiting for it: Phase 15's
 third gate clause names a contractor's computed rating as a surface where the
 auto-confirmed case must stay distinguishable, and nothing computes a rating
@@ -141,8 +142,9 @@ event-sourced pipeline of stages, each of which appends events rather than
 mutating rows.
 
 ```
-ingest → safety_check → trust_verification → classification → dedup → severity_scoring → routing → [agent_investigation]
-   ✅         ✅                ✅                  ✅            ✅            ✅               ✅            Phase 16
+ingest → safety_check → trust_verification → classification → dedup → severity_scoring → routing
+                                                                          └→ agent_investigation (unclear duplicates, beside the pipeline)
+   ✅         ✅                ✅                  ✅            ✅            ✅               ✅
 ```
 
 Working end to end today:
@@ -163,7 +165,9 @@ Working end to end today:
 - **Closure & evidence verification** — a before/after comparison the server performs and the citizen can re-run, using a first-party regional SSIM that reads the *lowest-scoring region* of the frame rather than its mean (a filled pothole is ~5% of a photograph and the mean drowns it), with the perceptual hash kept as a near-duplicate veto so the before photograph cannot be resubmitted as the after. `close` is gated on a passing comparison in the state machine, each report in a cluster records its resolution on *its own* chain, and a §21.2 confirmation window asks the reporting device — the only citizen identity this product holds — to confirm or dispute, with a dispute reopening the job and silence closing it as **unconfirmed** and never as agreement. The notification chain runs on a worker that cannot block a closure and ends at a row that was always there.
 - **Observability** — OpenTelemetry traces, Prometheus metrics for the §41 KPI set, Grafana dashboards, Alertmanager rules, and a runbook per failure scenario.
 
-**Not built yet:** the Investigation Agent,
+- **Investigation Agent (first slice)** — when dedup cannot decide, the review item is raised at once and an agent then looks into it: earlier reports nearby, then the cached map. It leaves the reviewer a suggestion with reasons and never acts. Every step is an event, a run replays from the log alone, and Ollama being down is recorded and costs the reviewer nothing. Start at `backend/nemesis/agent/__init__.py`, then ADR-0087 and ADR-0088.
+
+**Not built yet:** the rest of the Investigation Agent,
 contractor transparency, the ML platform, analytics, DPDP compliance, and
 billing. The frontend exists (Track E, phases 18–22) and
 is the project owner's; its console still authenticates with ADR-0062's shared
@@ -607,8 +611,8 @@ reading for what they say about this codebase:
    `scripts/check_observability.py`: every `event_type` selector in the
    observability stack must name a registered event. It found a second instance
    on its first run — Phase 16's `agent_investigation_started` — which is
-   harmless because it is a numerator read alone, and is now declared in
-   `DEFERRED_EVENT_TYPES` with that reasoning. **A selector matching nothing is
+   harmless because it is a numerator read alone. Phase 16 shipped the event as
+   `investigation_agent_invoked`, and the rule now selects that. **A selector matching nothing is
    safe alone and a perfect score in a denominator.**
 4. Two measurements written into shipped docstrings no longer reproduced once
    the fixture generator was made JPEG-stable (an identical render was scoring

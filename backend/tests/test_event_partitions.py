@@ -419,6 +419,9 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
         # ADR-0083. A crew's photograph whose task the broker lost would read
         # "being checked" for ever without it.
         "nemesis.workflow.sweep_evidence",
+        # Phase 16. Unloaded, a run whose worker died would show a reviewer
+        # "the agent is still looking" for good.
+        "nemesis.agent.sweep",
     }
 
 

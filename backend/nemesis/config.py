@@ -605,6 +605,18 @@ class OllamaSettings(BaseModel):
     connect_timeout_seconds: float = Field(default=5.0, gt=0)
 
 
+class AgentSettings(BaseModel):
+    """Time limits for the Investigation Agent (Phase 16, §27.1).
+
+    The run budget is below §27.1's 90 seconds on purpose: that promise starts
+    when the report is submitted, not when the agent starts.
+    """
+
+    run_budget_seconds: float = Field(default=75.0, gt=0, le=90)
+    #: One question to the model, loading it included.
+    model_call_timeout_seconds: float = Field(default=45.0, gt=0, le=90)
+
+
 class OsmSettings(BaseModel):
     """The OpenStreetMap enrichment cache (B-12.4, Blueprint §13.1).
 
@@ -779,6 +791,7 @@ class Settings(BaseSettings):
     models: ModelSettings = ModelSettings()
     perception: PerceptionSettings = PerceptionSettings()
     ollama: OllamaSettings = OllamaSettings()
+    agent: AgentSettings = AgentSettings()
     osm: OsmSettings = OsmSettings()
     identity: IdentitySettings = IdentitySettings()
     otel: OtelSettings = OtelSettings()

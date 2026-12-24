@@ -106,16 +106,18 @@ _FLAGS: tuple[FlagSpec, ...] = (
     _spec(
         name="pipeline_agent_investigation",
         description=(
-            "Route ambiguous dedup decisions to the Investigation Agent. Killing "
-            "this sends every ambiguous case straight to the human review queue, "
-            "which is the same fallback §27.3 specifies for Ollama being down — "
-            "so the degraded path is one already exercised, not a new one."
+            "Let the Investigation Agent look into ambiguous dedup decisions and "
+            "leave the reviewer a suggestion. Off, every ambiguous case still goes "
+            "to the human review queue, without one: the same outcome §27.3 "
+            "specifies for Ollama being down."
         ),
         owner="DATA",
-        default=True,
+        # Off until a model earns it. llama3.1:8b got 7 of 16 scenarios right and
+        # every mistake said "same problem" (docs/reports/agent-scenarios.md).
+        # So this is a rollout flag, turned on per tenant, and not a kill switch.
+        default=False,
         created=date(2026, 8, 16),
         remove_by=date(2027, 8, 16),
-        kill_switch=True,
         blueprint="12.4",
     ),
     _spec(

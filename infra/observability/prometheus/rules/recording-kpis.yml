@@ -93,7 +93,7 @@ groups:
       # (§14.3), which is the whole reason the blueprint asks for it.
       - record: nemesis:kpi_agent_invocation_ratio
         expr: >-
-          sum(rate(nemesis_pipeline_events_total{event_type="agent_investigation_started"}[30m]))
+          sum(rate(nemesis_pipeline_events_total{event_type="investigation_agent_invoked"}[30m]))
           /
           clamp_min(
             sum(rate(nemesis_pipeline_events_total{event_type="complaint_submitted"}[30m])),
