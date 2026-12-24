@@ -65,7 +65,8 @@ from nemesis.db.models.trust import ReviewQueueItem
 from nemesis.db.session import dispose_engine, session_scope
 from nemesis.dedup.stage import dedup_stage
 from nemesis.events.store import EventStore
-from nemesis.flags import close_flags
+from nemesis.flags import close_flags, get_flags
+from nemesis.flags.store import FlagOverride
 from nemesis.identity import roles, users
 from nemesis.observability.metrics import PipelineStage
 from nemesis.pipeline.orchestrator import execute_stage
@@ -196,6 +197,14 @@ async def main():
             user = await users.create_user(session, tenant_id=TENANT, display_name="Gate reviewer",
                 email="reviewer@gate16.example", password=given["password"])
             await roles.grant(session, tenant_id=TENANT, user_id=user.id, role_id=role.id)
+
+    # Off by default, so on for this gate's own tenant. Everyone else's setting is kept.
+    flags = get_flags()
+    await flags.refresh(force=True)
+    kept = flags.overrides().get(service.FLAG, FlagOverride())
+    await flags.set_override(service.FLAG, kept.model_copy(
+        update={"tenants_on": kept.tenants_on | {str(TENANT)}}))
+    await asyncio.sleep(get_settings().flags.reload_interval_seconds + 1)
 
     obedient = serve(Obedient)
     report, item = await unclear(1)
@@ -340,6 +349,25 @@ class Report:
         print(f"{GAP} {text}")
 
 
+SWITCH_OFF = """
+import asyncio, json, sys
+from nemesis.agent.service import FLAG
+from nemesis.flags import close_flags, get_flags
+
+async def main():
+    tenant = json.load(sys.stdin)
+    flags = get_flags()
+    await flags.refresh(force=True)
+    kept = flags.overrides().get(FLAG)
+    if kept is not None:
+        await flags.set_override(FLAG, kept.model_copy(update={"tenants_on": kept.tenants_on - {tenant}}))
+    await close_flags()
+    print("GATE_JSON{}")
+
+asyncio.run(main())
+"""
+
+
 def main() -> int:
     report = Report()
     since = _sql("SELECT now()")
@@ -362,6 +390,13 @@ def main() -> int:
         print(f"{FAIL} could not provision a tenant: {status} {body}")
         return 1
     tenant = str(body["tenant_id"])
+    try:
+        return _run_gate(report, tenant, since)
+    finally:
+        _python(SWITCH_OFF, tenant)
+
+
+def _run_gate(report: Report, tenant: str, since: str) -> int:
     seen = _python(PROBE, {"tenant_id": tenant, "password": PASSWORD})
     handed_over = time.monotonic()
 

@@ -46,7 +46,11 @@ problem. Do not restart Ollama.
 
 ## Immediate mitigation
 
-1. **Confirm the fallback is actually engaged** before touching anything:
+The agent is off by default and turned on per tenant, so only those tenants are
+affected.
+
+1. **Confirm the fallback is actually engaged** before touching anything. Note
+   which tenants `nem flag list` shows it on for; step 5 needs them:
 
    ```bash
    curl -s localhost:8000/ops/flags | grep -A2 pipeline_agent_investigation
@@ -78,12 +82,13 @@ problem. Do not restart Ollama.
    ollama list | grep llama3.1:8b
    ```
 
-5. When healthy again, restore the flag. **Do not leave the kill switch
-   pulled** — a permanently killed agent is a capability quietly removed from
+5. When healthy again, turn it back on for the tenants noted in step 1. `clear`
+   is not enough: it returns the flag to its default, which is off. **Do not
+   leave it killed** — a permanently killed agent is a capability quietly removed from
    the product with no decision recorded:
 
    ```bash
-   nem flag clear pipeline_agent_investigation --actor "$USER" --reason "ollama recovered"
+   nem flag on pipeline_agent_investigation --tenant <id> --actor "$USER" --reason "ollama recovered"
    ```
 
 ## Root cause investigation

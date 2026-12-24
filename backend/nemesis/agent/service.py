@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import Any, Final
 
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nemesis.agent import model as model_module
@@ -54,6 +55,8 @@ from nemesis.trust.review import ReviewReason, get_item
 
 log = get_logger(__name__)
 
+#: The constraint behind the event store's idempotency keys.
+_ALREADY_WRITTEN: Final = "pk_event_idempotency"
 FLAG: Final = "pipeline_agent_investigation"
 COMPLAINT: Final = EntityType.COMPLAINT.value
 
@@ -440,6 +443,18 @@ class _Run:
             log.error("system_degradation_record_failed", error_type=type(exc).__name__)
 
     async def _append(self, event_type: str, payload: Mapping[str, Any], *, key: str) -> None:
+        try:
+            await self._write(event_type, payload, key=key)
+        except IntegrityError as exc:
+            # The store looks for an earlier delivery before it takes the chain
+            # lock, so two workers can both find none. The key then refuses the
+            # second, which is the same answer arriving later.
+            if _ALREADY_WRITTEN not in str(exc.orig):
+                raise
+            raise _SupersededError from exc
+        metrics.pipeline_events_total.labels(event_type=event_type).inc()
+
+    async def _write(self, event_type: str, payload: Mapping[str, Any], *, key: str) -> None:
         with tenant_scope(self.tenant_id):
             async with session_scope() as session:
                 event = await EventStore(session).append(
@@ -460,7 +475,6 @@ class _Run:
                 )
                 await write_projection(session, tenant_id=self.tenant_id, result=projection)
                 await outbox.enqueue(session, event)
-        metrics.pipeline_events_total.labels(event_type=event_type).inc()
 
 
 class _Blame:

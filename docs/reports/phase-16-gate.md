@@ -29,8 +29,10 @@ worker, Postgres, Redis). Every check passed. The real model was scored afterwar
   a call, 75 s a run) are unchanged: the model has to be kept loaded, which holds
   5.8 GB of the GPU's 8 GB, or loaded ahead of need.
 
-The flag `pipeline_agent_investigation` is on by default. On this score the advice
-should not be put in front of reviewers.
+**So the agent is off by default** (`pipeline_agent_investigation`, 2026-12-24).
+Unclear duplicates still go to a reviewer, without a suggestion. A city can be
+switched on by itself: `nem flag on pipeline_agent_investigation --tenant <id>`.
+The gate does that for its own test tenant and undoes it at the end.
 
 ## Left out, by the approved brief
 

@@ -14,13 +14,14 @@ from typing import Any, Final
 
 import redis.asyncio as redis
 from celery import Task
-from sqlalchemy import String, cast, exists, select
+from sqlalchemy import String, cast, exists, or_, select
 
-from nemesis.agent.service import COMPLAINT, CONCLUDED, investigate_item
+from nemesis.agent.service import COMPLAINT, CONCLUDED, FLAG, INVOKED, investigate_item
 from nemesis.config import get_settings
 from nemesis.db.models.event import Event
 from nemesis.db.models.trust import ReviewQueueItem
 from nemesis.db.session import session_scope
+from nemesis.flags import get_flags
 from nemesis.observability.logging import get_logger, set_correlation_id
 from nemesis.trust.review import ReviewReason
 from nemesis.worker.celery_app import QUEUE_IO, celery_app
@@ -84,28 +85,45 @@ def sweep(limit: int = _SWEEP_LIMIT) -> dict[str, Any]:
 
 async def _sweep(limit: int) -> dict[str, Any]:
     now = datetime.now(tz=UTC)
+    event_for_item = (
+        Event.tenant_id == ReviewQueueItem.tenant_id,
+        Event.entity_type == COMPLAINT,
+        Event.entity_id == ReviewQueueItem.complaint_id,
+        Event.payload["review_item_id"].astext == cast(ReviewQueueItem.id, String),
+    )
+    unfinished = (
+        ReviewQueueItem.status == "open",
+        ReviewQueueItem.reason == ReviewReason.AMBIGUOUS_DEDUP.value,
+        ReviewQueueItem.created_at <= now - _SWEEP_AFTER,
+        ReviewQueueItem.created_at >= now - _SWEEP_WITHIN,
+        ~exists().where(*event_for_item, Event.event_type == CONCLUDED),
+    )
     async with session_scope() as session:
-        # tenant-scope-exempt: a platform sweep. Each row carries its own
-        # tenant, and the task re-enters that tenant's scope before it reads
-        # a report or writes anything.
+        # Each row carries its own tenant, and the task re-enters that tenant's
+        # scope before it reads a report or writes anything.
+        # tenant-scope-exempt: a platform sweep.
+        waiting = await session.scalars(
+            select(ReviewQueueItem.tenant_id)
+            .where(*unfinished)
+            .distinct()
+            .execution_options(nemesis_tenant_scope_exempt=True)
+        )
+        # Decided before the limit applies. The agent is off by default, and the
+        # items of tenants without it would otherwise fill every sweep.
+        flags = get_flags()
+        switched_on = [t for t in waiting if await flags.is_enabled(FLAG, tenant_id=str(t))]
+        # tenant-scope-exempt: the same platform sweep, second half.
         rows = (
             await session.execute(
                 select(ReviewQueueItem.tenant_id, ReviewQueueItem.id)
                 .where(
-                    ReviewQueueItem.status == "open",
-                    ReviewQueueItem.reason == ReviewReason.AMBIGUOUS_DEDUP.value,
-                    ReviewQueueItem.created_at <= now - _SWEEP_AFTER,
-                    ReviewQueueItem.created_at >= now - _SWEEP_WITHIN,
-                    ~exists().where(
-                        Event.tenant_id == ReviewQueueItem.tenant_id,
-                        Event.entity_type == COMPLAINT,
-                        Event.entity_id == ReviewQueueItem.complaint_id,
-                        Event.event_type == CONCLUDED,
-                        Event.payload["review_item_id"].astext == cast(ReviewQueueItem.id, String),
+                    *unfinished,
+                    or_(
+                        ReviewQueueItem.tenant_id.in_(switched_on),
+                        # Begun before the agent was turned off: still to be closed.
+                        exists().where(*event_for_item, Event.event_type == INVOKED),
                     ),
                 )
-                # Newest first: a tenant with the agent switched off keeps its
-                # old items here, and they must not crowd out the live ones.
                 .order_by(ReviewQueueItem.created_at.desc())
                 .limit(limit)
                 .execution_options(nemesis_tenant_scope_exempt=True)

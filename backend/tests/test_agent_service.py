@@ -30,6 +30,8 @@ from nemesis.db.models.trust import ReviewQueueItem
 from nemesis.domain.constants import SYSTEM_TENANT_ID
 from nemesis.enrichment import cache
 from nemesis.enrichment.scales import tile_for
+from nemesis.events.store import EventStore
+from nemesis.flags import FeatureFlags, MemoryFlagStore
 from nemesis.flags.store import FlagOverride
 from nemesis.pipeline import tasks as pipeline_tasks
 from nemesis.pipeline.orchestrator import StageExecution
@@ -49,6 +51,17 @@ SPREAD = 0.8
 @pytest.fixture
 def sessions(migrated_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(migrated_engine, expire_on_commit=False)
+
+
+@pytest.fixture(autouse=True)
+def agent_flags(monkeypatch: pytest.MonkeyPatch) -> FeatureFlags:
+    """The agent switched on, in memory, so no running stack's flags change."""
+    evaluator = FeatureFlags(
+        MemoryFlagStore({service.FLAG: FlagOverride(enabled=True)}), reload_interval_seconds=0.0
+    )
+    monkeypatch.setattr(service, "get_flags", lambda: evaluator)
+    monkeypatch.setattr(tasks, "get_flags", lambda: evaluator)
+    return evaluator
 
 
 @pytest.fixture(autouse=True)
@@ -253,6 +266,38 @@ async def test_two_workers_on_one_item_write_one_run(
         }
 
 
+async def test_two_workers_that_both_look_before_either_writes(
+    sessions: async_sessionmaker[AsyncSession],
+    tenant_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The store looks for an earlier delivery before it takes the chain lock.
+
+    Held here until both have looked, because the plain race above loses only on
+    a busy machine. The database refuses the second write; the worker that lost
+    has to stop quietly instead of failing its task.
+    """
+    _, item_id, _ = await unclear_report(sessions, tenant_id)
+    both_looked = asyncio.Barrier(2)
+    look = EventStore._find_by_idempotency_key
+
+    async def look_together(self: EventStore, tenant: uuid.UUID, key: str) -> Any:
+        found = await look(self, tenant, key)
+        if key == f"agent:{item_id}:invoked":
+            async with asyncio.timeout(20):
+                await both_looked.wait()
+        return found
+
+    monkeypatch.setattr(EventStore, "_find_by_idempotency_key", look_together)
+    outcomes = await asyncio.gather(
+        *(
+            service.investigate_item(tenant_id=tenant_id, item_id=item_id, client=FakeModel())
+            for _ in range(2)
+        )
+    )
+    assert sorted(outcomes) == ["in_progress", "recommended"]
+
+
 # -- runs that do not --------------------------------------------------------
 
 
@@ -348,20 +393,16 @@ async def test_a_run_whose_worker_died_is_closed_later(
     assert again.matches, again.mismatches
 
 
-async def test_the_kill_switch_means_no_run_at_all(
-    sessions: async_sessionmaker[AsyncSession], tenant_id: uuid.UUID
+async def test_off_is_the_default_and_means_no_run_at_all(
+    sessions: async_sessionmaker[AsyncSession],
+    tenant_id: uuid.UUID,
+    agent_flags: FeatureFlags,
 ) -> None:
     complaint_id, item_id, _ = await unclear_report(sessions, tenant_id)
-    evaluator = flags.get_flags()
-    await evaluator.set_override(
-        service.FLAG, FlagOverride(tenants_off=frozenset({str(tenant_id)}))
+    await agent_flags.clear(service.FLAG)
+    outcome = await service.investigate_item(
+        tenant_id=tenant_id, item_id=item_id, client=FakeModel()
     )
-    try:
-        outcome = await service.investigate_item(
-            tenant_id=tenant_id, item_id=item_id, client=FakeModel()
-        )
-    finally:
-        await evaluator.clear(service.FLAG)
     assert outcome == "disabled"
     async with sessions() as session:
         trace = await service.read_trace(
@@ -549,6 +590,34 @@ async def test_the_sweep_finds_only_what_was_never_concluded(
         await session.commit()
     assert await tasks._sweep(10) == {"enqueued": 1}
     assert sent == [(str(lost), str(lost_item))]
+
+
+async def test_tenants_without_the_agent_never_crowd_out_one_that_has_it(
+    sessions: async_sessionmaker[AsyncSession],
+    tenants: tuple[uuid.UUID, uuid.UUID],
+    monkeypatch: pytest.MonkeyPatch,
+    agent_flags: FeatureFlags,
+) -> None:
+    has_it, without = tenants
+    _, wanted, _ = await unclear_report(sessions, has_it)
+    await unclear_report(sessions, without)
+    async with sessions() as session:
+        for tenant, minutes in ((has_it, 20), (without, 10)):
+            await session.execute(
+                text(
+                    "UPDATE review_queue_items SET created_at = now() - make_interval(mins => :m) "
+                    "WHERE tenant_id = :t"
+                ),
+                {"m": minutes, "t": tenant},
+            )
+        await session.commit()
+    await agent_flags.set_override(service.FLAG, FlagOverride(tenants_on=frozenset({str(has_it)})))
+
+    sent: list[tuple[str, ...]] = []
+    monkeypatch.setattr(tasks.investigate, "delay", lambda *args: sent.append(args))
+    # Room for one, and the newer item belongs to the tenant without the agent.
+    assert await tasks._sweep(1) == {"enqueued": 1}
+    assert sent == [(str(has_it), str(wanted))]
 
 
 # -- the route ---------------------------------------------------------------

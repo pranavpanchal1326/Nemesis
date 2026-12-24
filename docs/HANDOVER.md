@@ -75,7 +75,7 @@ rather than asserted.
 | **13** | **Identity, authorization & org modelling** | ✅ **gated 4/4** (`nem gate-phase13`), two carries — see §6 |
 | **14** | **Department workflow & work orders** | ✅ **gated 3/3** (`nem gate-phase14`), two carries — see §6 |
 | **15** | **Closure loop & evidence verification** | ✅ **gated** (`nem gate-phase15`) — two clauses outright, the third for every surface that exists; three carries — see §6 |
-| **16** | **Investigation Agent** | 🟡 **first slice** (`nem gate-phase16`): unclear duplicates only. The real model scored 7 of 16, too poor to advise anyone, and takes 174 s from cold — see `docs/reports/phase-16-gate.md` |
+| **16** | **Investigation Agent** | 🟡 **first slice** (`nem gate-phase16`): unclear duplicates only. The real model scored 7 of 16, too poor to advise anyone, and takes 174 s from cold, so it is **off by default** — see `docs/reports/phase-16-gate.md` |
 | 17 | Contractor transparency | ❌ not started |
 | 18–22 | Experience | ✅ shipped via `docs/FRONTEND-PHASE-PLAN.md`; **A15/A16 carried** — **project owner's** |
 | 23–29 | Analytics, experimentation, trust, commercial, release | ❌ not started |
