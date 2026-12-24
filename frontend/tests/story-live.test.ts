@@ -126,7 +126,10 @@ describe("§E16 — what the film has been told", () => {
     // The one fact the film supplies itself, and it is not a trigger: it names
     // which real thing to read. Every stamp still comes off that complaint's
     // own ledger through `citizen/gates.ts`.
-    storyLive.getState().follow("complaint-9");
+    // It keeps both names: the id reads the report, and the handle is the only
+    // one the stream will ever say (ADR-0089).
+    storyLive.getState().follow({ complaint_id: "complaint-9", stream_handle: "rpt_9" });
     expect(storyLive.getState().complaintId).toBe("complaint-9");
+    expect(storyLive.getState().streamHandle).toBe("rpt_9");
   });
 });

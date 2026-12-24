@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { useEffect, useState, type ReactNode } from "react";
 
 import { ApiError } from "@/lib/api/complaints";
-import { complaintKey } from "@/lib/api/queries";
+import { refetchReport } from "@/lib/api/queries";
 
 import { startRealtimeBridge, type RealtimeEndpoint } from "./bridge";
 
@@ -78,13 +78,11 @@ function RealtimeBridge(): null {
 
     const stop = startRealtimeBridge({
       discover: () => discoverEndpoint(controller.signal),
-      refetch: async (entityId) => {
-        // Prefix-keyed, so one call reaches the projection *and* the ledger.
-        // `refetchQueries` rather than `invalidateQueries`: invalidation only
-        // acts on an active observer, and the entity that just changed is often
-        // behind a tab the reader is about to return to.
-        await queryClient.refetchQueries({ queryKey: complaintKey(entityId) });
-      },
+      // Reaches the projection *and* the ledger. `refetchQueries` underneath
+      // rather than `invalidateQueries`: invalidation only acts on an active
+      // observer, and the entity that just changed is often behind a tab the
+      // reader is about to return to.
+      refetch: (entityId) => refetchReport(queryClient, entityId),
       refetchAll: () => {
         void queryClient.invalidateQueries();
       },

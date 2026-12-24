@@ -742,7 +742,9 @@ export interface paths {
      *
      *     Coordinates come out through ``ST_Y``/``ST_X`` rather than being carried in a
      *     parallel pair of float columns, so there is exactly one authoritative
-     *     position per complaint and no way for the two to disagree.
+     *     position per complaint and no way for the two to disagree. They are coarsened
+     *     in ``ComplaintResponse.from_row``: the exact point does not leave on a route
+     *     whose only gate is the id (ADR-0089).
      *
      *     ``work_order_id`` is resolved by a correlated subquery. §26.2 lists the field
      *     and it is not a complaint column — a complaint reaches its work order through
@@ -3272,6 +3274,8 @@ export interface components {
       limit: number;
       /** Offset */
       offset: number;
+      /** Stream Handle */
+      stream_handle: string;
       /** Total */
       total: number;
     };
@@ -3345,6 +3349,8 @@ export interface components {
       severity_score?: number | null;
       /** Status */
       status: string;
+      /** Stream Handle */
+      stream_handle: string;
       /**
        * Version
        * @default 0
@@ -3388,6 +3394,8 @@ export interface components {
       estimated_processing_time_seconds: number;
       /** Status */
       status: string;
+      /** Stream Handle */
+      stream_handle: string;
     };
     /**
      * ConfirmationResponseRequest
@@ -8053,6 +8061,11 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
+        "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
       path: {
@@ -8297,6 +8310,11 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /**
+         * @deprecated
+         * @description Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.
+         */
+        "X-Control-Plane-Token"?: string | null;
         "X-Tenant-ID"?: string | null;
       };
       path: {

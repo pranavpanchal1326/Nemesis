@@ -8,6 +8,7 @@ import {
   submitComplaint,
   type ApiError,
   type ComplaintDraft,
+  type ComplaintReceipt,
   type SubmissionOutcome,
 } from "@/lib/api/complaints";
 import { newIdempotencyKey } from "@/lib/api/idempotency";
@@ -77,14 +78,16 @@ export function ReportFlow({
    */
   readonly landmark?: "main" | "section";
   /**
-   * The complaint this flow produced, once the 202 has landed.
+   * The receipt for the complaint this flow produced, once the 202 has landed.
+   * The whole receipt, because a caller needs both of its names: the id to read
+   * the report, and the handle to recognise it on the stream (ADR-0089).
    *
    * Only the film supplies it: Acts 5 and 6 follow the reader's *own* report
    * through its own ledger, which is what makes those scenes fire on genuine
    * backend events rather than on a scroll position. `/report` ignores it —
    * the citizen surface already shows the theatre itself.
    */
-  readonly onComplaint?: (complaintId: string) => void;
+  readonly onComplaint?: (receipt: ComplaintReceipt) => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "capture" });
   const [at, setAt] = useState<Coordinates | null>(null);
@@ -96,7 +99,7 @@ export function ReportFlow({
     onSuccess: (outcome, draft) => {
       setReceipt(outcome);
       setPhase({ kind: "sent", draft, complaintId: outcome.receipt.complaint_id });
-      onComplaint?.(outcome.receipt.complaint_id);
+      onComplaint?.(outcome.receipt);
       // The projection exists the moment the 202 lands — `submit()` materialises
       // it in the same transaction as the event. Seeding the cache here means
       // the theatre's first render has a complaint rather than a spinner, and

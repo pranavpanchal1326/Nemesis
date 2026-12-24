@@ -50,11 +50,11 @@ function severityFigure(score: number): string {
 export function TheMerge({ strings }: { readonly strings: Strings }) {
   const merge = useStore(storyLive, (state) => state.merge);
   const severity = useStore(storyLive, (state) => state.severity);
-  const complaintId = useStore(storyLive, (state) => state.complaintId);
+  const streamHandle = useStore(storyLive, (state) => state.streamHandle);
 
   // Only if it is about the report this film is following. See the module note.
   const figure =
-    severity !== null && complaintId !== null && severity.entityId === complaintId
+    severity !== null && streamHandle !== null && severity.entityId === streamHandle
       ? severityFigure(severity.score)
       : null;
 

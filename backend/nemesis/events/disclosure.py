@@ -6,7 +6,8 @@ tenant-scoped stream that anyone who knows a tenant id can open, carrying every
 report in the city. This module governs a *capability-scoped read*: one
 complaint, addressed by a UUIDv4 that the system hands to exactly one person —
 the submitter, in the 202 body and on §E17.3's receipt — and to the officers who
-work it. ADR-0016 itself anticipated the split: *"an authenticated department
+work it. No public surface may list those ids, which is why the stream names a
+report by a handle (ADR-0089). ADR-0016 itself anticipated the split: *"an authenticated department
 user may legitimately receive more than an anonymous map viewer. That is a
 second shape per event type, not a removal of the first."*
 
@@ -284,11 +285,12 @@ def _complaint_closure_recorded(payload: Mapping[str, Any]) -> dict[str, Any]:
     can see that their repair scored 0.41 against a 0.90 threshold is a citizen
     who can argue with it.
 
-    ``work_order_id`` is withheld, and this is the one judgement call here.
-    Nothing on a complaint's own read path publishes it, and a handle to the
-    internal job — whose routes are all permissioned — is not a thing this
-    surface should be the first to hand out. The report's history is about the
-    report.
+    ``work_order_id`` is withheld, and this is the one judgement call here. It
+    is not a secret from this reader: ``GET /complaints/{id}`` publishes it, as
+    §26.2 lists it. It stays out of the history because the row does not need
+    it. The closure is about the report, the routes that id addresses are all
+    permissioned, and the broadcast withholds it for a reason of its own
+    (ADR-0081).
     """
     return {
         "outcome": payload.get("outcome"),

@@ -111,7 +111,8 @@ export interface BindOptions {
    * figure stands for the system rather than for a report — a console empty
    * state, where any confirmation is good news.
    *
-   * The id is a report's, so the figure hears that report's own chain:
+   * It is matched against `entity_id`, so for a report it is the report's
+   * `stream_handle` and never its id (ADR-0089). The figure hears that report's own chain:
    * `exif_check_completed`, `pipeline_stage_degraded` and
    * `complaint_closure_recorded`. A job's `citizen_confirmed` never matches it,
    * which is why the report's own closure has a row in the table.

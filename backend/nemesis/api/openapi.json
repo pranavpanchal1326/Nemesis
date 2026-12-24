@@ -1734,6 +1734,10 @@
             "title": "Offset",
             "type": "integer"
           },
+          "stream_handle": {
+            "title": "Stream Handle",
+            "type": "string"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -1741,6 +1745,7 @@
         },
         "required": [
           "complaint_id",
+          "stream_handle",
           "chain_head",
           "chain_head_sequence",
           "events",
@@ -1954,6 +1959,10 @@
             "title": "Status",
             "type": "string"
           },
+          "stream_handle": {
+            "title": "Stream Handle",
+            "type": "string"
+          },
           "version": {
             "default": 0,
             "title": "Version",
@@ -1974,6 +1983,7 @@
         },
         "required": [
           "complaint_id",
+          "stream_handle",
           "status"
         ],
         "title": "ComplaintResponse",
@@ -2018,13 +2028,18 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "stream_handle": {
+            "title": "Stream Handle",
+            "type": "string"
           }
         },
         "required": [
           "complaint_id",
           "status",
           "estimated_processing_time_seconds",
-          "chain_hash"
+          "chain_hash",
+          "stream_handle"
         ],
         "title": "ComplaintSubmissionResponse",
         "type": "object"
@@ -10790,7 +10805,7 @@
     },
     "/api/v1/complaints/{complaint_id}": {
       "get": {
-        "description": "Current state of one complaint, read from the projection.\n\n**One query, no replay.** The projection exists precisely so a read does not\nfold four hundred events, and §27.3 makes this endpoint a 5-second poll per\nclient whenever the WebSocket is unavailable — so a replay here would be the\ncost the whole Phase 2 projection layer was built to avoid, paid on the\nhottest read in the system. The Phase 2 gate already proves the table and the\nlog agree; re-deriving that per request buys nothing.\n\nCoordinates come out through ``ST_Y``/``ST_X`` rather than being carried in a\nparallel pair of float columns, so there is exactly one authoritative\nposition per complaint and no way for the two to disagree.\n\n``work_order_id`` is resolved by a correlated subquery. §26.2 lists the field\nand it is not a complaint column — a complaint reaches its work order through\nits cluster — so the alternative was returning a field that is permanently\n``null``, which is worse than not returning it at all.\n\nA subquery rather than an outer join, for two reasons and one of them was\nfound by the tenancy guard. A cluster can carry more than one work order over\nits life (§14.3 merge reversal, a reopened dispute), so a join multiplies the\nrow and needs an ordering and a limit on the *outer* query to survive it. And\nthe guard refused the join outright: it could not see a ``tenant_id``\npredicate on ``work_orders`` in the ON clause, which is the guard being\nright — a column-to-column comparison scopes the join, not the table. The\nsubquery carries its own explicit predicate, which is unambiguous to the\nguard, to the planner, and to a reader.",
+        "description": "Current state of one complaint, read from the projection.\n\n**One query, no replay.** The projection exists precisely so a read does not\nfold four hundred events, and §27.3 makes this endpoint a 5-second poll per\nclient whenever the WebSocket is unavailable — so a replay here would be the\ncost the whole Phase 2 projection layer was built to avoid, paid on the\nhottest read in the system. The Phase 2 gate already proves the table and the\nlog agree; re-deriving that per request buys nothing.\n\nCoordinates come out through ``ST_Y``/``ST_X`` rather than being carried in a\nparallel pair of float columns, so there is exactly one authoritative\nposition per complaint and no way for the two to disagree. They are coarsened\nin ``ComplaintResponse.from_row``: the exact point does not leave on a route\nwhose only gate is the id (ADR-0089).\n\n``work_order_id`` is resolved by a correlated subquery. §26.2 lists the field\nand it is not a complaint column — a complaint reaches its work order through\nits cluster — so the alternative was returning a field that is permanently\n``null``, which is worse than not returning it at all.\n\nA subquery rather than an outer join, for two reasons and one of them was\nfound by the tenancy guard. A cluster can carry more than one work order over\nits life (§14.3 merge reversal, a reopened dispute), so a join multiplies the\nrow and needs an ordering and a limit on the *outer* query to survive it. And\nthe guard refused the join outright: it could not see a ``tenant_id``\npredicate on ``work_orders`` in the ON clause, which is the guard being\nright — a column-to-column comparison scopes the join, not the table. The\nsubquery carries its own explicit predicate, which is unambiguous to the\nguard, to the planner, and to a reader.",
         "operationId": "get_complaint_api_v1_complaints__complaint_id__get",
         "parameters": [
           {
@@ -12430,6 +12445,26 @@
             }
           },
           {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
+            "in": "header",
+            "name": "X-Control-Plane-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
+              "title": "X-Control-Plane-Token"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Tenant-ID",
             "required": false,
@@ -12902,6 +12937,26 @@
               "format": "uuid",
               "title": "Run Id",
               "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
+            "in": "header",
+            "name": "X-Control-Plane-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "deprecated": true,
+              "description": "Deprecated shared token, accepted during the Phase 13 migration (ADR-0066). Use a bearer token carrying the route's permission.",
+              "title": "X-Control-Plane-Token"
             }
           },
           {
