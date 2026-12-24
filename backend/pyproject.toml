@@ -69,7 +69,7 @@ dependencies = [
 # contention with Ollama.
 ml = [
     "torch>=2.5.0",
-    "open-clip-torch>=2.29.0",
+    "open-clip-torch>=3.3.0",
     "faster-whisper>=1.1.0",
     # Named because `perception.backends` decodes voice notes with it directly.
     # The floor is the first release on FFmpeg 9.1 (`.grype.yaml`, group 3).
