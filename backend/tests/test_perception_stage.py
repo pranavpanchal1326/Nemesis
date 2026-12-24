@@ -27,11 +27,11 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from nemesis.control_plane import taxonomy
+from nemesis.control_plane import taxonomy, templates
 from nemesis.control_plane.schemas import PromptSetSpec, TaxonomyNodeSpec
-from nemesis.db.models.complaint import TEXT_EMBEDDING_DIM, Complaint
+from nemesis.db.models.complaint import IMAGE_EMBEDDING_DIM, TEXT_EMBEDDING_DIM, Complaint
 from nemesis.events.store import EventStore
-from nemesis.perception import harness
+from nemesis.perception import harness, media
 from nemesis.perception.encoders import (
     EncoderKind,
     Transcript,
@@ -45,7 +45,7 @@ from nemesis.projections.writer import write_projection
 from nemesis.tenancy.context import tenant_scope
 from tests import perception_fixtures
 from tests.conftest import postgres_required
-from tests.perception_fixtures import DictTextEncoder, FixedTranscriber
+from tests.perception_fixtures import DictImageEncoder, DictTextEncoder, FixedTranscriber
 
 pytestmark = [postgres_required, pytest.mark.integration]
 
@@ -751,3 +751,77 @@ async def test_a_harness_fitted_calibration_can_be_approved_and_changes_the_deci
     # And the stamp moved, so a decision made before the approval is still
     # attributable to the document that made it.
     assert baseline_stamp != "perception_calibration@1"
+
+
+async def test_a_photo_only_report_is_unchanged_by_the_shipped_text_curves(
+    migrated_engine: AsyncEngine, tenant_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-0084's promise to photographs, through the stage and the event.
+
+    One photograph, scored once under the platform baseline and once under the
+    document the municipality template ships. Everything the classification
+    records must be the same except which document it names.
+    """
+    photograph = b"redacted-bytes"
+
+    def _photograph(state: object) -> bytes:
+        return photograph
+
+    monkeypatch.setattr(media, "redacted_image_bytes", _photograph)
+
+    def _clip(first: float, second: float) -> tuple[float, ...]:
+        rest = (1.0 - first * first - second * second) ** 0.5
+        return perception_fixtures.unit(first, second, rest, dimensions=IMAGE_EMBEDDING_DIM)
+
+    clip = DictImageEncoder(
+        # CLIP's own band: 0.33 to the right prompt and 0.20 to the wrong one.
+        {photograph: _clip(0.33, 0.20)},
+        {
+            POTHOLE_PROMPT: perception_fixtures.axis(0, dimensions=IMAGE_EMBEDDING_DIM),
+            GARBAGE_PROMPT: perception_fixtures.axis(1, dimensions=IMAGE_EMBEDDING_DIM),
+        },
+    )
+    template = templates.load("municipality")
+    shipped = next(item.body for item in template.policies if item.kind == "perception_calibration")
+
+    async with scoped(migrated_engine, tenant_id) as session:
+        # The shipped document names all nine, and activation checks they exist.
+        for spec in template.taxonomy:
+            await taxonomy.create_node(
+                session,
+                tenant_id=tenant_id,
+                spec=TaxonomyNodeSpec(key=spec.key, display_name=spec.key),
+            )
+        for key, prompt in (("pothole", POTHOLE_PROMPT), ("garbage_pile", GARBAGE_PROMPT)):
+            await taxonomy.upsert_prompt_set(
+                session,
+                tenant_id=tenant_id,
+                spec=PromptSetSpec(
+                    node_key=key,
+                    locale="en",
+                    encoder="clip",
+                    prompts=[prompt],
+                    prompt_set_version="test-1",
+                ),
+            )
+        await session.commit()
+
+    async def _classify() -> dict[str, object]:
+        async with scoped(migrated_engine, tenant_id) as session:
+            complaint_id = await _complaint(session, tenant_id=tenant_id, description=None)
+            with encoder_scope(EncoderKind.IMAGE, clip):
+                result = await classification_stage(
+                    _context(session, tenant_id=tenant_id, complaint_id=complaint_id)
+                )
+            await session.commit()
+        (event,) = [item for item in result.emitted if item.event_type == "classification_scored"]
+        return dict(event.payload)
+
+    before = await _classify()
+    async with scoped(migrated_engine, tenant_id) as session:
+        await _activate_calibration(session, tenant_id=tenant_id, body=shipped)
+    after = await _classify()
+
+    assert before["category"] == "pothole"
+    assert before.pop("calibration_version") != after.pop("calibration_version")
+    assert before == after

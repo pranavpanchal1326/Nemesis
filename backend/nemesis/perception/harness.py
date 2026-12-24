@@ -48,6 +48,7 @@ after the first does not pay it.
 
 from __future__ import annotations
 
+import hashlib
 import statistics
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -64,6 +65,7 @@ from nemesis.perception.encoders import (
 from nemesis.perception.scoring import (
     Calibration,
     CategoryVectors,
+    Curves,
     Decision,
     ScoreResult,
     decide,
@@ -90,6 +92,9 @@ FACE_IOU_THRESHOLD: Final = 0.3
 #: in a band roughly 0.02 wide, and a gap that narrow divided by the target logit
 #: separation lands right on this value.
 MIN_FITTED_TEMPERATURE: Final = 0.006
+
+#: How many logits apart a fit puts the in-class and out-of-class means.
+TARGET_LOGIT_GAP: Final = 4.0
 
 
 # ---------------------------------------------------------------------------
@@ -132,6 +137,36 @@ def prompt_specs_from_template(
         for spec in template.prompt_sets
         if spec.locale == locale and spec.encoder == encoder and spec.is_active
     )
+
+
+def prompts_fingerprint(template_name: str, *, encoder: str) -> str:
+    """A hash over the prompts a fit was made against, in every locale.
+
+    The corpus fingerprint covers the sentences. A curve is as much a
+    measurement of the prompts, and rewriting one moves its category's centre
+    without touching the corpus. ``scripts/check_perception_calibration.py``
+    computes this again with no ``nemesis`` on the path, so the two must agree.
+    """
+    from nemesis.control_plane import templates
+
+    digest = hashlib.sha256()
+    for spec in sorted(
+        (
+            item
+            for item in templates.load(template_name).prompt_sets
+            if item.encoder == encoder and item.is_active
+        ),
+        key=lambda item: (item.node_key, item.locale),
+    ):
+        parts = (
+            spec.node_key,
+            spec.locale,
+            "\x02".join(spec.prompts),
+            "\x02".join(spec.negative_prompts),
+        )
+        digest.update("\x01".join(parts).encode())
+        digest.update(b"\x03")
+    return digest.hexdigest()
 
 
 def embed_specs(
@@ -293,10 +328,11 @@ def evaluate(
     split: str,
     text_categories: Sequence[CategoryVectors] = (),
     image_categories: Sequence[CategoryVectors] = (),
+    text_categories_by_locale: Mapping[str, Sequence[CategoryVectors]] | None = None,
     text_encoder: TextEncoder | None = None,
     image_encoder: ImageEncoder | None = None,
-    calibration: Mapping[str, Calibration],
-    default: Calibration,
+    image_curves: Curves,
+    text_curves: Curves,
     image_weight: float,
 ) -> EvaluationResult:
     """Run the shipped decision rule over ``examples`` and count what happened.
@@ -307,6 +343,10 @@ def evaluate(
     supplied, so a run on a machine with no photograph corpus produces a text
     number that says ``text`` on it rather than a fused number quietly missing
     half its evidence.
+
+    ``text_categories_by_locale`` replaces ``text_categories`` for the examples
+    in the locales it names. It is how the pipeline stage scores a report,
+    against one locale's prompts and not all of them at once.
     """
     if text_encoder is None and image_encoder is None:
         raise ValueError(
@@ -317,7 +357,7 @@ def evaluate(
     model_ids: list[str] = []
     if image_encoder is not None and image_categories:
         model_ids.append(image_encoder.model_id)
-    if text_encoder is not None and text_categories:
+    if text_encoder is not None and (text_categories or text_categories_by_locale):
         model_ids.append(text_encoder.model_id)
 
     predictions: list[Prediction] = []
@@ -334,15 +374,19 @@ def evaluate(
             image_result = score_against(
                 image_encoder.encode_image(data),
                 image_categories,
-                calibration=calibration,
-                default=default,
+                calibration=image_curves.per_category,
+                default=image_curves.default,
             )
             used_image = True
 
-        if example.text and text_encoder is not None and text_categories:
+        against = (text_categories_by_locale or {}).get(example.locale, text_categories)
+        if example.text and text_encoder is not None and against:
             vectors = text_encoder.encode([example.text], prefix=QUERY_PREFIX)
             text_result = score_against(
-                vectors[0], text_categories, calibration=calibration, default=default
+                vectors[0],
+                against,
+                calibration=text_curves.per_category,
+                default=text_curves.default,
             )
             used_text = True
 
@@ -356,8 +400,8 @@ def evaluate(
         decision = decide(
             image_result,
             text_result,
-            calibration=calibration,
-            default=default,
+            image_curves=image_curves,
+            text_curves=text_curves,
             image_weight=image_weight,
         )
         elapsed = time.perf_counter() - started
@@ -379,6 +423,11 @@ def evaluate(
 
     categories = sorted(
         {entry.category for entry in (*text_categories, *image_categories)}
+        | {
+            entry.category
+            for entries in (text_categories_by_locale or {}).values()
+            for entry in entries
+        }
         | {example.category for example in examples}
     )
     per_category = tuple(_metrics_for(category, predictions) for category in categories)
@@ -620,7 +669,6 @@ def fit(
     categories: Sequence[CategoryVectors],
     encoder: TextEncoder | ImageEncoder,
     provenance: str,
-    target_logit_gap: float = 4.0,
 ) -> tuple[FittedCategory, ...]:
     """Derive a per-category temperature, centre and abstain floor from measured curves.
 
@@ -680,7 +728,7 @@ def fit(
         mean_positive = sum(positives) / len(positives)
         mean_negative = sum(negatives) / len(negatives)
         gap = max(mean_positive - mean_negative, 1e-4)
-        temperature = max(gap / target_logit_gap, MIN_FITTED_TEMPERATURE)
+        temperature = max(gap / TARGET_LOGIT_GAP, MIN_FITTED_TEMPERATURE)
         # The per-category centre, in similarity units, added before the
         # temperature divides. Without it, normalising the gap alone leaves the
         # category with the smallest temperature ahead of every other one on
@@ -823,10 +871,40 @@ def _cosine(left: Sequence[float], right: Sequence[float]) -> float:
     return cosine(left, right)
 
 
+def fallback_curve(fitted: Sequence[FittedCategory]) -> Calibration:
+    """The curve for a category this fit never saw, on the scale of those it did.
+
+    Pass one again with every category pooled: the average centre, and the
+    temperature that maps the average gap onto the same four logits. A city adds
+    a category by writing prompts, and that category is scored in one softmax
+    with the fitted ones. On the document's uncentred default it would sit about
+    twelve logits above them and win every report.
+
+    Checked on the calibration half by leaving each category out in turn and
+    scoring it on the fallback the other eight give. It then wins between 4 and 8
+    of the 54 reports, 6 of which are really its own.
+    """
+    if not fitted:
+        raise ValueError("a fallback curve needs at least one fitted category to stand between")
+    positive = _mean(entry.mean_positive_similarity for entry in fitted)
+    negative = _mean(entry.mean_negative_similarity for entry in fitted)
+    return Calibration(
+        temperature=round(max((positive - negative) / TARGET_LOGIT_GAP, MIN_FITTED_TEMPERATURE), 6),
+        bias=round(-negative, 6),
+        # Shared by every entry already, so the first one's is the tenant's.
+        abstain_below=fitted[0].abstain_below,
+        min_margin=fitted[0].min_margin,
+    )
+
+
 def calibration_document(
     fitted: Sequence[FittedCategory], *, image_weight: float = 0.45
 ) -> dict[str, Any]:
     """The fitted curves as a ``perception_calibration`` policy body.
+
+    Under ``text``, because text is what they were fitted on. ``image`` is left
+    out, so photographs keep the document defaults until there is a photograph
+    corpus to fit them on (gap G1).
 
     A plain dict, not a ``PerceptionCalibration``. This module is imported by a
     script that runs in ``worker-ml`` and by the test suite, and the point of
@@ -836,34 +914,81 @@ def calibration_document(
     the actual handoff: the harness *proposes*, an approver decides, and Phase 6
     keeps the trail.
     """
+    fallback = fallback_curve(fitted)
     return {
         "image_weight": image_weight,
-        "categories": [
-            {
-                "category": entry.category,
-                "temperature": entry.temperature,
-                "bias": entry.bias,
-                "abstain_below": entry.abstain_below,
-                "min_margin": entry.min_margin,
-                "sample_size": entry.sample_size,
-                "provenance": entry.provenance[:500],
-            }
+        "text": {
+            "default_temperature": fallback.temperature,
+            "default_bias": fallback.bias,
+            "default_abstain_below": fallback.abstain_below,
+            "default_min_margin": fallback.min_margin,
+            "categories": [
+                {
+                    "category": entry.category,
+                    "temperature": entry.temperature,
+                    "bias": entry.bias,
+                    "abstain_below": entry.abstain_below,
+                    "min_margin": entry.min_margin,
+                    "sample_size": entry.sample_size,
+                    "provenance": entry.provenance[:500],
+                }
+                for entry in fitted
+            ],
+        },
+    }
+
+
+def curves_from(fitted: Sequence[FittedCategory]) -> Curves:
+    """The fitted curves in the shape ``scoring`` reads."""
+    return Curves(
+        default=fallback_curve(fitted),
+        per_category={
+            entry.category: Calibration(
+                temperature=entry.temperature,
+                bias=entry.bias,
+                abstain_below=entry.abstain_below,
+                min_margin=entry.min_margin,
+            )
             for entry in fitted
-        ],
-    }
+        },
+    )
 
 
-def calibration_from(fitted: Sequence[FittedCategory]) -> dict[str, Calibration]:
-    """The fitted curves in the shape ``scoring.score_against`` reads."""
-    return {
-        entry.category: Calibration(
-            temperature=entry.temperature,
-            bias=entry.bias,
-            abstain_below=entry.abstain_below,
-            min_margin=entry.min_margin,
-        )
-        for entry in fitted
-    }
+#: How far a shipped number may sit from the one this machine fits. Two CPUs
+#: round a float32 encoder pass differently in the sixth decimal; one sentence
+#: changed in the corpus moves a centre in the third.
+CURVE_TOLERANCE: Final = 1e-4
+#: The floor is a confidence, downstream of a softmax at a temperature near
+#: 0.008, so the same rounding arrives larger.
+FLOOR_TOLERANCE: Final = 1e-3
+
+
+def calibration_drift(*, fitted: Curves, shipped: Curves) -> tuple[str, ...]:
+    """Every way the shipped text curves are not the ones the fit produces."""
+    findings = [
+        f"{category}: fitted on the calibration half, and the template ships no curve"
+        for category in sorted(set(fitted.per_category) - set(shipped.per_category))
+    ]
+    findings += [
+        f"{category}: the template ships a curve the calibration half does not fit"
+        for category in sorted(set(shipped.per_category) - set(fitted.per_category))
+    ]
+    pairs = [("(default)", fitted.default, shipped.default)]
+    pairs += [
+        (category, fitted.per_category[category], shipped.per_category[category])
+        for category in sorted(set(fitted.per_category) & set(shipped.per_category))
+    ]
+    for name, want, have in pairs:
+        for knob, tolerance in (
+            ("temperature", CURVE_TOLERANCE),
+            ("bias", CURVE_TOLERANCE),
+            ("abstain_below", FLOOR_TOLERANCE),
+            ("min_margin", CURVE_TOLERANCE),
+        ):
+            expected, actual = getattr(want, knob), getattr(have, knob)
+            if abs(expected - actual) > tolerance:
+                findings.append(f"{name}: {knob} fits {expected} and the template ships {actual}")
+    return tuple(findings)
 
 
 # ---------------------------------------------------------------------------
@@ -1077,11 +1202,19 @@ class Report:
     holdout: EvaluationResult
     calibration_split_size: int
     #: The same held-out examples scored with the *document defaults* instead of
-    #: the fitted curves. Reported beside the headline number because "the
-    #: calibration fit was worth doing" is a claim, and a claim with no control
-    #: measurement beside it is a preference. It is also the number a tenant
-    #: sees on day one, before anybody has approved a fitted document.
+    #: the curves the template ships. Reported beside the headline number because
+    #: "the calibration fit was worth doing" is a claim, and a claim with no
+    #: control measurement beside it is a preference. It is also what a city
+    #: provisioned without this template sees on day one.
     baseline: EvaluationResult | None = None
+    #: The same examples and curves, each scored against its own locale's
+    #: prompts, read back from the provisioned tenant. The headline pools every
+    #: locale's; the pipeline stage does not.
+    as_served: EvaluationResult | None = None
+    prompts_fingerprint: str = ""
+    #: What ``calibration_drift`` found. Empty means the numbers above are about
+    #: the curves the calibration half fits.
+    drift: tuple[str, ...] = ()
     #: The same measurement over the **calibration** split. It exists for one
     #: purpose and it is not the headline: it is the §43.2 prompt-pass work list.
     #:
@@ -1130,6 +1263,7 @@ class Report:
             "corpus": {
                 "id": self.corpus_id,
                 "fingerprint": self.corpus_fingerprint,
+                "prompts_fingerprint": self.prompts_fingerprint,
                 "description": self.corpus_description,
                 "template": self.template,
                 "holdout_examples": len(self.holdout.predictions),
@@ -1174,6 +1308,24 @@ class Report:
                     "coverage": round(self.baseline.coverage, 4),
                 }
             ),
+            "as_served_totals": (
+                None
+                if self.as_served is None
+                else {
+                    "macro_f1": round(self.as_served.macro_f1, 4),
+                    "micro_f1": round(self.as_served.micro_f1, 4),
+                    "forced_macro_f1": round(self.as_served.forced_macro_f1, 4),
+                    "coverage": round(self.as_served.coverage, 4),
+                    "per_locale_macro_f1": {
+                        locale: round(value, 4)
+                        for locale, value in self.as_served.per_locale.items()
+                    },
+                }
+            ),
+            "fit": {
+                "template_matches_fit": not self.drift,
+                "drift": list(self.drift),
+            },
             "per_locale_macro_f1": {
                 locale: round(value, 4) for locale, value in self.holdout.per_locale.items()
             },
@@ -1241,6 +1393,7 @@ class Report:
 
 
 __all__ = [
+    "CURVE_TOLERANCE",
     "F1_FLOOR",
     "FACE_IOU_THRESHOLD",
     "CategoryMetrics",
@@ -1253,11 +1406,14 @@ __all__ = [
     "PromptSpec",
     "Report",
     "calibration_document",
-    "calibration_from",
+    "calibration_drift",
+    "curves_from",
     "embed_specs",
     "evaluate",
+    "fallback_curve",
     "fit",
     "measure_face_recall",
     "measure_inference_latency",
     "prompt_specs_from_template",
+    "prompts_fingerprint",
 ]

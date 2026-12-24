@@ -1216,6 +1216,46 @@ class CategoryCalibration(PolicyBody):
     provenance: Annotated[str, Field(max_length=500)] = ""
 
 
+def _refuse_duplicate_curves(categories: tuple[CategoryCalibration, ...]) -> None:
+    keys = [entry.category for entry in categories]
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    if duplicates:
+        raise ValueError(
+            f"more than one calibration entry for {', '.join(duplicates)}; two "
+            f"curves for one category means the applied one depends on document "
+            f"order, which nobody reviewing this document would think to check"
+        )
+
+
+class ModalityCalibration(PolicyBody):
+    """The curves for one modality, photographs or text (ADR-0084).
+
+    The two encoders put their cosines in different places: CLIP's sit near 0.15
+    to 0.35 and multilingual-e5's near 0.8. A centre of -0.82 is a measurement
+    for one and nonsense for the other, so a fit made on text has to be able to
+    say that it is about text.
+
+    **The three curve defaults have no default of their own.** They are what a
+    category with no entry is scored on, in the same softmax as the ones that
+    have one, so they must sit on the same scale. A section of fitted text curves
+    beside an uncentred default gives the unlisted category a logit near 16
+    against about 4 for the rest, and it wins every report in the city. Measured
+    on the calibration half of ``municipality-v1``: 54 of 54, for each of the
+    nine categories in turn. Whoever states a section states its scale.
+    """
+
+    default_temperature: Annotated[float, Field(gt=0.005, le=10.0)]
+    default_bias: Annotated[float, Field(ge=-10.0, le=10.0)]
+    default_abstain_below: Probability
+    default_min_margin: Annotated[float, Field(ge=0.0, le=1.0)] = 0.05
+    categories: tuple[CategoryCalibration, ...] = Field(default=(), max_length=512)
+
+    @model_validator(mode="after")
+    def _one_entry_per_category(self) -> ModalityCalibration:
+        _refuse_duplicate_curves(self.categories)
+        return self
+
+
 class PerceptionCalibration(PolicyBody):
     """How the perception layer turns similarities into decisions, per tenant.
 
@@ -1240,6 +1280,13 @@ class PerceptionCalibration(PolicyBody):
     ``trust_thresholds`` because it is a property of the *model's* similarity
     scale: it has to be re-measured when the checkpoint changes, and it would be
     the one field in the trust document that a model upgrade invalidated.
+
+    **``image`` and ``text`` each replace the shared curves for one modality.**
+    A modality without a section reads the shared ``default_*`` and
+    ``categories`` fields, which is every document written before ADR-0084 and is
+    why those still behave as they did. A section replaces them whole and never
+    merges: a curve inherited from the shared list would be one measured on the
+    other encoder.
     """
 
     default_temperature: Annotated[float, Field(gt=0.005, le=10.0)] = 0.05
@@ -1286,18 +1333,15 @@ class PerceptionCalibration(PolicyBody):
     #: Hindi is worse than scoring it against the tenant's default locale.
     min_language_confidence: Probability = 0.5
 
+    #: Curves for every modality that has no section of its own below.
     categories: tuple[CategoryCalibration, ...] = Field(default=(), max_length=512)
+
+    image: ModalityCalibration | None = None
+    text: ModalityCalibration | None = None
 
     @model_validator(mode="after")
     def _one_entry_per_category(self) -> PerceptionCalibration:
-        keys = [entry.category for entry in self.categories]
-        duplicates = sorted({key for key in keys if keys.count(key) > 1})
-        if duplicates:
-            raise ValueError(
-                f"more than one calibration entry for {', '.join(duplicates)}; two "
-                f"curves for one category means the applied one depends on document "
-                f"order, which nobody reviewing this document would think to check"
-            )
+        _refuse_duplicate_curves(self.categories)
         return self
 
 
