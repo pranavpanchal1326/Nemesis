@@ -425,6 +425,14 @@ still needs `.execution_options(nemesis_tenant_scope_exempt=True)`. Both sweeps
 were written with only the comment first, and both raised on their first
 execution.
 
+**An incident's severity comes from its own chain (ADR-0093).** Scoring appends
+`severity_scored` to the report and `cluster_severity_recorded` to its incident,
+in one transaction, and the incident takes the highest score among its current
+members. If you add another path that changes a report's score or moves a report
+between incidents, it must append the second event too, or the board will show
+the old severity. `nemesis.severity.reconcile_incidents` repairs a missing score
+every five minutes, but it cannot see a score that should have gone *down*.
+
 **Nothing is open in Phase 12.** One obligation is carried out of it and is
 *not* a backend item: OSM data is ODbL, so any public surface that displays a
 severity is showing something partly derived from OSM and owes an

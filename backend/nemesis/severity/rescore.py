@@ -49,6 +49,7 @@ from nemesis.outbox import writer as outbox
 from nemesis.policy.resolver import RESOLVER, category_lineage
 from nemesis.projections.replay import replay_entity
 from nemesis.projections.writer import write_projection
+from nemesis.severity.incident import record_on_incident
 from nemesis.severity.measure import measure
 from nemesis.severity.score import score_complaint
 from nemesis.tenancy.context import tenant_scope
@@ -291,6 +292,17 @@ async def sweep(
                 )
                 await write_projection(session, tenant_id=tenant_id, result=projection)
                 await outbox.enqueue(session, event)
+                await record_on_incident(
+                    session,
+                    tenant_id=tenant_id,
+                    cluster_id=cluster_id,
+                    complaint_id=complaint_id,
+                    score=scored.score,
+                    policy_version=resolved.stamp,
+                    occurred_at=now,
+                    # Once per complaint, like the re-score it follows.
+                    idempotency_key=f"severity:incident:density:{complaint_id}",
+                )
 
                 metrics.severity_scores.labels(reason=scored.reason).observe(scored.score)
                 metrics.severity_density_rescores_total.inc()

@@ -143,6 +143,7 @@ The concrete signal that should reopen this decision.
 | [0083](0083-a-crews-photograph-goes-to-the-job-and-is-redacted-before-it-is-evidence.md) | A crew's photograph goes to the job, and is redacted before it is evidence | Accepted | PROD · SEC |
 | [0084](0084-each-modality-has-its-own-calibration-and-the-combined-floor-is-their-blend.md) | Each modality has its own calibration, and the combined floor is their blend | Accepted | DATA |
 | [0089](0089-a-report-is-broadcast-under-a-handle-that-opens-nothing.md) | A report is broadcast under a handle that opens nothing | Accepted | SEC · PROD |
+| [0093](0093-an-incident-is-as-severe-as-its-worst-report.md) | An incident is as severe as its worst report, recorded on its own chain | Accepted | PLT · PROD |
 
 ## Reserved numbers
 
