@@ -141,15 +141,6 @@ export function staffDestinations(): readonly DestinationGroup[] {
           id: "fieldApp",
           href: "/field",
           labelKey: "portal.fieldApp",
-          // The job list is the one part of §E21 with no contract behind it,
-          // and its own screen says so with this chip. Repeating the phase here
-          // rather than hiding it keeps the door as honest as the room.
-          //
-          // `"14"` and not `"Phase 14"`: the chip prints the string it is given
-          // beside the word it already carries, so the console's twelve chips
-          // read *NOT WIRED 14* and this one read *NOT WIRED Phase 14* until
-          // somebody looked at the two doors side by side.
-          phase: "14",
         },
       ],
     },

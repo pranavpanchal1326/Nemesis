@@ -25,6 +25,7 @@ from nemesis.db.models.event import (
     EventIdempotency,
     EventSnapshot,
 )
+from nemesis.db.models.evidence import EvidenceUpload
 from nemesis.db.models.i18n import Translation
 from nemesis.db.models.identity import (
     AuthorizationDecision,
@@ -98,6 +99,7 @@ __all__ = [
     "EventChainHead",
     "EventIdempotency",
     "EventSnapshot",
+    "EvidenceUpload",
     "IdentityProvider",
     "ImpersonationSession",
     "OidcAuthRequest",

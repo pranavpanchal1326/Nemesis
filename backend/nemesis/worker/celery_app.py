@@ -63,6 +63,9 @@ TASK_MODULES = (
     # scheduled — a request handler cannot enqueue a task for a row that has not
     # committed yet, so the sweep is what notices pending notifications.
     "nemesis.closure.tasks",
+    # ADR-0083. A crew's photograph, redacted and attached to its job, and the
+    # sweep (scheduled below) that sends a stuck one again.
+    "nemesis.workflow.tasks",
 )
 
 celery_app = Celery(
@@ -195,6 +198,14 @@ celery_app.conf.beat_schedule = {
         # request. Immaterial against a 48-hour window, and the in-app row is
         # readable the moment the closure commits regardless.
         "schedule": 300.0,
+        "options": {"queue": QUEUE_IO},
+    },
+    # --- Crew evidence (ADR-0083) ------------------------------------------
+    "sweep-pending-evidence": {
+        "task": "nemesis.workflow.sweep_evidence",
+        # Every minute. A crew waits on this answer while still at the site, and
+        # the scan is a partial index that is normally empty.
+        "schedule": 60.0,
         "options": {"queue": QUEUE_IO},
     },
     # --- Phase 12 OSM enrichment (B-12.4) ----------------------------------

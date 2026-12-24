@@ -413,6 +413,9 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
         # unanswered closure in `pending_verification` forever, which looks
         # exactly like a city whose citizens are all still deciding.
         "nemesis.closure.sweep_confirmations",
+        # ADR-0083. A crew's photograph whose task the broker lost would read
+        # "being checked" for ever without it.
+        "nemesis.workflow.sweep_evidence",
     }
 
 

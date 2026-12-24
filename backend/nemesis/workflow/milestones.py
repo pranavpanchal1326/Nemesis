@@ -15,10 +15,11 @@ consequences, both deliberate:
 
 * no code path in this module can name an unblurred image, which is what
   ``scripts/check_media_redaction.py`` asserts about the repository as a whole;
-* uploading new evidence from a phone in a basement is Phase 22's field app, and
-  verifying that the "after" photo shows a repaired road is Phase 15's closure
-  loop. Phase 14 owns the *workflow*: which stages a job has, what is attached
-  to each, and what that lets a department do next.
+* uploading new evidence from a phone is ``workflow.evidence``, which calls this
+  module only once the photograph has been redacted (ADR-0083). Verifying that
+  the "after" photo shows a repaired road is Phase 15's closure loop. Phase 14
+  owns the *workflow*: which stages a job has, what is attached to each, and
+  what that lets a department do next.
 
 **Why the milestone set is not configurable yet, stated rather than hidden.**
 ``MilestoneStage`` is three fixed stages (start, mid, complete). The §44 register

@@ -12,12 +12,18 @@ import { drain, enqueue } from "@/lib/offline/queue";
 import { CUES } from "@/sound/cues";
 import { sound } from "@/sound/graph";
 
+import { CaptureResult } from "./CaptureResult";
+
 /**
  * The camera button — §E21, F17.
  *
  * > Three jobs on a list, **a large camera button**, offline queue with visible
  * > per-item state. … Camera-first capture with client-side compression and
  * > EXIF preservation.
+ *
+ * **It files a report, for something the crew found.** A photograph of a job they
+ * were sent to goes in on that job, above (`JobPhoto.tsx`, ADR-0083): filed here
+ * it would raise the report count on the very fault they are repairing.
  *
  * **Everything a field hand does goes into the outbox first**, online or not
  * (ADR-0056). There is no "try the network, fall back to the queue" branch,
@@ -34,7 +40,7 @@ import { sound } from "@/sound/graph";
  *
  * **`<input capture="environment">` rather than `getUserMedia`.** §E17.1's
  * viewfinder opens a live stream because a citizen's report begins with the
- * camera; a field hand is working a job and taking a photograph of it, and the
+ * camera; a field hand is in the middle of a job, and the
  * platform camera app is faster, handles focus and flash better in a back lane,
  * and is what their thumb already knows. It is also the path that works when the
  * page is served from a service worker cache with no live permissions prompt.
@@ -45,7 +51,7 @@ export function FieldCapture({
   locale,
 }: {
   readonly strings: Strings;
-  /** Where the job is. Passed in rather than read here — the list knows. */
+  /** Where the phone is, which is where the thing being reported is. */
   readonly coordinates: { readonly latitude: number; readonly longitude: number } | null;
   readonly locale: string;
 }) {
@@ -101,6 +107,7 @@ export function FieldCapture({
       <h2 id="field-capture" className="type-title">
         {t(strings, "field.capture.title")}
       </h2>
+      <p className="type-body">{t(strings, "field.capture.lede")}</p>
 
       <div className="capture__row">
         {/* §E8.2's Field Hand — *"practical, in motion"* — on the surface that
@@ -135,35 +142,7 @@ export function FieldCapture({
         </p>
       )}
 
-      {last === null ? null : (
-        <dl className="capture__result type-caption">
-          <div>
-            <dt>{t(strings, "field.capture.size")}</dt>
-            <dd className="type-mono-data">
-              {kb(last.originalBytes)} → {kb(last.bytes)}
-            </dd>
-          </div>
-          <div>
-            {/*
-              §11.1 treats absent metadata as reduced trust rather than as a
-              rejection, so this line is not a warning — it is the person being
-              told what the city will see, while they are still standing where
-              they could take the photograph again (ADR-0057).
-            */}
-            <dt>{t(strings, "field.capture.metadata")}</dt>
-            <dd>
-              {t(
-                strings,
-                last.metadataPreserved ? "field.capture.exifKept" : "field.capture.exifGone",
-              )}
-            </dd>
-          </div>
-        </dl>
-      )}
+      {last === null ? null : <CaptureResult result={last} strings={strings} />}
     </section>
   );
-}
-
-function kb(bytes: number): string {
-  return `${String(Math.max(1, Math.round(bytes / 1024)))} kB`;
 }
