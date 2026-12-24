@@ -143,7 +143,7 @@ const SHOTS: readonly Shot[] = [
     file: "03-landing-stop",
     url: "/",
     title: "Act 2 — the stop",
-    caption: "The camera drops to ankle height and the problem fills the lower third.",
+    caption: "The pothole is still there. Water stands in it, and the tar has broken at the lip.",
     before: seekAct(0.25),
   },
   {
@@ -187,7 +187,7 @@ const SHOTS: readonly Shot[] = [
     file: "09-landing-table",
     url: "/",
     title: "Act 8 — the table",
-    caption: "The model, photographed on the bench it was made on. The next frame is the console.",
+    caption: "The whole city is one model on a bench. The staff console works from the same one.",
     before: seekAct(0.94),
   },
   {

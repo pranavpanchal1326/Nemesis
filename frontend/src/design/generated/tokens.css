@@ -128,6 +128,7 @@
   --story-viewports: 10;
   --story-panel-top: 18dvh;
   --story-scrim-reach: 58%;
+  --story-wordmark-size: 8.8vw;
 }
 
 /* Semantic roles, resolved per ground (§E22, §E9.3) */
