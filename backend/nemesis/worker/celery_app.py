@@ -183,6 +183,15 @@ celery_app.conf.beat_schedule = {
         "schedule": 300.0,
         "options": {"queue": QUEUE_IO},
     },
+    "reconcile-incident-severity": {
+        "task": "nemesis.severity.reconcile_incidents",
+        # Every five minutes. The scoring stage writes both chains in one
+        # transaction, so this normally finds nothing. It exists for incidents
+        # scored before ADR-0093, and for a worker still on the older release
+        # during a rolling deploy.
+        "schedule": 300.0,
+        "options": {"queue": QUEUE_IO},
+    },
     # --- Phase 15 closure loop (§21.2) -------------------------------------
     "sweep-closure-confirmations": {
         "task": "nemesis.closure.sweep_confirmations",

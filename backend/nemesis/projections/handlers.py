@@ -432,6 +432,10 @@ def _cluster_merge_reverted(state: ProjectedState, event: ProjectionEvent) -> Pr
     ]
     state["complaint_ids"] = members
     state["report_count"] = len(members)
+    # The report that left takes its score with it. Guarded so an incident that
+    # was never scored projects exactly as it did before severity was recorded.
+    if "member_severity" in state:
+        _combine_severity(state, state["member_severity"])
     reverts: list[Any] = list(state.get("reverted_merges", []))
     reverts.append(
         {
@@ -442,6 +446,35 @@ def _cluster_merge_reverted(state: ProjectedState, event: ProjectionEvent) -> Pr
     )
     state["reverted_merges"] = reverts
     return state
+
+
+@projector(EntityType.COMPLAINT_CLUSTER, "cluster_severity_recorded")
+def _cluster_severity_recorded(state: ProjectedState, event: ProjectionEvent) -> ProjectedState:
+    """Latest score per report; the incident takes the highest (ADR-0093)."""
+    payload = event.payload
+    _combine_severity(
+        state,
+        {**state.get("member_severity", {}), str(payload["complaint_id"]): payload["score"]},
+    )
+    return state
+
+
+def _combine_severity(state: ProjectedState, scores: dict[str, float]) -> None:
+    """Set the incident's severity from the scores of its current members.
+
+    **The highest, not the average.** The reports describe one defect, so a
+    milder second report is a worse photograph of it and not evidence that it is
+    less dangerous. An average would let each duplicate push a severe job down
+    the queue. How *many* people reported it is already in every score, through
+    the ``cluster_count`` component and §12.5's density rule.
+
+    Scores of reports that are not members are dropped, so a score that arrives
+    after its merge was undone cannot raise an incident it no longer belongs to.
+    """
+    members = set(state.get("complaint_ids", []))
+    kept = {member: score for member, score in scores.items() if member in members}
+    state["member_severity"] = kept
+    state["current_severity"] = max(kept.values(), default=None)
 
 
 # ---------------------------------------------------------------------------

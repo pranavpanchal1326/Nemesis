@@ -1,4 +1,6 @@
+import type { SeverityLevel } from "@/design/generated/tokens";
 import type { components } from "@/generated/api";
+import { levelForEventScore } from "@/lib/severity";
 import {
   WORK_ORDER_ACTIONS,
   WORK_ORDER_STATUSES,
@@ -201,6 +203,17 @@ export function deadline(seconds: number): { readonly overdue: boolean; readonly
         ? `${String(hours)}h ${String(minutes)}m`
         : `${String(minutes)}m`;
   return { overdue, span };
+}
+
+/**
+ * The band a card's badge shows, or `null` for an incident nobody has scored.
+ *
+ * `QueueCard.severity` is the incident's worst report score as the rubric
+ * produced it, so it is 0–10 (ADR-0093). Read as 0–100 it would file every job
+ * in the city under "low".
+ */
+export function cardLevel(card: Pick<QueueCard, "severity">): SeverityLevel | null {
+  return card.severity === null ? null : levelForEventScore(card.severity);
 }
 
 /** §E19.1's breach line, as counts. */

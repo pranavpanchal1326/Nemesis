@@ -72,6 +72,12 @@
       "has_upcaster": false,
       "model": "ClusterMergeRevertedV1"
     },
+    "cluster_severity_recorded@1": {
+      "entity_type": "complaint_cluster",
+      "fingerprint": "7b61a0a8d4b674a5265b780f9666fd64ce878e9e03aaaf3f8ea1330b7b9ad14c",
+      "has_upcaster": false,
+      "model": "ClusterSeverityRecordedV1"
+    },
     "complaint_closure_recorded@1": {
       "entity_type": "complaint",
       "fingerprint": "ea6437499e64f9244db25bdde2304db34adcc5ed161354ea4b7e0b5d27134060",

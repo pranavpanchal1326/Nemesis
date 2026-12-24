@@ -900,6 +900,28 @@ class ClusterMergeRevertedV1(EventPayload):
     reason: str
 
 
+@register_event("cluster_severity_recorded", version=1, entity_type=EntityType.COMPLAINT_CLUSTER)
+class ClusterSeverityRecordedV1(EventPayload):
+    """One member report's score, on the *incident's* chain (ADR-0093).
+
+    **Why this exists alongside ``severity_scored``**, which records the same
+    number on the report's chain: an entity's current state derives from its own
+    log (§9.1), and work is opened against the incident. Without this event the
+    incident's severity could only be learned by reading other entities' chains,
+    so nothing set it and every job read as unscored.
+
+    **It carries the report's score, not the incident's.** How several scores
+    combine is the projector's rule, and a reverted merge has to be able to take
+    one report's score away again. A payload holding only the combined figure
+    would leave nothing to recompute it from.
+    """
+
+    complaint_id: uuid.UUID
+    score: float = Field(ge=0.0, le=10.0)
+    #: The rubric version that produced ``score``, copied from the report.
+    policy_version: str
+
+
 # ---------------------------------------------------------------------------
 # Work order chain
 # ---------------------------------------------------------------------------
