@@ -16,6 +16,7 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **agent:** publish the first score for llama3.1:8b
 - **agent:** investigate the unclear duplicate and advise the reviewer
 - **console:** sign in through the city's identity provider
 - **console:** wire the D1 screens to Phases 13-15
@@ -80,6 +81,7 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
+- **changelog:** regenerate
 - **phase-16:** brief for the investigation agent's first slice
 - **adr:** index ADR-0082
 - **d1:** record where the gate stands, and the one step without a screen
