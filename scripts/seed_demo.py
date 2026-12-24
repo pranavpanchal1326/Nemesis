@@ -24,15 +24,25 @@ control plane.
 Idempotent by slug: a second run reports the existing tenant rather than
 provisioning a duplicate.
 
+**A new city also gets its first day.** Residents report in English, Hindi and
+Marathi, and ``demo_city`` carries some of the jobs that result as far as a
+confirmed repair, a disputed one and one nobody answered about. That needs the
+whole stack up, the model worker included, and Pillow for the photographs.
+``--bare`` stops after the configuration. A city that already exists is given
+whatever configuration it is missing and no reports, unless ``--reports`` asks.
+
 Usage::
 
-    nem seed-demo                    # provision, print the tenant id
+    nem seed-demo                    # provision, file reports, work the jobs
+    nem seed-demo --bare             # configuration only: no reports, no jobs
     nem seed-demo --slug my-city     # a different slug
+    nem seed-demo --reports 40       # 40 more reports, and no jobs worked
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import random
@@ -44,6 +54,8 @@ from typing import Any, Final
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _console import init  # noqa: E402
+from demo_prompts import BY_LOCALE  # noqa: E402
+from demo_reports import REPORTS  # noqa: E402
 
 OK, FAIL = init()
 
@@ -137,73 +149,77 @@ TAXONOMY: Final[list[dict[str, Any]]] = [
         "key": "roads",
         "display_name": "Roads and footpaths",
         "is_selectable": False,
-        "translations": {"mr": "रस्ते आणि फूटपाथ", "ar": "الطرق والأرصفة"},
+        "translations": {"hi": "सड़कें और फुटपाथ", "mr": "रस्ते आणि फूटपाथ", "ar": "الطرق والأرصفة"},
     },
     {
         "key": "roads.pothole",
         "display_name": "Pothole",
         "parent_key": "roads",
-        "translations": {"mr": "खड्डा", "ar": "حفرة"},
+        "translations": {"hi": "गड्ढा", "mr": "खड्डा", "ar": "حفرة"},
     },
     {
         "key": "roads.footpath",
         "display_name": "Broken footpath",
         "parent_key": "roads",
-        "translations": {"mr": "तुटलेला फूटपाथ", "ar": "رصيف مكسور"},
+        "translations": {"hi": "टूटा फुटपाथ", "mr": "तुटलेला फूटपाथ", "ar": "رصيف مكسور"},
     },
     {
         "key": "water",
         "display_name": "Water",
         "is_selectable": False,
-        "translations": {"mr": "पाणी", "ar": "المياه"},
+        "translations": {"hi": "पानी", "mr": "पाणी", "ar": "المياه"},
     },
     {
         "key": "water.leak",
         "display_name": "Pipeline leak",
         "parent_key": "water",
-        "translations": {"mr": "जलवाहिनी गळती", "ar": "تسرب في الأنابيب"},
+        "translations": {"hi": "पाइपलाइन रिसाव", "mr": "जलवाहिनी गळती", "ar": "تسرب في الأنابيب"},
     },
     {
         "key": "water.drain",
         "display_name": "Blocked or open drain",
         "parent_key": "water",
-        "translations": {"mr": "तुंबलेली किंवा उघडी गटार", "ar": "مصرف مسدود أو مكشوف"},
+        "translations": {
+            "hi": "जाम या खुली नाली",
+            "mr": "तुंबलेली किंवा उघडी गटार",
+            "ar": "مصرف مسدود أو مكشوف",
+        },
     },
     {
         "key": "light",
         "display_name": "Street lighting",
         "is_selectable": False,
-        "translations": {"mr": "पथदिवे", "ar": "إنارة الشوارع"},
+        "translations": {"hi": "सड़क की रोशनी", "mr": "पथदिवे", "ar": "إنارة الشوارع"},
     },
     {
         "key": "light.out",
         "display_name": "Street light out",
         "parent_key": "light",
-        "translations": {"mr": "बंद पथदिवा", "ar": "إنارة مطفأة"},
+        "translations": {"hi": "बंद स्ट्रीट लाइट", "mr": "बंद पथदिवा", "ar": "إنارة مطفأة"},
     },
     {
         "key": "light.exposed",
         "display_name": "Exposed wiring",
         "parent_key": "light",
-        "translations": {"mr": "उघडी वायरिंग", "ar": "أسلاك مكشوفة"},
+        "translations": {"hi": "खुले तार", "mr": "उघडी वायरिंग", "ar": "أسلاك مكشوفة"},
     },
     {
         "key": "waste",
         "display_name": "Waste",
         "is_selectable": False,
-        "translations": {"mr": "कचरा", "ar": "النفايات"},
+        "translations": {"hi": "कचरा", "mr": "कचरा", "ar": "النفايات"},
     },
     {
         "key": "waste.dumping",
         "display_name": "Illegal dumping",
         "parent_key": "waste",
-        "translations": {"mr": "बेकायदेशीर कचरा", "ar": "إلقاء مخالف"},
+        "translations": {"hi": "अवैध कूड़ा फेंकना", "mr": "बेकायदेशीर कचरा", "ar": "إلقاء مخالف"},
     },
     {
         "key": "waste.uncollected",
         "display_name": "Uncollected bin",
         "parent_key": "waste",
-        "translations": {"mr": "न उचललेला कचराकुंडी", "ar": "حاوية لم تُفرغ"},
+        "translations": {"hi": "भरा हुआ कूड़ेदान", "mr": "न उचललेला कचराकुंडी", "ar": "حاوية لم تُفرغ"},
     },
 ]
 
@@ -358,6 +374,19 @@ def _prompt_sets() -> list[dict[str, Any]]:
                     "prompt_set_version": PROMPT_VERSION,
                 }
             )
+    # Text only: the photograph's encoder reads English (`demo_prompts`).
+    for locale, prompts in BY_LOCALE.items():
+        for node_key, (positives, negatives) in prompts.items():
+            specs.append(
+                {
+                    "node_key": node_key,
+                    "locale": locale,
+                    "encoder": "text",
+                    "prompts": list(positives),
+                    "negative_prompts": list(negatives),
+                    "prompt_set_version": PROMPT_VERSION,
+                }
+            )
     return specs
 
 
@@ -398,55 +427,6 @@ CALENDARS: Final[list[dict[str, Any]]] = [
 # citizen surfaces render whatever that turns out to be. Some seeded reports
 # park at `pending_classification`; that is §24.2's third outcome appearing in
 # the demo because it appears in the product.
-
-#: What a citizen typed, per category. Written the way people actually report —
-#: a place, a problem, and often a reason it matters — rather than as prompt
-#: bait. The text encoder scores these against the prompt sets above, so a
-#: description that reads like a person wrote it is also the honest test of
-#: whether the prompts work.
-_DESCRIPTIONS: Final[dict[str, tuple[str, ...]]] = {
-    "roads.pothole": (
-        "Deep pothole right where the school bus stops. Two scooters went down last week.",
-        "Big hole in the road surface, fills with water and you cannot see how deep it is.",
-        "The tarmac has broken up across the whole lane. Autos swerve into oncoming traffic.",
-        "Pothole outside the clinic gate. An ambulance has to slow to walking pace.",
-    ),
-    "roads.footpath": (
-        "Paving slabs are cracked and lifting. My mother uses a stick and cannot walk here.",
-        "A slab is missing from the footpath and there is a hole straight down.",
-        "The whole pavement is uneven outside the bank. People walk in the road instead.",
-    ),
-    "water.leak": (
-        "Water has been running from a burst pipe since Tuesday. Nobody has come.",
-        "There is a leak spraying from the main and the road is flooded every morning.",
-        "Pipeline leaking beside the junction. Clean water going straight into the drain.",
-    ),
-    "water.drain": (
-        "The drain cover is gone. It is a straight drop and there is no barrier around it.",
-        "Open drain outside the market, overflowing, and the smell is unbearable.",
-        "Manhole has been open for three days. Someone has put a branch in it as a warning.",
-    ),
-    "light.out": (
-        "The street light has not worked for a month. The whole lane is dark after seven.",
-        "Two lamps out on this stretch. Women walking home from the station avoid it now.",
-        "Street light is dead outside the temple. It was reported before and nothing happened.",
-    ),
-    "light.exposed": (
-        "The junction box is hanging open with live wires inside, at child height.",
-        "Cables are hanging loose from the pole and one of them is touching the wall.",
-        "Exposed wiring on the pole next to the tea stall. It sparks when it rains.",
-    ),
-    "waste.dumping": (
-        "Someone has tipped construction debris on the corner. It has been there a week.",
-        "Rubbish dumped on the open plot again. Dogs pull it across the road every night.",
-        "Household waste thrown beside the road, right next to where children play.",
-    ),
-    "waste.uncollected": (
-        "Bin has not been emptied for five days and it is overflowing onto the footpath.",
-        "Rubbish bags piled beside the container. The collection truck skipped this street.",
-        "The bin is full and the lid will not close. Flies everywhere in this heat.",
-    ),
-}
 
 
 #: How many reports describe the *same* incident, for the clusters that exist to
@@ -634,10 +614,11 @@ def _seed_reports(tenant_id: str, count: int, seed: int) -> int:
     about who reported what. One citizen, one device, which is also what the data
     is supposed to represent.
     """
-    from demo_imagery import RENDERERS, render
+    from demo_imagery import RENDERERS, Camera
 
+    camera = Camera(seed)
     rng = random.Random(seed)
-    categories = [key for key in RENDERERS if key in _DESCRIPTIONS]
+    categories = [key for key in RENDERERS if key in REPORTS]
     wards = [ward for ward in WARDS if ward[6] == "ward"]
 
     plan: list[tuple[str, float, float]] = []
@@ -677,17 +658,18 @@ def _seed_reports(tenant_id: str, count: int, seed: int) -> int:
     accepted = 0
     refused: list[str] = []
     for index, (category, lat, lng) in enumerate(plan):
-        descriptions = _DESCRIPTIONS[category]
+        voices = REPORTS[category]
+        locale, text = voices[index % len(voices)]
         fields = {
             "latitude": f"{lat:.6f}",
             "longitude": f"{lng:.6f}",
             # One citizen, one device — see the docstring.
             "device_fingerprint": f"demo-{uuid.uuid4().hex[:16]}",
-            "description_text": descriptions[index % len(descriptions)],
-            "locale": "en",
+            "description_text": text,
+            "locale": locale,
         }
         status, body = _submit(
-            tenant_id, fields, render(category, seed + index), f"report-{index}.jpg"
+            tenant_id, fields, camera.photograph(category)[1], f"report-{index}.jpg"
         )
         if status == 202:
             accepted += 1
@@ -756,14 +738,12 @@ def _attach_prompt_sets(slug: str, admin: dict[str, str], supplied_id: str | Non
     return 0
 
 
-#: One contractor on the demo register, with two certifications.
+#: The first contractor on the demo register, with two certifications.
 #:
 #: **Why the demo needs one at all.** §E18 ships a contractor's public record —
 #: §16.1's ledger, never a rating — and a city with no contractor has a route
-#: nobody can open. The figures on that page are honest zeros until Phase 14
-#: raises a work order against them, which is the point: a ledger with nothing
-#: in it is what a new contractor's record actually looks like, and it is a
-#: state worth having somebody see.
+#: nobody can open. The figures on that page are whatever its jobs came to:
+#: `demo_city` sends it real work, and with ``--bare`` they are honest zeros.
 #:
 #: Registered rather than invented: `POST /control-plane/contractors` is the
 #: only way this repository creates one, and the certifications go through
@@ -777,7 +757,19 @@ DEMO_CONTRACTOR: Final[dict[str, Any]] = {
     "active_since": "2019-06-01",
 }
 
-DEMO_CERTIFICATIONS: Final[list[str]] = ["roads.pothole", "roads.footpath"]
+#: The second firm, because the city's repairs are of two kinds and a firm is only
+#: offered work it is certified for.
+LIGHTING_CONTRACTOR: Final[dict[str, Any]] = {
+    "registration_id": "MH-PMC-2021-00188",
+    "name": "Mula Lighting Services",
+    "registered_address": "22 Station Road, Khadki, Pune 411003",
+    "active_since": "2021-04-15",
+}
+
+DEMO_CONTRACTORS: Final = (
+    (DEMO_CONTRACTOR, ("roads.pothole", "roads.footpath")),
+    (LIGHTING_CONTRACTOR, ("light.out", "light.exposed")),
+)
 
 
 def _print_public_urls(slug: str, contractor_id: str | None) -> None:
@@ -801,41 +793,41 @@ def _print_public_urls(slug: str, contractor_id: str | None) -> None:
     sys.stdout.write("\n".join(lines) + "\n")
 
 
-def _register_contractor(admin: dict[str, str], tenant_id: str) -> str | None:
-    """Put one contractor on the register, and return the id its page is keyed on.
+def _register_contractors(admin: dict[str, str], tenant_id: str) -> str | None:
+    """Put the firms on the register, and return the id the first one's page is keyed on.
 
     Returns ``None`` on any failure rather than aborting the seed: a demo city
     without a contractor is still a demo city, and the reports, the wards and
     the transparency pages are the parts somebody came to look at.
     """
     headers = {**admin, TENANT_HEADER: tenant_id}
-    status, body = _request(
-        "POST", f"{CONTROL_PLANE}/contractors", headers=headers, body=DEMO_CONTRACTOR
-    )
-    if status == 409:
-        sys.stdout.write(f"{OK} contractor '{DEMO_CONTRACTOR['name']}' already registered.\n")
-        return None
-    if status != 201 or not isinstance(body, dict):
-        sys.stderr.write(f"{FAIL} contractor registration refused - {status}: {body}\n")
-        return None
-
-    for key in DEMO_CERTIFICATIONS:
-        _request(
-            "POST",
-            f"{CONTROL_PLANE}/certifications",
-            headers=headers,
-            body={"contractor_registration_id": DEMO_CONTRACTOR["registration_id"], "taxonomy_key": key},
-        )
-
-    contractor_id = body.get("contractor_id")
-    return contractor_id if isinstance(contractor_id, str) else None
+    first: str | None = None
+    for firm, categories in DEMO_CONTRACTORS:
+        status, body = _request("POST", f"{CONTROL_PLANE}/contractors", headers=headers, body=firm)
+        if status == 409:
+            sys.stdout.write(f"{OK} contractor '{firm['name']}' already registered.\n")
+            continue
+        if status != 201 or not isinstance(body, dict):
+            sys.stderr.write(f"{FAIL} contractor registration refused - {status}: {body}\n")
+            continue
+        for key in categories:
+            _request(
+                "POST",
+                f"{CONTROL_PLANE}/certifications",
+                headers=headers,
+                body={"contractor_registration_id": firm["registration_id"], "taxonomy_key": key},
+            )
+        contractor_id = body.get("contractor_id")
+        if firm is DEMO_CONTRACTOR and isinstance(contractor_id, str):
+            first = contractor_id
+    return first
 
 
 #: The demo city's languages. Declared here as well as in the provisioning body
-#: because a tenant seeded before `ar` was added keeps whatever it was born
+#: because a tenant seeded before `ar` or `hi` was added keeps whatever it was born
 #: with — `POST /tenants` answers 409 on a re-run and changes nothing — and
 #: `tests/rtl.spec.ts` needs the locale to actually be declared.
-DEMO_LOCALES: Final[list[str]] = ["en", "mr", "ar"]
+DEMO_LOCALES: Final[list[str]] = ["en", "hi", "mr", "ar"]
 
 
 def _declare_locales(slug: str, admin: dict[str, str]) -> int:
@@ -907,7 +899,7 @@ def _publish(slug: str, admin: dict[str, str], *, enabled: bool) -> int:
     return 0
 
 
-def _gate_severity_rubric(admin: dict[str, str], tenant_id: str) -> int:
+def _gate_severity_rubric(admin: dict[str, str], tenant_id: str, complaint_id: str | None) -> int:
     """Publish an evaluation set, so the activation guardrail is a real one.
 
     §E19.8's sharpest claim is that **the activate control is disabled without a
@@ -932,22 +924,10 @@ def _gate_severity_rubric(admin: dict[str, str], tenant_id: str) -> int:
     headers = {**admin, TENANT_HEADER: tenant_id}
     simulations = f"{CONTROL_PLANE}/simulations"
 
-    # One real complaint to label. Read back over HTTP rather than remembered
-    # from a seeding run: this function has to work on a tenant that was
-    # provisioned an hour ago by somebody else.
-    status, queue = _request("GET", f"{BASE}/api/v1/review/queue?limit=1", headers=headers)
-    complaint_id: str | None = None
-    if status == 200 and isinstance(queue, dict):
-        items = queue.get("items")
-        if isinstance(items, list) and items:
-            first = items[0]
-            if isinstance(first, dict):
-                candidate = first.get("complaint_id")
-                complaint_id = candidate if isinstance(candidate, str) else None
     if complaint_id is None:
         sys.stdout.write(
-            f"{OK} no complaint to label yet, so no evaluation set was published. "
-            f"Run with --reports to give the guardrail something to grade.\n"
+            f"{OK} no evaluation set published: it grades a report this run scored, and this "
+            f"run scored none.\n"
         )
         return 0
 
@@ -1056,8 +1036,16 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=0,
         help=(
-            "also submit this many citizen reports across the city, through the "
-            "real submission endpoint. Adds to whatever is already there."
+            "submit this many reports across the city, through the real submission "
+            "endpoint, and work no jobs. Adds to whatever is already there."
+        ),
+    )
+    parser.add_argument(
+        "--bare",
+        action="store_true",
+        help=(
+            "the city's configuration only: no reports, no jobs. What a test that "
+            "makes its own reports wants, and all a stack with no model worker can do."
         ),
     )
     parser.add_argument(
@@ -1083,8 +1071,20 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
+    # Here and not at the top: `demo_city` is written in terms of this module.
+    import demo_city
 
     _check_no_overlap()
+    live = not args.bare and args.reports <= 0
+    if (live or args.reports > 0) and importlib.util.find_spec("PIL") is None:
+        # Before anything is provisioned: a second run finds the city there and
+        # would not file its reports.
+        sys.stderr.write(
+            f"{FAIL} the reports carry photographs, and drawing them needs Pillow.\n"
+            f"       Install it (python -m pip install pillow), or pass --bare for the\n"
+            f"       configuration alone.\n"
+        )
+        return 1
 
     token = os.environ.get("NEMESIS_CONTROL_PLANE_TOKEN", DEFAULT_TOKEN)
     admin = {TOKEN_HEADER: token}
@@ -1108,7 +1108,7 @@ def main(argv: list[str] | None = None) -> int:
                 # right-to-left locale to find out. Declaring the locale is what
                 # lets `tests/rtl.spec.ts` ask the browser which way the frame
                 # went, which is the difference between prepared and proven.
-                "locales": ["en", "mr", "ar"],
+                "locales": DEMO_LOCALES,
                 "primary_locale": "en",
                 "timezone": "Asia/Kolkata",
             },
@@ -1141,10 +1141,10 @@ def main(argv: list[str] | None = None) -> int:
             return rc
         existing = _tenant_id(args.slug, args.tenant_id)
         if existing is not None:
-            rc = _gate_severity_rubric(admin, existing)
+            rc = demo_city.configure({**admin, TENANT_HEADER: existing})
             if rc != 0:
                 return rc
-            _print_public_urls(args.slug, _register_contractor(admin, existing))
+            _print_public_urls(args.slug, _register_contractors(admin, existing))
         if args.reports <= 0:
             return 0
         if existing is None:
@@ -1160,7 +1160,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{OK} '{args.slug}' provisioned.\n"
         f"     tenant id: {tenant_id}\n"
         f"     {len(WARDS)} wards with approximate boundaries, "
-        f"{len(TAXONOMY)} taxonomy nodes, locales en + mr + ar.\n\n"
+        f"{len(TAXONOMY)} taxonomy nodes, locales {' + '.join(DEMO_LOCALES)}.\n\n"
         f"     Point the frontend at it - frontend/.env.local:\n"
         f"       NEMESIS_TENANT_ID={tenant_id}\n"
     )
@@ -1168,20 +1168,29 @@ def main(argv: list[str] | None = None) -> int:
     rc = _publish(args.slug, admin, enabled=not args.no_publish)
     if rc != 0:
         return rc
+    if not isinstance(tenant_id, str):
+        return 0
 
-    if isinstance(tenant_id, str):
-        # After the reports below would be the better order — the set needs a
-        # complaint to label — but a freshly provisioned tenant has none either
-        # way, and the function says so rather than failing. A second run, which
-        # is how a demo city actually reaches a useful state, publishes it.
-        rc = _gate_severity_rubric(admin, tenant_id)
+    rc = demo_city.configure({**admin, TENANT_HEADER: tenant_id})
+    if rc != 0:
+        return rc
+    contractor_id = _register_contractors(admin, tenant_id)
+
+    scored: str | None = None
+    if args.reports > 0:
+        rc = _seed_reports(tenant_id, args.reports, args.report_seed)
         if rc != 0:
             return rc
-        contractor_id = _register_contractor(admin, tenant_id)
-        _print_public_urls(args.slug, contractor_id)
+    elif live:
+        scored = demo_city.tell(tenant_id, args.report_seed, demo_city.PIPELINE_SECONDS)
+        if scored is None:
+            return 1
 
-    if args.reports > 0 and isinstance(tenant_id, str):
-        return _seed_reports(tenant_id, args.reports, args.report_seed)
+    # After the reports: the set needs a complaint to label.
+    rc = _gate_severity_rubric(admin, tenant_id, scored)
+    if rc != 0:
+        return rc
+    _print_public_urls(args.slug, contractor_id)
     return 0
 
 

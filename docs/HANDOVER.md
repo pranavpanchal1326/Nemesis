@@ -253,6 +253,15 @@ endpoint maps a slug to an id, and no *public* response publishes one — the
 and tells you where to find the id; it used to read that field as an id instead,
 which turned a re-run into sixteen 400s that read like a broken control plane.
 
+**A second `nem seed-demo` files nothing.** Only a city it has just provisioned
+gets reports and worked jobs; an existing one has its configuration brought up to
+date and keeps its record as it is. Pass `--reports N` to add to it, or `--slug`
+for another city.
+
+**Browser tests run in `nem e2e-city`'s city, not the demo.** Playwright starts
+the front end with that tenant whatever `.env.local` says. With no such city the
+specs that need a stack skip, naming the command.
+
 ### Tests that need the app's own engine
 
 `execute_stage` opens its own transaction through `session_scope()`, which

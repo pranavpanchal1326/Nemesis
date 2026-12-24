@@ -435,13 +435,13 @@ Builds and starts the stack, blocking until every service is healthy. Then the f
 nem web
 ```
 
-An empty deployment renders **honestly** — every ward reads *"not yet scored"* and *"none filed"*. To get a city with a week behind it:
+An empty deployment renders **honestly** — every ward reads *"not yet scored"* and *"none filed"*. To get a city at work:
 
 ```bash
-nem seed-demo --reports 140
+nem seed-demo
 ```
 
-<sub><code>--reports</code> defaults to <code>0</code>, which is the commonest reason a fresh checkout looks broken. Everything the seeder creates goes over HTTP through the real handlers — no fixture loader, no <code>INSERT</code>. Reports get classified, clustered, redacted and scored by the same pipeline a real one goes through, which is why some come out flagged.</sub>
+<sub>Takes about five minutes. Residents file 57 reports in English, Hindi and Marathi, and some of the jobs that come out are carried on: assigned, in progress, confirmed by the resident, disputed, and one nobody answers, which closes itself an hour later and is counted apart. All of it goes over HTTP through the real handlers — no fixture loader, no <code>INSERT</code> — and the pipeline decides what each report is, which is why a few are parked for a person. <code>--bare</code> provisions the city and stops.</sub>
 
 <details>
 <summary><b>Every task <code>nem</code> knows</b></summary>
@@ -452,7 +452,8 @@ nem seed-demo --reports 140
 |---|---|
 | `nem up` · `down` · `nuke` | Stack lifecycle (`nuke` destroys volumes) |
 | `nem check` · `web-check` | Every quality gate CI runs, backend and frontend |
-| `nem seed-demo` | Provision the demo city |
+| `nem seed-demo` | A demo city at work: reports in three languages, jobs at every stage, confirmed repairs |
+| `nem e2e-city` | The browser tests' own city, so they never file into the demo |
 | `nem journey` | Walk one report from a phone to the public record, in a browser, as three signed-in roles |
 | `nem migrate` · `makemigration` · `rollback` | Alembic |
 | `nem web-types` · `web-openapi` | Regenerate the typed client from the live document |

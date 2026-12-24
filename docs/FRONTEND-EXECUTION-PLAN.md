@@ -670,13 +670,14 @@ Track E.
 no fixtures, no code change, which is Phase 5's own claim exercised as a
 side effect. Nine wards with approximate boundaries labelled as such in the
 data, a locality nested inside one so §E17.1's card renders a real chain, twelve
-taxonomy nodes, sixteen prompt sets, and `en` + `mr` + `ar` — the third for
-A11, seeded as *data* rather than shipped as a product language, because
+taxonomy nodes, thirty-two prompt sets, and `en` + `hi` + `mr` + `ar` — the last
+for A11, seeded as *data* rather than shipped as a product language, because
 NEMESIS publishes no Arabic copy and a right-to-left frame around English words
 is exactly what the assertion needs and all the demo can honestly claim.
 
-`--reports N` then submits reports **through `POST /api/v1/complaints`**, which
-is the part that matters: the demo's complaints carry real hash chains, real
+It then submits reports in three languages **through `POST /api/v1/complaints`**
+and works some of the jobs that result, up to a resident confirming or disputing
+the repair (`scripts/demo_city.py`). The route is the part that matters: the demo's complaints carry real hash chains, real
 projections and real outbox rows, and the pipeline decides what happens to them.
 The seeder chooses what was reported and where; it does not choose the outcomes.
 Several reports park at `pending_classification`, and that is §24.2's third

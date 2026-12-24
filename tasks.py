@@ -1072,7 +1072,7 @@ def _web_golden(args: list[str]) -> int:
     )
 
 
-@task("seed-demo", "Provision the local demo tenant — a city with ward geometry and two scripts")
+@task("seed-demo", "A demo city at work: reports in three languages, jobs, confirmed repairs")
 def _seed_demo(args: list[str]) -> int:
     """Host-side Python against the running stack, like the gate scripts.
 
@@ -1082,7 +1082,15 @@ def _seed_demo(args: list[str]) -> int:
     *boundaries*, and every tenant seeded by a gate run has names without
     geometry, so the card's "no boundaries configured" branch was the only one
     anybody running locally had ever seen.
+
+    A new city also has its reports filed and some of its jobs worked, which takes
+    a few minutes and needs worker-ml. ``--bare`` stops at the configuration.
+
+    Migrates first, because ``nem up`` does not and an empty database has no
+    tenants table to put a city in. A no-op on a database already at head.
     """
+    if run([*IN_API, "alembic", "upgrade", "head"]) != 0:
+        return 1
     return run([sys.executable, "scripts/seed_demo.py", *args])
 
 
@@ -1098,6 +1106,18 @@ def _console_operator(args: list[str]) -> int:
     ``--reset``.
     """
     return run([sys.executable, "scripts/console_operator.py", *args])
+
+
+@task("e2e-city", "Provision the city the browser tests run in, and its signed-in user")
+def _e2e_city(args: list[str]) -> int:
+    """A city of the tests' own, so that running them leaves the demo alone.
+
+    ``frontend/playwright.config.ts`` serves it to every spec that needs a stack.
+    Once per database: it is kept between runs. Migrates first, as ``seed-demo`` does.
+    """
+    if run([*IN_API, "alembic", "upgrade", "head"]) != 0:
+        return 1
+    return run([sys.executable, "scripts/e2e_city.py", *args])
 
 
 @task("journey", "D1 gate: one report from a phone to the public record, by three signed-in roles")
