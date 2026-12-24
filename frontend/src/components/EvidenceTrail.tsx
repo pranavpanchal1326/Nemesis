@@ -92,6 +92,7 @@ const VISIBILITY: Readonly<Record<string, readonly TrailView[]>> = {
   severity_scored: ["citizen", "officer", "public"],
   review_queued: ["officer"],
   review_decided: ["officer"],
+  category_judged: ["officer"],
   abuse_pattern_flagged: ["officer"],
   work_order_created: ["citizen", "officer", "public"],
   work_order_assigned: ["citizen", "officer", "public"],

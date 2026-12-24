@@ -144,6 +144,12 @@ STORED: dict[str, dict[str, Any]] = {
         "decided_by_label": "control-plane token",
         "evidence_hash": "d" * 64,
     },
+    "category_judged": {
+        "category": "water_leak",
+        "rationale": "water is coming up through the tar outside number 4",
+        "decided_by": str(uuid.uuid4()),
+        "decided_by_label": "reviewer@example.org",
+    },
     "complaint_closure_recorded": {
         "work_order_id": str(uuid.uuid4()),
         "outcome": "confirmed",
@@ -292,6 +298,11 @@ def test_a_review_decision_is_the_outcome_and_not_the_argument() -> None:
     """
     shaped = history_payload("review_decided", STORED["review_decided"])
     assert shaped == {"decision": "approve"}
+
+
+def test_a_category_answer_does_not_tell_the_citizen_their_case_moved() -> None:
+    """It measures the classifier. The report is still handled as before."""
+    assert history_payload("category_judged", STORED["category_judged"]) == {}
 
 
 def test_a_citizen_can_tell_their_own_confirmation_from_the_systems_silence() -> None:

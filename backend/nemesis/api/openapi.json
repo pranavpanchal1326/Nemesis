@@ -1120,6 +1120,69 @@
         "title": "CategoryCountResponse",
         "type": "object"
       },
+      "CategoryJudgementRequest": {
+        "properties": {
+          "category": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Category",
+            "type": "string"
+          },
+          "decided_by_label": {
+            "default": "unspecified",
+            "maxLength": 128,
+            "title": "Decided By Label",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "rationale"
+        ],
+        "title": "CategoryJudgementRequest",
+        "type": "object"
+      },
+      "CategoryJudgementResponse": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "complaint_id": {
+            "format": "uuid",
+            "title": "Complaint Id",
+            "type": "string"
+          },
+          "decided_by_label": {
+            "title": "Decided By Label",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "report_changed": {
+            "const": false,
+            "default": false,
+            "title": "Report Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "complaint_id",
+          "category",
+          "decided_by_label",
+          "recorded_at"
+        ],
+        "title": "CategoryJudgementResponse",
+        "type": "object"
+      },
       "Centroid": {
         "additionalProperties": false,
         "properties": {
@@ -15718,6 +15781,61 @@
         "summary": "List published places and their headline figures",
         "tags": [
           "public"
+        ]
+      }
+    },
+    "/api/v1/review/complaints/{complaint_id}/category": {
+      "post": {
+        "description": "An answer to measure the classifier against. It does not move the report.\n\nSend it when the classifier was right as well as when it was wrong. Judging\na report again replaces the earlier answer; both stay on the record.",
+        "operationId": "judge_report_category_api_v1_review_complaints__complaint_id__category_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "complaint_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Complaint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryJudgementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryJudgementResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record which category a person says a report belongs to",
+        "tags": [
+          "review",
+          "trust"
         ]
       }
     },

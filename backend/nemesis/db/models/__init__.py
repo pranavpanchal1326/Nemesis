@@ -45,6 +45,7 @@ from nemesis.db.models.integration import (
     WebhookDelivery,
     WebhookEndpoint,
 )
+from nemesis.db.models.labelling import TrainingDataset, TrainingExample
 from nemesis.db.models.organisation import (
     Contractor,
     ContractorCertification,
@@ -121,6 +122,8 @@ __all__ = [
     "TaxonomyNode",
     "TaxonomyPromptSet",
     "Tenant",
+    "TrainingDataset",
+    "TrainingExample",
     "Translation",
     "User",
     "UserCredential",

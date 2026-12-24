@@ -91,6 +91,7 @@
   "event.severity_scored": "Severity assessed",
   "event.review_queued": "Sent for human review",
   "event.review_decided": "Reviewed",
+  "event.category_judged": "Category checked by a person",
   "event.abuse_pattern_flagged": "Flagged by abuse detection",
   "event.work_order_created": "Work order raised",
   "event.work_order_assigned": "Assigned",

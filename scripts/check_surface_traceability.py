@@ -137,6 +137,13 @@ DRIVEN: dict[str, str] = {
 #: line rather than a silent omission — and so that the first person who needs
 #: one has to write down why.
 UNSURFACED: dict[str, str] = {
+    # Phase 11, and a **gap rather than an exemption**. The officer's evidence
+    # trail names the event when it is on a report's chain, but no screen lets a
+    # person give the answer it records: only the API does (ADR-0094).
+    "category_judged": (
+        "Phase 11 — recorded through POST /api/v1/review/complaints/{id}/category, "
+        "with no console control until the review screen gains one"
+    ),
     # Phase 13, and these two are an **honest gap rather than an exemption**.
     #
     # Both events are already visible to the impersonated tenant through

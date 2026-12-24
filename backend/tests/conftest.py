@@ -213,6 +213,9 @@ _TRUNCATED_TABLES = (
     "evaluation_sets",
     "shadow_observations",
     "simulation_runs",
+    # Phase 11 label sets.
+    "training_examples",
+    "training_datasets",
     "api_key_usage",
     "api_keys",
     "webhook_deliveries",

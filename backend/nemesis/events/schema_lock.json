@@ -24,6 +24,12 @@
       "has_upcaster": false,
       "model": "BudgetSpentV1"
     },
+    "category_judged@1": {
+      "entity_type": "complaint",
+      "fingerprint": "c1e27df0ce429456b741a3170a1a1bd27e1d2e38a189a200bee61255fb816cb4",
+      "has_upcaster": false,
+      "model": "CategoryJudgedV1"
+    },
     "citizen_confirmation_requested@1": {
       "entity_type": "work_order",
       "fingerprint": "bb2602cd91c2a0919bde5110e2e304d9dcc9e62d1e8f9bcbf92227a0a8d52107",

@@ -266,6 +266,15 @@ def _review_decided(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {"decision": payload.get("decision")}
 
 
+def _category_judged(_: Mapping[str, Any]) -> dict[str, Any]:
+    """Nothing. The answer is used to measure the classifier, not to change the case.
+
+    Publishing a category the report is not being handled under would tell the
+    citizen their case had moved when it had not.
+    """
+    return {}
+
+
 def _complaint_closure_recorded(payload: Mapping[str, Any]) -> dict[str, Any]:
     """§21.2's ending, to the person who reported it — including the honest one.
 
@@ -320,6 +329,7 @@ _HISTORY_SHAPERS: Final[dict[str, HistoryShaper]] = {
     "abuse_pattern_flagged": _abuse_pattern_flagged,
     "review_queued": _review_queued,
     "review_decided": _review_decided,
+    "category_judged": _category_judged,
     "complaint_closure_recorded": _complaint_closure_recorded,
 }
 

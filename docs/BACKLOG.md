@@ -188,8 +188,8 @@ Building it now means building against empty tables.
 
 | Item | Effort | Notes |
 |---|---|---|
-| **B-11.1** Labelling pipeline | L | Fed automatically from `review_decisions`, dedup reversals (`nemesis_dedup_merge_reversions_total` is already instrumented), citizen disputes, closure confirmations. |
-| **B-11.2** Versioned datasets with lineage | M | Any published metric reproducible from an exact snapshot. Extend the corpus pattern in `perception/corpus.py` and `dedup/corpus.py`. |
+| **B-11.1** Labelling pipeline — *part done, ADR-0094* | L | Labels are derived from the log (`nem labels status`). Still to do: a console control for `category_judged`, a defined answer on a possible duplicate, and an operator action that calls `dedup.merge.revert`. Fed automatically from `review_decisions`, dedup reversals (`nemesis_dedup_merge_reversions_total` is already instrumented), citizen disputes, closure confirmations. |
+| **B-11.2** Versioned datasets with lineage — *built, ADR-0094* | M | `nem labels build`, `verify` and `export`. Still to do: `nem f1` reading a version. Any published metric reproducible from an exact snapshot. Extend the corpus pattern in `perception/corpus.py` and `dedup/corpus.py`. |
 | **B-11.3** Drift detection | L | On input *and* confidence distributions. Gate clause: injected drift alerts within one detection window. |
 | **B-11.4** Champion/challenger with shadow evaluation | L | `simulation/shadow.py` is read-only by construction (ADR-0030) — reuse it. Promotion gated on measured improvement against a frozen regression set. |
 | **B-11.5** Active learning queue ordering | M | Rank review candidates by margin. `classification_scored@2` already records `margin` and `raw_similarities` for exactly this. |

@@ -137,7 +137,12 @@ describe("§E26 — the evidence trail differs by filtering, never by code", () 
   });
 
   it("review and abuse-detection rows never reach a citizen or the public", () => {
-    for (const eventType of ["review_queued", "review_decided", "abuse_pattern_flagged"]) {
+    for (const eventType of [
+      "review_queued",
+      "review_decided",
+      "category_judged",
+      "abuse_pattern_flagged",
+    ]) {
       const entry: RealtimeEnvelope = { ...template(), event_type: eventType };
       expect(visibleIn(entry, "citizen")).toBe(false);
       expect(visibleIn(entry, "public")).toBe(false);

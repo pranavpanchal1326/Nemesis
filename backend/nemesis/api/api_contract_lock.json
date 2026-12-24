@@ -1773,6 +1773,12 @@
         }
       }
     },
+    "POST /api/v1/review/complaints/{complaint_id}/category": {
+      "required_params": [
+        "complaint_id"
+      ],
+      "response": {}
+    },
     "POST /api/v1/review/queue/{item_id}/decision": {
       "required_params": [
         "item_id"
