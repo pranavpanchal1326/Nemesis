@@ -455,11 +455,12 @@ async def _score_image(
     else:
         embedded = prompts.embed(bundle, encoder=encoder)
         perceived.prompt_version = bundle.version
+        curves = calibration_module.image_curves(policy)
         perceived.image_result = score_against(
             vector,
             embedded.categories,
-            calibration=calibration_module.per_category(policy),
-            default=calibration_module.default_of(policy),
+            calibration=curves.per_category,
+            default=curves.default,
         )
 
     # Outside the branch on purpose. §11.2's visual prompts come from the safety
@@ -527,11 +528,12 @@ async def _score_text(
         # Both modalities contributed, so the stamp has to name both prompt sets
         # or a later reader cannot reproduce the decision from it.
         perceived.prompt_version = f"{perceived.prompt_version}+{bundle.version}"
+    curves = calibration_module.text_curves(policy)
     perceived.text_result = score_against(
         vector,
         embedded.categories,
-        calibration=calibration_module.per_category(policy),
-        default=calibration_module.default_of(policy),
+        calibration=curves.per_category,
+        default=curves.default,
     )
 
 
@@ -629,8 +631,8 @@ def _conclude(
     decision = decide(
         perceived.image_result,
         perceived.text_result,
-        calibration=calibration_module.per_category(policy),
-        default=calibration_module.default_of(policy),
+        image_curves=calibration_module.image_curves(policy),
+        text_curves=calibration_module.text_curves(policy),
         image_weight=policy.image_weight,
     )
     fused = decision.fused

@@ -313,6 +313,14 @@ def _check(_: list[str]) -> int:
             # self-tests its own rules before it scans, rather than relying on a
             # pytest that would be skipped in exactly this environment.
             ("media redaction", [sys.executable, "scripts/check_media_redaction.py"]),
+            # The text curves a new city is given are the ones the published F1
+            # was measured with. Host-side because `docs/` is not mounted into
+            # the api container, and model-free because CI has no weights: the
+            # half that needs the encoder is `nem f1` itself.
+            (
+                "perception calibration",
+                [sys.executable, "scripts/check_perception_calibration.py"],
+            ),
             # Every committed binary still decodes as the format its name
             # claims. A text round-trip destroyed every image in the repository
             # once (4b31099) and nothing noticed for eleven commits, because the
@@ -603,6 +611,9 @@ def _f1(args: list[str]) -> int:
     `./backend` — the only path mounted from the host — and moved into
     `docs/reports/` here, because a bind mount for `docs/` would exist solely so
     one script could write to it.
+
+    Copied whatever the exit code, as `dedup-eval` does: a run that fails on FIT
+    DRIFT has written the proposed document that repairs it.
     """
     staging = ROOT / "backend" / ".f1-report"
     reports = ROOT / "docs" / "reports"
@@ -619,7 +630,7 @@ def _f1(args: list[str]) -> int:
         ]
     )
     try:
-        if code == 0 and staging.is_dir():
+        if staging.is_dir():
             reports.mkdir(parents=True, exist_ok=True)
             for artefact in sorted(staging.iterdir()):
                 shutil.copy2(artefact, reports / artefact.name)

@@ -141,6 +141,7 @@ The concrete signal that should reopen this decision.
 | [0081](0081-a-report-hears-its-own-closure-on-the-stream-as-one-flag.md) | A report hears its own closure on the stream, as one flag | Accepted | SEC · PROD |
 | [0082](0082-single-sign-on-returns-to-a-page-of-ours.md) | Single sign-on returns to a page of ours before the console opens | Accepted | PROD · SEC |
 | [0083](0083-a-crews-photograph-goes-to-the-job-and-is-redacted-before-it-is-evidence.md) | A crew's photograph goes to the job, and is redacted before it is evidence | Accepted | PROD · SEC |
+| [0084](0084-each-modality-has-its-own-calibration-and-the-combined-floor-is-their-blend.md) | Each modality has its own calibration, and the combined floor is their blend | Accepted | DATA |
 | [0089](0089-a-report-is-broadcast-under-a-handle-that-opens-nothing.md) | A report is broadcast under a handle that opens nothing | Accepted | SEC · PROD |
 
 ## Reserved numbers
