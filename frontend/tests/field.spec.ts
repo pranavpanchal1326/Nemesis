@@ -34,7 +34,7 @@ import { LIVE, needsBackend } from "./fixtures/stack.ts";
  */
 test.use({
   permissions: ["geolocation"],
-  // Kothrud, inside a real ward of the tenant `nem seed-demo` provisions — the
+  // Kothrud, inside a real ward of the tenant `nem e2e-city` provisions — the
   // same coordinate the citizen and story suites file from.
   geolocation: { latitude: 18.5074, longitude: 73.8077 },
 });

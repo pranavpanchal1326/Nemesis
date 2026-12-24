@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { CITY } from "./fixtures/city.ts";
 import { expect as originExpect, test as originTest } from "./fixtures/origin";
 import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
@@ -15,7 +16,7 @@ import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
  * in this application ever set one: the register's word for that state was
  * *"ready is a claim until a locale proves it."*
  *
- * **The locale is `ar`, and it carries no Arabic words.** `nem seed-demo`
+ * **The locale is `ar`, and it carries no Arabic words.** `nem e2e-city`
  * declares it on the demo tenant as *data* — ward and category names — because
  * NEMESIS publishes no Arabic UI copy. So the surface renders English words in
  * a right-to-left frame. That is exactly the condition this assertion needs and
@@ -30,10 +31,6 @@ import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
  * third-party stylesheet, say, which the guard does not read — fails here and
  * passes everything else.
  */
-
-/** The demo city, provisioned by `nem seed-demo`, which declares `en`, `mr` and
- *  `ar`. See that script for why `ar` is one of them. */
-const CITY = "pune-demo";
 
 /** The §E18 proof surface. Renders from the generated response type with no
  *  backend, which is what lets the mirroring half of this file be
@@ -143,7 +140,7 @@ originTest.describe("§E22 — the tenant's own RTL locale, live", () => {
 
       // A2's other half, on the same page: the switch is built from what the
       // tenant declares, so a locale added upstream is offered downstream with no
-      // code change. `ar` is in that list because `nem seed-demo` put it there.
+      // code change. `ar` is in that list because `nem e2e-city` put it there.
       await originExpect(page.locator(".public__locales a[hreflang='ar']")).toHaveCount(1);
     },
   );

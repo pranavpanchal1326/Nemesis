@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+import { CITY } from "./fixtures/city.ts";
 import { collectOffOrigin } from "./fixtures/origin.ts";
 import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
@@ -37,9 +38,6 @@ import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
  */
 
 const PROOF = "/developers/proof/public";
-
-/** The demo city, provisioned by `nem seed-demo` and published by ADR-0046. */
-const CITY = "pune-demo";
 
 // ---------------------------------------------------------------------------
 // The gate: a withheld figure is never a zero

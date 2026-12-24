@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { CITY } from "./fixtures/city.ts";
 import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
 /**
@@ -45,7 +46,7 @@ const ROUTES: readonly (readonly [name: string, path: string])[] = [
   ["the staff door", "/staff"],
   ["the report flow", "/report"],
   ["the field app", "/field"],
-  ["the honesty table", "/pune-demo/honesty"],
+  ["the honesty table", `/${CITY}/honesty`],
   // Where a stale link lands. Each is a sentence and one way back, so that link
   // is the page rather than a detail of it, and it was 59 × 16. No city has this
   // slug, so these render the same whether or not a backend is answering.
@@ -57,9 +58,9 @@ const ROUTES: readonly (readonly [name: string, path: string])[] = [
 
 /** The same public pages with a city behind them. */
 const LIVE_ROUTES: readonly (readonly [name: string, path: string])[] = [
-  ["the city index", "/pune-demo"],
-  ["a ward page", "/pune-demo/ward/W-AUNDH"],
-  ["a ward's budget", "/pune-demo/budget/W-AUNDH"],
+  ["the city index", `/${CITY}`],
+  ["a ward page", `/${CITY}/ward/W-AUNDH`],
+  ["a ward's budget", `/${CITY}/budget/W-AUNDH`],
 ];
 
 interface Undersized {

@@ -622,8 +622,7 @@ jobs:
 
   # D0's gate: the console driven in a real browser, against a real stack, by
   # a real signed-in user (ADR-0079). Every step is the path a developer takes
-  # from a clean checkout — `nem up`, `nem seed-demo`, `nem console-operator`
-  # — so if this is green, that path works.
+  # from a clean checkout — `nem up`, then `nem e2e-city` — so if this is green, that path works.
   #
   # Not the ML workers: torch makes the image too slow to build per run. So the
   # review queue is empty here and the specs that need an item skip, visibly,
@@ -660,29 +659,14 @@ jobs:
           done
           docker compose exec -T api alembic upgrade head
 
-      - name: Seed the demo city and its e2e user
+      # The tests' own city and its e2e user. The record it writes carries the
+      # password, is gitignored, and is what playwright.config.ts reads.
+      - name: Provision the city the tests run in
         run: |
-          python scripts/seed_demo.py
-          tenant=$(docker compose exec -T postgres psql -U nemesis -d nemesis -tA \
-            -c "select id from tenants where slug = 'pune-demo'")
-          test -n "$tenant" || { echo "::error::seed-demo created no tenant"; exit 1; }
-          # The password is generated and printed once. Masked before it can
-          # reach a log line, and handed to later steps through GITHUB_ENV only.
-          out=$(python scripts/console_operator.py --tenant "$tenant" --email e2e@example.org)
-          password=$(printf '%s\n' "$out" | sed -n 's/^ *password: //p')
-          test -n "$password" || { echo "::error::console-operator printed no password"; exit 1; }
-          echo "::add-mask::$password"
-          {
-            echo "NEMESIS_E2E_EMAIL=e2e@example.org"
-            echo "NEMESIS_E2E_PASSWORD=$password"
-          } >> "$GITHUB_ENV"
+          python scripts/e2e_city.py
           {
             echo "NEMESIS_API_URL=http://127.0.0.1:8000"
-            echo "NEMESIS_TENANT_ID=$tenant"
             echo "NEMESIS_CONSOLE_SECRET=$(openssl rand -hex 32)"
-            # The slug seed_demo.py publishes. The resident's door offers the
-            # city's own pages only when a deployment names one.
-            echo "NEMESIS_STORY_TENANT=pune-demo"
           } > frontend/.env.local
 
       - name: Install the frontend and its browser

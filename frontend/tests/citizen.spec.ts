@@ -111,7 +111,7 @@ async function fileAReport(page: Page, description: string): Promise<string> {
 }
 
 test.use({
-  // Kothrud, in the tenant `nem seed-demo` provisions. A real coordinate inside
+  // Kothrud, in the tenant `nem e2e-city` provisions. A real coordinate inside
   // a real (approximate) ward boundary, so the Place card resolves through the
   // same PostGIS query a citizen's phone would.
   permissions: ["geolocation"],

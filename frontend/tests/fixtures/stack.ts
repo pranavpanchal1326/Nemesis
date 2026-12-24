@@ -1,5 +1,7 @@
 import { test, type Page } from "@playwright/test";
 
+import { CITY, TEST_CITY } from "./city.ts";
+
 /**
  * Is there anything behind this front end? Asked here, once.
  *
@@ -31,9 +33,6 @@ import { test, type Page } from "@playwright/test";
  * waits on the pipeline's workers must not carry it: that job boots none.
  */
 export const LIVE = { tag: "@live" } as const;
-
-/** The demo city, provisioned by `nem seed-demo` and published by ADR-0046. */
-const CITY = "pune-demo";
 
 /**
  * Probes that have answered yes.
@@ -86,8 +85,11 @@ function skipUnless(up: boolean, why: string): void {
  */
 export async function needsBackend(
   page: Page,
-  why = "the backend is not answering — run `nem up`, then `nem seed-demo`",
+  why = "the backend is not answering — run `nem up`, then `nem e2e-city`",
 ): Promise<void> {
+  // Before asking anybody: a front end started without the tests' own city serves
+  // whatever `.env.local` names, and these specs would file their reports there.
+  skipUnless(TEST_CITY !== null, "there is no city for the tests — run `nem e2e-city`");
   skipUnless(await ask(page, "/api/places/resolve?latitude=18.5074&longitude=73.8077"), why);
 }
 
@@ -95,7 +97,7 @@ export async function needsBackend(
 export async function needsPublishedCity(page: Page): Promise<void> {
   skipUnless(
     await ask(page, `/${CITY}`, (html) => html.includes("place-index__item")),
-    `${CITY} publishes nothing here — run \`nem up\`, then \`nem seed-demo\``,
+    `${CITY} publishes nothing here — run \`nem up\`, then \`nem e2e-city\``,
   );
 }
 
@@ -112,7 +114,7 @@ export async function needsFilm(page: Page): Promise<void> {
     await ask(page, `/developers/proof/story?tenant=${CITY}&t=0`, (html) =>
       html.includes('class="walk__stage"'),
     ),
-    "there is no published city to film — run `nem up`, then `nem seed-demo`",
+    "there is no published city to film — run `nem up`, then `nem e2e-city`",
   );
 }
 

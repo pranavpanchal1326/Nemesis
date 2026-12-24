@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { CITY } from "./fixtures/city.ts";
 import { signInAsOperator } from "./fixtures/operator.ts";
 import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
 
@@ -19,8 +20,6 @@ import { LIVE, needsPublishedCity } from "./fixtures/stack.ts";
  * than on whatever the browser did next. The two that are *clicked* are the two
  * that matter as journeys: the door-to-door link and the receipt field.
  */
-
-const CITY = "pune-demo";
 
 /** Every card's href on a door, in document order. */
 async function cardHrefs(page: Page, path: string): Promise<string[]> {

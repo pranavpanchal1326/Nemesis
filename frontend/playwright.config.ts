@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { TEST_CITY } from "./tests/fixtures/city.ts";
+
 /**
  * The browser harness — §E24.
  *
@@ -39,6 +41,16 @@ import { defineConfig, devices } from "@playwright/test";
 const LIVE_STACK_SPECS = /console(-gate|-real|-roadmap|-d1)?\.spec\.ts$/;
 const LIVE_STACK_TAG = /@live\b/;
 const WITHOUT_STACK = process.env["NEMESIS_E2E_WITHOUT_STACK"] === "1";
+
+/**
+ * The front end these tests start serves the tests' own city, whatever
+ * `.env.local` says: that file usually names the demo, and the specs file
+ * reports. `nem journey` has provisioned another city and says so itself.
+ */
+const SERVES =
+  TEST_CITY === null || WITHOUT_STACK || process.env["NEMESIS_JOURNEY"] === "1"
+    ? null
+    : { NEMESIS_TENANT_ID: TEST_CITY.tenant, NEMESIS_STORY_TENANT: TEST_CITY.slug };
 
 export default defineConfig({
   testDir: "./tests",
@@ -94,7 +106,9 @@ export default defineConfig({
   webServer: {
     command: "npm run dev -- --port 3210",
     url: "http://127.0.0.1:3210/developers",
-    reuseExistingServer: process.env["CI"] === undefined,
+    // One that is already running may be serving another city, and would not say.
+    reuseExistingServer: process.env["CI"] === undefined && SERVES === null,
+    ...(SERVES === null ? {} : { env: SERVES }),
     timeout: 180_000,
   },
 });

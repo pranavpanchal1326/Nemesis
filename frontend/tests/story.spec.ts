@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { CITY } from "./fixtures/city.ts";
 import { test } from "./fixtures/origin.ts";
 import { hideTransportNotice, LIVE, needsFilm } from "./fixtures/stack.ts";
 import { ACT_IDS } from "../src/story/acts.ts";
@@ -44,7 +45,7 @@ import { ACT_IDS } from "../src/story/acts.ts";
  */
 test.use({
   contextOptions: { reducedMotion: "no-preference" },
-  // Kothrud, inside a real ward of the tenant `nem seed-demo` provisions — the
+  // Kothrud, inside a real ward of the tenant `nem e2e-city` provisions — the
   // same coordinate `tests/citizen.spec.ts` files from, so the Place card
   // resolves through the same PostGIS query a citizen's phone would and two
   // reports land close enough for dedup to have an opinion.
@@ -72,9 +73,6 @@ const SCENE_TIMEOUT_MS = 180_000;
 test.beforeEach(() => {
   test.setTimeout(SCENE_TIMEOUT_MS);
 });
-
-/** The demo city, provisioned by `nem seed-demo` and published by ADR-0046. */
-const CITY = "pune-demo";
 
 const PROOF = `/developers/proof/story?tenant=${CITY}&seed=1`;
 const LANDING = "/";
