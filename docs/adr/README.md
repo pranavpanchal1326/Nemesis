@@ -140,6 +140,7 @@ The concrete signal that should reopen this decision.
 | [0080](0080-deploy-to-an-in-country-hyperscaler-region-on-managed-containers.md) | Deploy to an in-country hyperscaler region, on managed containers | Proposed | SRE · SEC |
 | [0081](0081-a-report-hears-its-own-closure-on-the-stream-as-one-flag.md) | A report hears its own closure on the stream, as one flag | Accepted | SEC · PROD |
 | [0082](0082-single-sign-on-returns-to-a-page-of-ours.md) | Single sign-on returns to a page of ours before the console opens | Accepted | PROD · SEC |
+| [0083](0083-a-crews-photograph-goes-to-the-job-and-is-redacted-before-it-is-evidence.md) | A crew's photograph goes to the job, and is redacted before it is evidence | Accepted | PROD · SEC |
 | [0087](0087-the-agent-is-a-small-state-machine-over-our-own-log.md) | The agent is a small state machine over our own log, not LangGraph | Accepted | DATA |
 | [0088](0088-the-agent-gives-reasons-from-a-list-and-never-chooses-a-tool-from-a-residents-words.md) | The agent gives reasons from a list, and never chooses a tool from a resident's words | Accepted | DATA · SEC |
 

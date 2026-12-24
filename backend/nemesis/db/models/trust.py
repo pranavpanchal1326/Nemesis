@@ -125,6 +125,22 @@ class SubmissionMedia(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Ba
             "quarantine_sha256",
             name="uq_submission_media_complaint_source",
         ),
+        # The same rule for a crew's evidence (ADR-0083). Two constraints rather
+        # than one over both owners: Postgres treats NULLs as distinct, so each
+        # applies only to the rows whose owner it names.
+        UniqueConstraint(
+            "tenant_id",
+            "work_order_id",
+            "quarantine_sha256",
+            name="uq_submission_media_work_order_source",
+        ),
+        # A photograph is a citizen's report or a crew's evidence, never both
+        # and never neither. An orphan would be an image nobody can be shown to
+        # be entitled to see.
+        CheckConstraint(
+            "(complaint_id IS NULL) <> (work_order_id IS NULL)",
+            name="has_exactly_one_owner",
+        ),
         # The §11.1 near-duplicate search: same tenant, recent, hash present.
         # Partial, because a row with no hash (audio) is never a candidate and
         # indexing it would grow the index for rows the query excludes.
@@ -169,10 +185,17 @@ class SubmissionMedia(UUIDPrimaryKeyMixin, TenantScopedMixin, TimestampMixin, Ba
         ),
     )
 
-    complaint_id: Mapped[uuid.UUID] = mapped_column(
+    complaint_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("complaints.id", ondelete="RESTRICT", name="fk_submission_media_complaint"),
-        nullable=False,
+        nullable=True,
+        index=True,
+    )
+    #: Set instead of ``complaint_id`` when a crew photographed the job (ADR-0083).
+    work_order_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("work_orders.id", ondelete="RESTRICT", name="fk_submission_media_work_order"),
+        nullable=True,
         index=True,
     )
 

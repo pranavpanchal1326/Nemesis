@@ -75,10 +75,9 @@ describe("the staff door is the console's own list", () => {
       .flatMap((group) => group.items)
       .find((item) => item.id === "fieldApp");
     expect(field?.href).toBe("/field");
-    // The bare number, in the format `screens.ts` uses: `<NotWired>` renders it
-    // after the words it already carries, so "Phase 14" reads *NOT WIRED Phase
-    // 14* beside twelve chips reading *NOT WIRED 14*.
-    expect(field?.phase, "the job list is Phase 14 and the door should say so").toBe("14");
+    // No chip. The job list was the one part of it with nothing behind it, and
+    // it lists real jobs now (ADR-0083).
+    expect(field?.phase).toBeUndefined();
   });
 });
 

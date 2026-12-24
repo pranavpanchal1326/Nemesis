@@ -184,7 +184,7 @@ test.describe("§E21 — the field surface", () => {
   test("opens on three sections and never a board", async ({ page }) => {
     await page.goto(FIELD);
     await expect(page.getByRole("heading", { name: /your jobs/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /photograph the job/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /report something new/i })).toBeVisible();
     await expect(page.getByRole("heading", { name: /waiting to send/i })).toBeVisible();
 
     // §E21: *"field staff never see a kanban"*. Asserted as the absence of the
@@ -233,6 +233,139 @@ test.describe("§E21 — the field surface", () => {
 
     const icon = await page.request.get(body.icons?.[0]?.src ?? "/icon.svg");
     expect(icon.ok()).toBe(true);
+  });
+});
+
+// --------------------------------------------------------------------------
+// The jobs (ADR-0083)
+// --------------------------------------------------------------------------
+
+/**
+ * Answered here rather than by the API, so these run with no backend: what is
+ * asked is what the screen does with an answer. `tests/journey.spec.ts` asks the
+ * same screen with everything real behind it.
+ */
+const CREW = "11111111-1111-4111-8111-111111111111";
+const JOB_IDS = ["aaaaaaaa", "bbbbbbbb", "cccccccc"].map(
+  (head) => `${head}-0000-4000-8000-000000000000`,
+);
+
+function jobList(start: string | null = null, refusal: string | null = null) {
+  return {
+    items: JOB_IDS.map((id, index) => ({
+      work_order_id: id,
+      status: "in_progress",
+      category: "roads.pothole",
+      ward: "Kothrud",
+      first_reported: "2026-12-20T10:00:00Z",
+      sla_deadline: "2026-12-22T10:00:00Z",
+      overdue: index === 0,
+      latitude: 18.5174,
+      longitude: 73.8077,
+      evidence: [
+        { stage: "start", state: index === 0 ? start : null, refusal },
+        { stage: "complete", state: null, refusal: null },
+      ],
+    })),
+    total: 5,
+    as_of: new Date().toISOString(),
+    crew_member_id: CREW,
+  };
+}
+
+const SIGNED_OUT = { status: 401, json: { title: "This action needs you to be signed in." } };
+
+test.describe("§E21 — three jobs that are theirs", () => {
+  test("lists three with their number, never a board, and is clean to axe", async ({ page }) => {
+    await page.route("**/api/field/jobs", (route) => route.fulfill({ json: jobList() }));
+    await page.goto(FIELD);
+
+    const jobs = page.locator(".jobs__job");
+    await expect(jobs).toHaveCount(3);
+    await expect(jobs.first()).toContainText(/late/i);
+    // Three jobs in one ward and one category: the distance tells them apart.
+    await expect(jobs.first()).toContainText("About 1.1 km from you");
+    await expect(page.getByText("2 more after these.")).toBeVisible();
+    expect(await page.locator('[class*="kanban"], [class*="column"]').count()).toBe(0);
+
+    const seen = await new AxeBuilder({ page }).include(".field").analyze();
+    expect(seen.violations).toEqual([]);
+  });
+
+  test("tells a refusal to the person who can take the photo again", async ({ page }) => {
+    await page.route("**/api/field/jobs", (route) =>
+      route.fulfill({ json: jobList("refused", "unreadable") }),
+    );
+    await page.goto(FIELD);
+    const start = page.locator('.jobs__job >> nth=0 >> [data-stage="start"]');
+    await expect(start).toContainText("Take it again");
+    await expect(start.locator("input")).toBeEnabled();
+  });
+
+  test("a photo taken with no signal waits on its job, then goes to that job", async ({
+    page,
+    context,
+  }) => {
+    const sent: { path: string; key: string | undefined }[] = [];
+    await page.route("**/api/field/jobs", (route) =>
+      route.fulfill({ json: jobList(sent.length > 0 ? "recorded" : null) }),
+    );
+    await page.route("**/api/field/evidence/*", (route) => {
+      const request = route.request();
+      sent.push({
+        path: new URL(request.url()).pathname,
+        key: request.headers()["idempotency-key"],
+      });
+      return route.fulfill({ status: 202, json: { state: "pending" } });
+    });
+    await page.goto(FIELD);
+    const start = page.locator('.jobs__job >> nth=0 >> [data-stage="start"]');
+    await expect(start).toHaveAttribute("data-photo", "none");
+
+    await context.setOffline(true);
+    // Routed requests are answered with the network off, so it is said here too.
+    await page.route("**/api/field/**", (route) => route.abort("internetdisconnected"));
+    await start.locator("input").setInputFiles(PHOTO);
+    await expect(start).toHaveAttribute("data-photo", "unsent");
+    await expect(page.locator(ROWS)).toHaveCount(1);
+    expect(sent).toHaveLength(0);
+
+    await page.unroute("**/api/field/**");
+    await context.setOffline(false);
+    await expect(page.locator(`${ROWS}[data-state="sent"]`)).toHaveCount(1, { timeout: 30_000 });
+    await expect(start).toHaveAttribute("data-photo", "recorded");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.path).toBe(`/api/field/evidence/${JOB_IDS[0] ?? ""}`);
+    expect(sent[0]?.key).toMatch(/^.{8,128}$/);
+  });
+
+  test("a phone whose session ended keeps the photo and asks for a sign-in", async ({ page }) => {
+    let signedIn = true;
+    let uploads = 0;
+    await page.route("**/api/field/jobs", (route) =>
+      route.fulfill(signedIn ? { json: jobList() } : SIGNED_OUT),
+    );
+    await page.route("**/api/field/evidence/*", (route) => {
+      uploads += 1;
+      return route.fulfill({ status: 202, json: { state: "pending" } });
+    });
+    await page.goto(FIELD);
+    const camera = page.locator('.jobs__job >> nth=0 >> [data-stage="start"] >> input');
+    await expect(camera).toBeEnabled();
+
+    signedIn = false;
+    await camera.setInputFiles(PHOTO);
+    await expect(page.locator(`${ROWS}[data-state="waiting"]`)).toHaveCount(1);
+    expect(uploads).toBe(0);
+
+    await page.reload();
+    await expect(page.locator(".jobs__sign-in")).toHaveAttribute("href", /sign-in\?to=field/);
+    await expect(page.locator(".jobs__job")).toHaveCount(0);
+
+    signedIn = true;
+    await page.reload();
+    await expect(page.locator(`${ROWS}[data-state="sent"]`)).toHaveCount(1, { timeout: 30_000 });
+    expect(uploads).toBe(1);
   });
 });
 
@@ -427,7 +560,7 @@ test.describe("§E25 Phase 22 — the gate", () => {
     await context.setOffline(true);
     await page.reload();
 
-    await expect(page.getByRole("heading", { name: /photograph the job/i })).toBeVisible({
+    await expect(page.getByRole("heading", { name: /report something new/i })).toBeVisible({
       timeout: 30_000,
     });
     await context.setOffline(false);

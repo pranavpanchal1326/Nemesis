@@ -100,15 +100,14 @@ assign → execute → SSIM verify → citizen confirm → public record** entir
 through the UI, as three different signed-in roles, and every screen in the rail
 reads real data.
 
-**Where the gate stands (2026-12-23): met but for one step.** `nem journey`
-drives the whole sentence against the running pipeline, as a department head, a
-field worker and a zone officer, with a resident at both ends. The crew
-photographs the repair at `/field`. Nothing there can say which job the
-photograph is evidence for, because the field app does not list anybody's jobs
-yet, so that link is made over HTTP with the crew member's own token
-(`scripts/field_evidence.py`). A job list and an "attach to this job" control on
-`/field` close it. The run needs the models, so it is not in CI, whose live job
-boots none; run it before a release.
+**Where the gate stands (2026-12-23): met.** `nem journey` drives the whole
+sentence through the UI against the running pipeline, as a department head, a
+crew member and a zone officer, with a resident at both ends. The crew finds the
+job in its list on `/field` and photographs it there before and after, and each
+photograph is redacted before it is evidence
+([ADR-0083](adr/0083-a-crews-photograph-goes-to-the-job-and-is-redacted-before-it-is-evidence.md)).
+The run needs the models, so it is not in CI, whose live job boots none; run it
+before a release.
 
 ### D2 · Data foundations · **M** (runs alongside D1) · Beta
 

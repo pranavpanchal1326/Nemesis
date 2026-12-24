@@ -49,7 +49,7 @@ from nemesis.policy.documents import TrustThresholds
 from nemesis.policy.resolver import RESOLVER
 from nemesis.trust import abuse, exif, phash
 from nemesis.trust.errors import RedactionFailedError, RedactionUnavailableError
-from nemesis.trust.redaction import redact_image
+from nemesis.trust.redaction import RedactionResult, redact_image
 from nemesis.trust.review import ReviewReason, queue
 from nemesis.trust.stores import media_store, redacted_store
 
@@ -475,7 +475,51 @@ async def _record_media(
     )
 
 
-def _redact(source: bytes) -> Any:
+@dataclass(frozen=True, slots=True)
+class RedactedUpload:
+    """What a caller that is not a pipeline stage may know about an upload."""
+
+    quarantine_sha256: str
+    captured_at: datetime | None
+    exif_present: bool
+    result: RedactionResult
+
+
+def redact_upload(photo_uri: str) -> RedactedUpload:
+    """Redact one quarantined photograph that belongs to no complaint (ADR-0083).
+
+    Here, so that this module stays the pipeline's one reader of quarantine. The
+    original bytes do not leave this function.
+
+    Raises the ``trust.errors`` redaction errors as they are, because the caller
+    has to tell a picture that will never decode from a worker with no detector.
+    ``StagePermanentError`` still means the file is not on this disk.
+    """
+    source = _read_quarantined(photo_uri)
+    metadata = exif.extract(source)
+    return RedactedUpload(
+        quarantine_sha256=_sha_of(photo_uri, source),
+        captured_at=metadata.captured_at,
+        exif_present=metadata.present,
+        result=_redact_counted(source),
+    )
+
+
+def _redact_counted(source: bytes) -> RedactionResult:
+    """The one call to the redactor, with its outcome on the metric."""
+    try:
+        result = redact_image(source, store=redacted_store())
+    except RedactionUnavailableError:
+        metrics.media_redactions_total.labels(outcome="unavailable").inc()
+        raise
+    except RedactionFailedError:
+        metrics.media_redactions_total.labels(outcome="failed").inc()
+        raise
+    metrics.media_redactions_total.labels(outcome="redacted").inc()
+    return result
+
+
+def _redact(source: bytes) -> RedactionResult:
     """§22.1, with the two failure modes mapped onto the right stage errors.
 
     A missing detector and an undecodable image both mean this complaint's photo
@@ -488,15 +532,9 @@ def _redact(source: bytes) -> Any:
     There is deliberately no third branch that proceeds without redacting.
     """
     try:
-        result = redact_image(source, store=redacted_store())
-    except RedactionUnavailableError as exc:
-        metrics.media_redactions_total.labels(outcome="unavailable").inc()
+        return _redact_counted(source)
+    except (RedactionUnavailableError, RedactionFailedError) as exc:
         raise StagePermanentError(str(exc)) from exc
-    except RedactionFailedError as exc:
-        metrics.media_redactions_total.labels(outcome="failed").inc()
-        raise StagePermanentError(str(exc)) from exc
-    metrics.media_redactions_total.labels(outcome="redacted").inc()
-    return result
 
 
 def _read_quarantined(photo_uri: str) -> bytes:

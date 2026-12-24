@@ -54,6 +54,7 @@ from nemesis.identity import decisions
 from nemesis.identity.errors import IdentityError
 from nemesis.identity.resources import (
     complaint_visibility_condition,
+    evidence_media_resource,
     review_item_resource,
 )
 from nemesis.identity.scopes import Principal
@@ -466,7 +467,8 @@ async def get_media(
     reviewer scoped to one ward cannot fetch the photograph attached to a
     report in another, even holding its content address. Without this the
     queue would be scoped and the evidence behind it would not, which is the
-    §25 disclosure surface ADR-0062 found on the console.
+    §25 disclosure surface ADR-0062 found on the console. A crew's photograph
+    has no complaint, so it is reached through its work order (ADR-0083).
     """
     if len(redacted_sha256) != 64 or not all(
         character in "0123456789abcdef" for character in redacted_sha256
@@ -486,10 +488,15 @@ async def get_media(
                 SubmissionMedia.redacted_uri,
                 SubmissionMedia.content_type,
                 SubmissionMedia.complaint_id,
-            ).where(
+                SubmissionMedia.work_order_id,
+            )
+            .where(
                 SubmissionMedia.tenant_id == principal.tenant_id,
                 SubmissionMedia.redacted_sha256 == redacted_sha256,
             )
+            # The same picture can be a report and a crew's evidence. The report
+            # answers first, as it did before evidence had rows here.
+            .order_by(SubmissionMedia.complaint_id.nullslast(), SubmissionMedia.created_at)
         )
     ).first()
     if row is None or row.redacted_uri is None:
@@ -503,10 +510,14 @@ async def get_media(
         await decisions.authorize(
             principal=principal,
             permission="review:read",
-            resource=await review_item_resource(
-                session,
-                tenant_id=principal.tenant_id,
-                complaint_id=row.complaint_id,
+            resource=(
+                await review_item_resource(
+                    session, tenant_id=principal.tenant_id, complaint_id=row.complaint_id
+                )
+                if row.complaint_id is not None
+                else await evidence_media_resource(
+                    session, tenant_id=principal.tenant_id, work_order_id=row.work_order_id
+                )
             ),
         )
     except IdentityError as error:
