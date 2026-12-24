@@ -281,4 +281,14 @@ describe("no event a complaint's chain can carry renders as a key", () => {
       expect([...strings.missing]).toEqual([]);
     });
   }
+
+  it("every one of them has a Marathi label of its own", () => {
+    // The case above cannot see this: an untranslated key falls through to
+    // English and resolves, so a half-English ledger has nothing missing.
+    const untranslated = chain.filter((eventType) => {
+      const key = `event.${eventType}`;
+      return !marathi[key]?.trim() || marathi[key] === english[key];
+    });
+    expect(untranslated).toEqual([]);
+  });
 });
