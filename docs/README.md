@@ -40,6 +40,7 @@ minutes there saves a week here.
 | Report | What it establishes |
 |---|---|
 | **[reports/perception-f1.md](reports/perception-f1.md)** | Per-category precision/recall/F1 for classification, per-locale breakdown, inference latency, and §22.1 distant-face recall. Phase 9's published number. |
+| **[reports/marathi-accuracy-gap.md](reports/marathi-accuracy-gap.md)** | Why Marathi classifies worse than English: the encoder, not the prompts or the calibration. Closes the diagnosis half of G4. |
 | **[reports/dedup-precision-recall.md](reports/dedup-precision-recall.md)** | Dedup precision/recall and the false-merge count. Phase 10's published number — **and its failing gate, with the diagnosis.** |
 | **[reports/hnsw-recall.md](reports/hnsw-recall.md)** | The measured recall curve behind the chosen HNSW parameters. |
 | **[reports/story-press-flat.md](reports/story-press-flat.md)** | Why §E16's film renders as a flat field of ink — the fixed stage that was not fixed, Phase 19's missing tone map, and **the story run's three chromatic inks saturating on the one plate that carries the clay.** Two fixes shipped; the third is an art-direction decision, named and not guessed. |
