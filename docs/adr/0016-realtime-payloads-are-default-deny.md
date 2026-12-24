@@ -4,6 +4,7 @@
 - **Date:** 2026-08-17
 - **Owner:** PLT · SEC
 - **Blueprint:** §22.1, §26.3, §26.4
+- **Extended by:** ADR-0089, which applies the same rule to `entity_id`
 
 ## Context
 

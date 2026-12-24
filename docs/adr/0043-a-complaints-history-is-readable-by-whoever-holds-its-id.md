@@ -4,7 +4,7 @@
 - **Date:** 2026-08-25
 - **Owner:** PLT · SEC · PROD
 - **Blueprint:** §9.1, §9.3, §11.3, §11.4, §26.2, §26.4 · §E17.4, §E26, §E28
-- **Supersedes nothing. Extends:** ADR-0016
+- **Supersedes nothing. Extends:** ADR-0016 · **Extended by:** ADR-0089
 
 ## Context
 
@@ -53,6 +53,10 @@ Four parts, each argued separately.
 The id is a UUIDv4. The system hands it to exactly one person — the submitter, in
 the 202 body and on §E17.3's receipt — and to the officers who work the report.
 It is unguessable, it is not derived from anything, and it is not enumerable.
+
+> **Correction, 2026-12-24.** *"Not enumerable"* was false when it was written:
+> the realtime stream carried every report's id as `entity_id`. ADR-0089 makes
+> it true, by broadcasting a handle instead, and adds the test that keeps it so.
 
 That makes this a **capability-scoped read**, and it is worth being precise about
 what that is and is not. It is not authentication: this endpoint cannot tell the
