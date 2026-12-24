@@ -470,6 +470,13 @@ jobs:
       - name: Domain literals (Phase 5)
         run: python scripts/check_domain_literals.py
 
+      # The text curves a new city is given are the ones the published F1 was
+      # measured with (ADR-0084). A curve edited by hand, or a prompt rewritten
+      # without re-fitting, leaves the report reading exactly as before. No model
+      # weights here, so this compares committed files; `nem f1` re-derives the fit.
+      - name: Perception calibration matches its report
+        run: python scripts/check_perception_calibration.py
+
       # Every committed binary still decodes as the format its name claims.
       # A text round-trip destroyed every image in the repository once
       # (4b31099) and CI stayed green for eleven commits, because the only

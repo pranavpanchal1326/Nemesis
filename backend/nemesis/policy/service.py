@@ -48,6 +48,7 @@ from nemesis.policy import baselines
 from nemesis.policy.documents import (
     DECIDING_STATUSES,
     DedupThresholds,
+    PerceptionCalibration,
     PolicyBody,
     PolicyKind,
     PolicyStatus,
@@ -974,6 +975,16 @@ def _referenced_categories(body: PolicyBody) -> set[str]:
         return {entry.category for entry in body.entries if entry.category is not None}
     if isinstance(body, RateCard):
         return {category for item in body.items for category in item.categories}
+    if isinstance(body, PerceptionCalibration):
+        # The per-modality sections only. The shared ``categories`` list was
+        # never checked, and starting now would refuse to re-activate a document
+        # an approver has already passed.
+        return {
+            entry.category
+            for section in (body.image, body.text)
+            if section is not None
+            for entry in section.categories
+        }
     return set()
 
 

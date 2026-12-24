@@ -252,6 +252,8 @@ state machine rather than played from a file (ADR-0048).
 >   fixture *shape* — does not reach here, because there is no shape. Three
 >   invented jobs on the surface whose entire purpose is *do this next* is where
 >   a fixture stops being a fixture. Everything below the list is real.
+>   **Closed 2026-12-23 (D1):** the list draws the crew's real jobs, and takes
+>   their photographs ([ADR-0083](adr/0083-a-crews-photograph-goes-to-the-job-and-is-redacted-before-it-is-evidence.md)).
 >
 > **§44 changed its mind in public.** §8.7 cut the PWA offline queue as *"a
 > field-connectivity problem out of scope for judging"*. That was right for a

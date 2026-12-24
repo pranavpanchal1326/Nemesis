@@ -377,6 +377,14 @@ milestone_evidence_total = Counter(
     registry=REGISTRY,
 )
 
+evidence_uploads_total = Counter(
+    "nemesis_evidence_uploads_total",
+    "Crew photographs that finished processing (ADR-0083): `recorded`, or the reason it "
+    "was refused. Bounded by `EvidenceRefusal`.",
+    labelnames=("outcome",),
+    registry=REGISTRY,
+)
+
 fund_releases_simulated_total = Counter(
     "nemesis_fund_releases_simulated_total",
     "Fund-release decisions recorded. **SIMULATED (§44)** — the name carries the label "

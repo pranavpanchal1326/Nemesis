@@ -3,14 +3,20 @@
 import { useEffect, useState } from "react";
 
 import { notTranslatable, plural, t, type Strings } from "@/lib/i18n/strings";
-import { drain, remove, subscribeToQueue, type QueuedSubmission } from "@/lib/offline/queue";
+import {
+  drain,
+  evidenceOf,
+  remove,
+  subscribeToQueue,
+  type QueuedSubmission,
+} from "@/lib/offline/queue";
 
 /**
  * The outbox, visible — §E21, F17.
  *
  * > **Background upload with per-item state, so nothing fails silently.**
  *
- * That clause is the whole component. Five states, each rendered as a word
+ * That clause is the whole component. Six states, each rendered as a word
  * rather than as a colour or a spinner, and each one honest about what it
  * actually means:
  *
@@ -21,6 +27,8 @@ import { drain, remove, subscribeToQueue, type QueuedSubmission } from "@/lib/of
  *   and "filed" are different sentences and §6 Principle #8 is about exactly
  *   the cases where the difference is invisible.
  * · **retrying** — it failed and will be tried again, with the attempt count.
+ * · **waiting** — a photograph for a job, and the person who took it is not
+ *   signed in. It is safe where it is (ADR-0083).
  * · **parked** — it failed in a way retrying cannot fix, **with the server's own
  *   sentence on it**. §E3.3: a spinner over a permanent failure is a lie told
  *   to somebody standing in a basement.
@@ -55,55 +63,67 @@ export function QueueList({ strings }: { readonly strings: Strings }) {
         <p className="type-body">{t(strings, "field.outbox.empty")}</p>
       ) : (
         <ul className="outbox__list">
-          {rows.map((row) => (
-            <li key={row.idempotencyKey} className="outbox__row" data-state={row.state}>
-              <p className="outbox__state type-heading">
-                {t(strings, `field.outbox.state.${row.state}`)}
-              </p>
+          {rows.map((row) => {
+            const evidence = evidenceOf(row);
+            return (
+              <li key={row.idempotencyKey} className="outbox__row" data-state={row.state}>
+                <p className="outbox__state type-heading">
+                  {t(strings, `field.outbox.state.${row.state}`)}
+                </p>
 
-              {/* The key, in the data face. It is the identity of this
+                {/* The key, in the data face. It is the identity of this
                   submission everywhere in the system (ADR-0056), and a field
                   hand reading a failure to somebody on the phone needs to be
                   able to read it out. */}
-              <p className="outbox__key type-mono-data">
-                {notTranslatable(row.idempotencyKey.slice(0, 8))}
-              </p>
-
-              {row.attempts > 0 ? (
-                <p className="type-caption">
-                  {plural(strings, "field.outbox.attempts", row.attempts, {
-                    count: row.attempts,
-                  })}
+                <p className="outbox__key type-mono-data">
+                  {notTranslatable(row.idempotencyKey.slice(0, 8))}
                 </p>
-              ) : null}
 
-              {row.state === "sent" && row.complaintId !== null ? (
-                <p className="type-caption">
-                  {t(strings, row.replayed ? "field.outbox.replayed" : "field.outbox.filed")}{" "}
-                  <span className="type-mono-data">{notTranslatable(row.complaintId)}</span>
-                </p>
-              ) : null}
+                {evidence === null ? null : (
+                  <p className="type-body">
+                    {t(strings, `field.jobs.photo.${evidence.stage}`)} ·{" "}
+                    <span className="type-mono-data">
+                      {notTranslatable(evidence.workOrderId.slice(0, 8))}
+                    </span>
+                  </p>
+                )}
 
-              {row.failure === null ? null : (
-                // The server's own sentence, forwarded. §25 already strips the
-                // upstream problem document's internals; what survives is the
-                // half written for a person.
-                <p className="outbox__failure type-body">{notTranslatable(row.failure)}</p>
-              )}
+                {row.attempts > 0 ? (
+                  <p className="type-caption">
+                    {plural(strings, "field.outbox.attempts", row.attempts, {
+                      count: row.attempts,
+                    })}
+                  </p>
+                ) : null}
 
-              {row.state === "parked" ? (
-                <button
-                  type="button"
-                  className="outbox__discard type-micro"
-                  onClick={() => {
-                    void remove(row.idempotencyKey);
-                  }}
-                >
-                  {t(strings, "field.outbox.discard")}
-                </button>
-              ) : null}
-            </li>
-          ))}
+                {row.state === "sent" && row.complaintId !== null ? (
+                  <p className="type-caption">
+                    {t(strings, row.replayed ? "field.outbox.replayed" : "field.outbox.filed")}{" "}
+                    <span className="type-mono-data">{notTranslatable(row.complaintId)}</span>
+                  </p>
+                ) : null}
+
+                {row.failure === null ? null : (
+                  // The server's own sentence, forwarded. §25 already strips the
+                  // upstream problem document's internals; what survives is the
+                  // half written for a person.
+                  <p className="outbox__failure type-body">{notTranslatable(row.failure)}</p>
+                )}
+
+                {row.state === "parked" ? (
+                  <button
+                    type="button"
+                    className="outbox__discard type-micro"
+                    onClick={() => {
+                      void remove(row.idempotencyKey);
+                    }}
+                  >
+                    {t(strings, "field.outbox.discard")}
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
 

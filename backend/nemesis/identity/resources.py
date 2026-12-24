@@ -147,6 +147,37 @@ async def review_item_resource(
     )
 
 
+async def evidence_media_resource(
+    session: AsyncSession, *, tenant_id: uuid.UUID, work_order_id: uuid.UUID
+) -> Resource:
+    """A crew's photograph, described as a review item by the job it was taken at.
+
+    The counterpart of ``review_item_resource`` for media that has a work order
+    and no complaint (ADR-0083). Department, zone and category only: the
+    contractor and the assignee are left out, because holding a job is not a
+    reason to open the review route.
+    """
+    with tenant_scope(tenant_id):
+        order = (
+            await session.execute(
+                select(WorkOrder).where(
+                    WorkOrder.tenant_id == tenant_id, WorkOrder.id == work_order_id
+                )
+            )
+        ).scalar_one_or_none()
+    if order is None:
+        return Resource(kind=perms.KIND_REVIEW_ITEM, id=work_order_id)
+
+    resource = await work_order_resource(session, tenant_id=tenant_id, order=order)
+    return Resource(
+        kind=perms.KIND_REVIEW_ITEM,
+        id=work_order_id,
+        department_path=resource.department_path,
+        zone_path=resource.zone_path,
+        taxonomy_path=resource.taxonomy_path,
+    )
+
+
 async def work_order_resource(
     session: AsyncSession, *, tenant_id: uuid.UUID, order: WorkOrder
 ) -> Resource:

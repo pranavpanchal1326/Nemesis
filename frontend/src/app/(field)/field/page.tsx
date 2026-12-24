@@ -11,16 +11,14 @@ import { loadStrings, negotiateLocale, SEEDED_LOCALES } from "@/server/strings";
  * `/report` is. Everything below it needs a browser: a geolocation watch, a
  * camera, and IndexedDB.
  *
- * **Not `devOnly()`.** The job list is behind the not-wired chip because Phase
- * 14 owns work orders, but the *capture* half of this screen is real and
- * reaches the real ingest endpoint — so this is a route a pilot can actually
- * hand to a field team, which is what §E21's own placement in the plan
- * ("independent of Stages 2–3 — this phase can be pulled forward if a pilot
- * needs it") assumes.
+ * **Nothing about a person is rendered here.** The service worker keeps this
+ * page for the basement, so the job list is read by the browser and kept by the
+ * phone (`Jobs.tsx`), and a shared phone never opens on somebody else's work.
  */
 export const metadata: Metadata = {
   title: "Field",
-  description: "Photograph the job, offline. It sends itself when there is signal.",
+  description:
+    "Your jobs, and their photographs, offline. They send themselves when there is signal.",
 };
 
 export default async function Field() {

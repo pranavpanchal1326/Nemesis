@@ -126,7 +126,8 @@ not prompt authoring, and worth knowing before anyone rewrites prompts.
 
 Phase 9 already solved this shape of problem for classification: fitted
 per-category curves mapped raw similarity onto a comparable scale, moving macro
-F1 from 0.114 (document defaults) to 0.595.
+F1 from 0.114 (document defaults) to 0.595. New municipalities have been
+provisioned with those curves since ADR-0084.
 
 **Dedup has no equivalent.** It compares raw cosine directly against a band
 threshold. A `dedup_calibration` policy document — same governance, same

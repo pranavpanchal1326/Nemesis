@@ -30,6 +30,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/server/upstream", () => ({ upstream: api }));
 
+import { POST as signIn } from "@/app/api/session/route";
 import { GET as comeBack } from "@/app/api/session/sso/callback/route";
 import { POST as leave } from "@/app/api/session/sso/route";
 import { returnedCode, signInProviders, ssoCookieOptions } from "@/server/sso";
@@ -167,5 +168,37 @@ describe("coming back", () => {
   it("refuses a code longer than the backend accepts", () => {
     const params = new URLSearchParams({ state: STATE, code: "x".repeat(4097) });
     expect(returnedCode(params, STATE)).toBeNull();
+  });
+});
+
+describe("where a password sign-in lands (ADR-0083)", () => {
+  const door = async (to?: string) =>
+    (
+      await signIn(
+        form({ identifier: "a@example.org", password: "p", ...(to === undefined ? {} : { to }) }),
+      )
+    ).headers.get("Location");
+  const tokens = {
+    access_token: "access",
+    expires_in: 900,
+    refresh_token: "refresh",
+    refresh_expires_in: 3600,
+  };
+
+  it("is the console, or the field app for a crew that came from it", async () => {
+    api.POST.mockResolvedValue({ data: tokens });
+    expect(await door()).toBe("/console");
+    expect(await door("field")).toBe("/field");
+  });
+
+  it("is a flag and never an address, so it cannot send anybody elsewhere", async () => {
+    api.POST.mockResolvedValue({ data: tokens });
+    expect(await door("https://evil.example")).toBe("/console");
+    expect(await door("//evil.example")).toBe("/console");
+  });
+
+  it("is still the field app after a password was mistyped", async () => {
+    api.POST.mockResolvedValue({ response: new Response(null, { status: 401 }) });
+    expect(await door("field")).toBe("/sign-in?refused=refused&to=field");
   });
 });
