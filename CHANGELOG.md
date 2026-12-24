@@ -16,8 +16,12 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **agent:** turn the agent off by default
 - **agent:** publish the first score for llama3.1:8b
 - **agent:** investigate the unclear duplicate and advise the reviewer
+- **perception:** give a new municipality the text curves that were already fitted
+- **field:** list a crew's jobs and take their photographs on them
+- **field:** take a crew's photograph to its job, redacted before it is evidence
 - **console:** sign in through the city's identity provider
 - **console:** wire the D1 screens to Phases 13-15
 - **console:** sign in a named user through Phase 13
@@ -47,7 +51,12 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **supply-chain:** except CVE-2026-154752 in OpenCV's bundled FFmpeg
+- **console:** refresh the session on the work and access routes
 - **agent:** pin the scenario files as committed
+- **privacy:** stop the public stream from handing out ids that open reports
+- **i18n:** stop three ledger rows claiming how a check came out
+- **i18n:** give every event on a report's ledger its Marathi words
 - **console:** load the door's own stylesheet when it is opened directly
 - **realtime:** let a report's figure hear its own closure, and drop the map's unreachable flag
 - **closure:** put a report's closure on its own ledger, and say which kind
@@ -77,12 +86,15 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **agent:** rename the single-write helper
 - organize logo assets into assets/ directory and update README image links
 
 ### Documentation
 
 - **changelog:** regenerate
 - **changelog:** regenerate
+- **adr:** record ADR-0089, a report is broadcast under a handle that opens nothing
+- **perception:** record ADR-0084 and republish the F1 a new city gets
 - **phase-16:** brief for the investigation agent's first slice
 - **adr:** index ADR-0082
 - **d1:** record where the gate stands, and the one step without a screen
