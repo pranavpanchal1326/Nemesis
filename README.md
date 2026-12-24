@@ -441,7 +441,7 @@ An empty deployment renders **honestly** — every ward reads *"not yet scored"*
 nem seed-demo
 ```
 
-<sub>Takes about five minutes. Residents file 57 reports in English, Hindi and Marathi, and some of the jobs that come out are carried on: assigned, in progress, confirmed by the resident, disputed, and one nobody answers, which closes itself an hour later and is counted apart. All of it goes over HTTP through the real handlers — no fixture loader, no <code>INSERT</code> — and the pipeline decides what each report is, which is why a few are parked for a person. <code>--bare</code> provisions the city and stops.</sub>
+<sub>Takes about five minutes, longer on a busy machine, and stops with a message if the reports are not all read within thirty. Residents file 57 reports in English, Hindi and Marathi, and some of the jobs that come out are carried on: assigned, in progress, confirmed by the resident, disputed, and one nobody answers, which closes itself an hour later and is counted apart. All of it goes over HTTP through the real handlers — no fixture loader, no <code>INSERT</code> — and the pipeline decides what each report is, which is why a few are parked for a person. <code>--bare</code> provisions the city and stops.</sub>
 
 <details>
 <summary><b>Every task <code>nem</code> knows</b></summary>

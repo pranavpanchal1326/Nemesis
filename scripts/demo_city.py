@@ -178,8 +178,7 @@ class Report:
     def cluster(self) -> str | None:
         """The incident it belongs to, once it has been scored as part of one.
 
-        A duplicate has no job of its own: the job is its cluster's, and is read
-        off the report that opened it.
+        A duplicate may not name a job yet when its cluster already has one.
         """
         found = self.state.get("cluster_id")
         scored = self.state.get("severity_score") is not None
@@ -267,15 +266,18 @@ def file_reports(tenant: str, plan: list[Report], seed: int) -> list[Report]:
     return accepted
 
 
-def wait_for_pipeline(tenant: str, reports: list[Report], timeout: float) -> None:
+def wait_for_pipeline(tenant: str, reports: list[Report], timeout: float) -> list[Report]:
     """Read each report back until the pipeline has finished with all of them.
 
-    Also ends when nothing has changed for a while, and the summary then counts
-    what was still on its way.
+    Returns the ones it had not finished with.
+
+    Silence is not an ending: a model worker that keeps being replaced on a busy
+    laptop was measured saying nothing for over ten minutes and then catching up.
+    Only ``timeout`` gives up, and the caller then stops rather than carrying on.
     """
     headers = {seed_demo.TENANT_HEADER: tenant}
     waiting = reports
-    started = changed = time.monotonic()
+    started = time.monotonic()
     before: Counter[str] = Counter()
     while True:
         for report in waiting:
@@ -287,7 +289,7 @@ def wait_for_pipeline(tenant: str, reports: list[Report], timeout: float) -> Non
         now: Counter[str] = Counter(str(report.state.get("status")) for report in reports)
         now["jobs"] = sum(report.job is not None for report in reports)
         if now != before:
-            before, changed = now, time.monotonic()
+            before = now
             sys.stdout.write(f"\r     {now['jobs']} of {len(reports)} have a job ")
             sys.stdout.flush()
         worked = {report.cluster for report in reports if report.job}
@@ -299,18 +301,16 @@ def wait_for_pipeline(tenant: str, reports: list[Report], timeout: float) -> Non
             and not report.stopped
             and (report.cluster is None or report.cluster not in worked)
         ]
-        if not waiting:
-            break
-        if time.monotonic() - changed > _QUIET_SECONDS or time.monotonic() - started > timeout:
+        if not waiting or time.monotonic() - started > timeout:
             break
         time.sleep(3)
     sys.stdout.write("\r" + " " * 40 + "\r")
+    return waiting
 
 
-#: How long nothing may happen before it counts as nothing going to happen. The
-#: model worker replaces its process now and then and reads the models again,
-#: which on a busy laptop was measured at over two minutes of silence.
-_QUIET_SECONDS: Final = 300.0
+#: How long one photograph may wait for the model worker, which redacts it. As
+#: patient as it is because that worker may be replaced while it waits.
+_PHOTOGRAPH_SECONDS: Final = 600.0
 
 
 # --------------------------------------------------------------------------
@@ -318,7 +318,7 @@ _QUIET_SECONDS: Final = 300.0
 # --------------------------------------------------------------------------
 
 
-class Refused(RuntimeError):
+class RefusedError(RuntimeError):
     """The server said no. Its own words, because they explain it."""
 
 
@@ -348,7 +348,7 @@ class Colleague:
             None,
         )
         if password is None:
-            raise Refused(f"no account for {role}: {made.stderr.strip()}")
+            raise RefusedError(f"no account for {role}: {made.stderr.strip()}")
         status, body = seed_demo._request(
             "POST",
             f"{API}/auth/token",
@@ -356,7 +356,7 @@ class Colleague:
             body={"identifier": email, "password": password},
         )
         if status != 200 or not isinstance(body, dict):
-            raise Refused(f"{role} could not sign in - {status}: {body}")
+            raise RefusedError(f"{role} could not sign in - {status}: {body}")
         self.headers = {
             "Authorization": f"Bearer {body['access_token']}",
             seed_demo.TENANT_HEADER: tenant,
@@ -367,7 +367,7 @@ class Colleague:
             method, f"{API}/work-orders{path}", headers=self.headers, body=body
         )
         if not 200 <= status < 300 or not isinstance(answer, dict):
-            raise Refused(f"{method} {path or '/'} - {status}: {answer}")
+            raise RefusedError(f"{method} {path or '/'} - {status}: {answer}")
         return answer
 
     def move(self, job: str, action: str, reason: str | None = None) -> None:
@@ -385,14 +385,14 @@ class Colleague:
         try:
             urllib.request.urlopen(request, timeout=60).close()
         except urllib.error.HTTPError as exc:
-            raise Refused(f"{stage} photograph - {exc.code}: {exc.read().decode()}") from exc
-        deadline = time.monotonic() + _QUIET_SECONDS
+            raise RefusedError(f"{stage} photograph - {exc.code}: {exc.read().decode()}") from exc
+        deadline = time.monotonic() + _PHOTOGRAPH_SECONDS
         while time.monotonic() < deadline:
             for milestone in self.ask("GET", f"/{job}")["milestones"]:
                 if milestone.get("stage") == stage and milestone.get("media_sha256"):
                     return str(milestone["media_sha256"])
             time.sleep(1)
-        raise Refused(f"the {stage} photograph was never attached to the job")
+        raise RefusedError(f"the {stage} photograph was never attached to the job")
 
 
 #: Firm → the certified categories its crew is sent to. The first is the one the
@@ -426,7 +426,7 @@ class Staff:
         offered = self.head.ask("GET", f"/{report.job}/candidates")["items"]
         chosen = next((item for item in offered if item["registration_id"] == firm), None)
         if chosen is None:
-            raise Refused(f"{firm} was not offered {report.category}")
+            raise RefusedError(f"{firm} was not offered {report.category}")
         self.head.ask(
             "POST",
             f"/{report.job}/assignment",
@@ -458,7 +458,7 @@ class Staff:
             {"before_media_sha256": before, "after_media_sha256": after},
         )
         if not verdict["passed"]:
-            raise Refused(f"the repair was not accepted: {verdict['failure_reason']}")
+            raise RefusedError(f"the repair was not accepted: {verdict['failure_reason']}")
         return verdict
 
 
@@ -472,7 +472,7 @@ def _answer(tenant: str, report: Report, *, confirmed: bool, reason: str | None 
     status, body = seed_demo._request("GET", f"{API}/closures/pending", headers=headers)
     asked = body.get("confirmations") if status == 200 and isinstance(body, dict) else None
     if not asked:
-        raise Refused(f"nobody was asked about {report.job} - {status}: {body}")
+        raise RefusedError(f"nobody was asked about {report.job} - {status}: {body}")
     status, body = seed_demo._request(
         "POST",
         f"{API}/closures/{asked[0]['confirmation_id']}/response",
@@ -480,7 +480,7 @@ def _answer(tenant: str, report: Report, *, confirmed: bool, reason: str | None 
         body={"confirmed": confirmed, "reason": reason},
     )
     if status != 201:
-        raise Refused(f"the resident's answer was refused - {status}: {body}")
+        raise RefusedError(f"the resident's answer was refused - {status}: {body}")
 
 
 # --------------------------------------------------------------------------
@@ -502,14 +502,14 @@ def tell(tenant: str, seed: int, timeout: float) -> str | None:
     reports = file_reports(tenant, plan, seed)
     if len(reports) < len(plan):
         return None
-    wait_for_pipeline(tenant, reports, timeout)
+    unread = len(wait_for_pipeline(tenant, reports, timeout))
 
     jobs = {report.job for report in reports if report.job}
     wards = {r.ward for r in reports if r.state.get("severity_score") is not None}
     parked = sum(report.parked for report in reports)
     stopped = sum(report.stopped for report in reports)
-    joined = sum(report.cluster is not None and not report.job for report in reports)
-    unread = len(reports) - len(jobs) - parked - stopped - joined
+    # A merged report names its neighbour's job as its own once the job exists.
+    joined = len(reports) - len(jobs) - parked - stopped - unread
     sys.stdout.write(
         f"{seed_demo.OK} the pipeline opened {len(jobs)} jobs, with a scored report in "
         f"{len(wards)} wards.\n"
@@ -517,7 +517,13 @@ def tell(tenant: str, seed: int, timeout: float) -> str | None:
         f"{parked} need a person to read them.\n"
     )
     if unread:
-        sys.stdout.write(f"       {unread} were still being read.\n")
+        sys.stderr.write(
+            f"{seed_demo.FAIL} {unread} reports were still being read after "
+            f"{timeout / 60:.0f} minutes, so no job was carried on: the same worker has to\n"
+            f"       redact every photograph of a repair. Look at `nem logs worker-ml`, then\n"
+            f"       start another city with --slug. NEMESIS_DEMO_WAIT_SECONDS waits longer.\n"
+        )
+        return None
     if not jobs:
         sys.stderr.write(
             f"{seed_demo.FAIL} no report became a job, so there is nothing to carry on. "
@@ -527,7 +533,7 @@ def tell(tenant: str, seed: int, timeout: float) -> str | None:
 
     try:
         silent = _carry(tenant, reports)
-    except Refused as refusal:
+    except RefusedError as refusal:
         sys.stderr.write(
             f"{seed_demo.FAIL} {refusal}\n"
             f"       The city stays as far as it got, and a second run will not carry it on.\n"
@@ -630,4 +636,4 @@ def _spread(reports: list[Report]) -> list[Report]:
 
 #: How long to give the pipeline. Overridable because a laptop with four other
 #: stacks on it is slower than this and no less healthy.
-PIPELINE_SECONDS: Final = float(os.environ.get("NEMESIS_DEMO_WAIT_SECONDS", "900"))
+PIPELINE_SECONDS: Final = float(os.environ.get("NEMESIS_DEMO_WAIT_SECONDS", "1800"))
