@@ -1007,7 +1007,7 @@ A senior review does not skip this section — it was absent from v1.0 entirely,
 | Defamatory false-positive on a contractor's public profile | Anomaly detector misfires on a legitimate contractor | Human-review gate before any public flag; explicit "unverified" framing (Section 22.2) | REAL (process control, not a technical filter) |
 | PII exposure (citizen photos containing bystanders/minors) | Uploaded images processed and stored | MediaPipe face-blur pipeline before storage | REAL |
 | Denial of service on ingestion endpoint | High-volume submission flood | Redis rate limiting; Celery queue absorbs burst without blocking ingestion | REAL |
-| Model prompt manipulation (adversarial text in complaint description trying to manipulate the Investigation Agent) | Crafted complaint text designed to alter agent tool-call behavior | Not currently mitigated beyond standard input validation | ROADMAP — flagged honestly as an open item, not glossed over |
+| Model prompt manipulation (adversarial text in complaint description trying to manipulate the Investigation Agent) | Crafted complaint text designed to alter agent tool-call behavior | The step that picks a tool is never shown a resident's text, and the server binds every tool argument (ADR-0088). Text can still sway the final recommendation, which is measured, checked against facts, and decided by a person | PARTIAL (tool calls closed; the sway is measured, not removed) |
 
 ### 25.2 What a senior reviewer will specifically probe
 1. "What stops someone from submitting a complaint claiming a location they're not at?" → EXIF cross-check, live-capture fallback (Section 11.1)
@@ -1674,7 +1674,7 @@ This is the single source of truth for every status claim made throughout this d
 | Fine-tuned YOLO detection | CUT PERMANENTLY (for MVP) | 8.4, 8.7 | Largest time sink, smallest demo payoff |
 | faster-whisper (Hindi/Marathi) | REAL | 8.4 | Scoped to two languages for demo |
 | Multilingual expansion beyond Hindi/Marathi | ROADMAP | 8.7 | Not needed for demo scope |
-| Investigation Agent (single LangGraph node) | REAL | 12.4 | The one genuine agentic claim |
+| Investigation Agent (unclear duplicates only) | PARTIAL | 12.4 | The one genuine agentic claim. A small state machine, not LangGraph (ADR-0087). It advises a reviewer and changes nothing |
 | Intake/Classification/Ops as "agents" | REFRAMED — deterministic pipeline stages | 12.3 | Honest naming correction from v1.0 |
 | Cluster-merge shader scene | REAL (primary path, contingent on team skill) | 20.1 | Built in parallel with fallback |
 | Cluster-merge CSS/DOM fallback | REAL | 20.2 | Guaranteed-to-ship safety net |

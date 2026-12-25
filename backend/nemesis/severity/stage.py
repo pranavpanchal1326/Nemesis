@@ -18,6 +18,7 @@ or block a legitimate escalation, and both look like success.
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
 from nemesis.config import get_settings
@@ -27,6 +28,7 @@ from nemesis.observability import metrics
 from nemesis.observability.logging import get_logger
 from nemesis.pipeline.stages import EmittedEvent, StageContext, StageResult
 from nemesis.policy.resolver import RESOLVER, category_lineage
+from nemesis.severity.incident import member_severity_payload
 from nemesis.severity.measure import measure
 from nemesis.severity.score import score_complaint
 
@@ -124,16 +126,31 @@ async def severity_scoring_stage(ctx: StageContext) -> StageResult:
         is_baseline=resolved.is_baseline,
     )
 
-    return StageResult(
-        emitted=(
-            EmittedEvent(
-                entity_type=EntityType.COMPLAINT,
-                entity_id=ctx.complaint_id,
-                event_type="severity_scored",
-                payload=scored.payload(policy_version=resolved.stamp),
-            ),
+    emitted = [
+        EmittedEvent(
+            entity_type=EntityType.COMPLAINT,
+            entity_id=ctx.complaint_id,
+            event_type="severity_scored",
+            payload=scored.payload(policy_version=resolved.stamp),
         )
-    )
+    ]
+    # Second, never first: the orchestrator detects a redelivery on the first
+    # append. Absent only when dedup degraded and the report has no incident.
+    cluster_id = ctx.state.get("cluster_id")
+    if cluster_id is not None:
+        emitted.append(
+            EmittedEvent(
+                entity_type=EntityType.COMPLAINT_CLUSTER,
+                entity_id=uuid.UUID(str(cluster_id)),
+                event_type="cluster_severity_recorded",
+                payload=member_severity_payload(
+                    complaint_id=ctx.complaint_id,
+                    score=scored.score,
+                    policy_version=resolved.stamp,
+                ),
+            )
+        )
+    return StageResult(emitted=tuple(emitted))
 
 
 __all__ = ["SEVERITY_SCORING_REASONS", "severity_scoring_stage"]

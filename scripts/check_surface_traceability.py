@@ -91,6 +91,8 @@ DRIVEN: dict[str, str] = {
     "cluster_merge_reverted": "stream",
     "severity_scored": "stream",
     "review_queued": "stream",
+    # Not broadcast. The panel reads the trace from its own route.
+    "investigation_agent_invoked": "read",
     "abuse_pattern_flagged": "stream",
     "pipeline_stage_degraded": "stream",
     # The studio reads revisions and their status; the events are the chain's
@@ -215,6 +217,12 @@ UNSURFACED: dict[str, str] = {
         "on the work order's chain and in work_orders.status; the board moves on an "
         "API read rather than on the envelope, and the §E27 row for "
         "work_order_created already covers the card itself"
+    ),
+    "cluster_severity_recorded": (
+        "on the incident's chain and in complaint_clusters.current_severity; the "
+        "work board reads it from GET /api/v1/work-orders. The report's own score "
+        "is the severity_scored row above, and it has no public shape on the "
+        "stream (ADR-0093)"
     ),
     "budget_allocated": (
         "returned by GET /api/v1/work-orders/{id} and rendered by the budget entry "

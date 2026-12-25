@@ -10,7 +10,6 @@ import type { WorkOrderAction } from "@/generated/enums";
 import { formatLedgerTime } from "@/lib/i18n/datetime";
 import { notTranslatable, t, type Strings } from "@/lib/i18n/strings";
 import { realtimeStore } from "@/lib/realtime/store";
-import { levelFor } from "@/lib/severity";
 import { readJson, writeJson } from "@/lib/api/bff-client";
 
 import { ConsolePrint } from "../ConsoleShell";
@@ -18,6 +17,7 @@ import {
   BOARD_LIMIT,
   boardAddress,
   boardSearch,
+  cardLevel,
   columns,
   commonActions,
   deadline,
@@ -339,7 +339,7 @@ function Card({
       </button>
       <span className="work__card-severity">
         <SeverityBadge
-          level={card.severity === null ? null : levelFor(card.severity)}
+          level={cardLevel(card)}
           score={card.severity}
           strings={strings}
           density="dense"

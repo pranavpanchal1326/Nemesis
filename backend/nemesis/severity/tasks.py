@@ -1,4 +1,4 @@
-"""The Beat binding for §12.5's cluster-density re-score.
+"""The Beat bindings for §12.5's cluster-density re-score and ADR-0093's reconcile.
 
 A clock and a session, like ``sla.tasks``. The sweep takes ``now`` as an argument
 so it can be tested at an arbitrary instant, and this is the one place the real
@@ -19,6 +19,7 @@ from typing import Any
 
 from nemesis.db.session import session_scope
 from nemesis.observability.logging import get_logger
+from nemesis.severity.incident import RECONCILE_BATCH_SIZE, reconcile
 from nemesis.severity.rescore import RESCORE_BATCH_SIZE, sweep
 from nemesis.worker.celery_app import QUEUE_IO, celery_app
 from nemesis.worker.loop import run_async
@@ -53,5 +54,23 @@ async def _sweep(limit: int) -> dict[str, Any]:
         "considered": result.considered,
         "rescored": len(result.rescored),
         "tenants_skipped": result.tenants_skipped,
+        "swept_at": now.isoformat(),
+    }
+
+
+@celery_app.task(name="nemesis.severity.reconcile_incidents", queue=QUEUE_IO, bind=False)
+def reconcile_incidents(limit: int = RECONCILE_BATCH_SIZE) -> dict[str, Any]:
+    """Record scores that an incident's own chain does not yet carry (ADR-0093)."""
+    return run_async(_reconcile(limit))
+
+
+async def _reconcile(limit: int) -> dict[str, Any]:
+    now = datetime.now(tz=UTC)
+    async with session_scope() as session:
+        result = await reconcile(session, now=now, limit=limit)
+
+    return {
+        "considered": result.considered,
+        "recorded": result.recorded,
         "swept_at": now.isoformat(),
     }

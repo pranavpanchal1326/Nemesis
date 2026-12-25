@@ -190,6 +190,8 @@ module = [
     # ADR-0083's two. The module that holds the work, `workflow.evidence`, is
     # fully strict.
     "nemesis.workflow.tasks",
+    # Phase 16, same scoping.
+    "nemesis.agent.tasks",
 ]
 disallow_untyped_decorators = false
 

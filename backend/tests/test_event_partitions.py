@@ -380,6 +380,8 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
     # cluster turned dense and which nobody ever re-scored is indistinguishable
     # from one the rule correctly declined.
     assert "nemesis.severity.sweep_density_rescores" in registered
+    # ADR-0093. Incidents scored before the event existed stay unscored without it.
+    assert "nemesis.severity.reconcile_incidents" in registered
     # Phase 12, B-12.4. The OSM cache warmer is the *only* thing that ever fills
     # the road and POI tables, and the pipeline cannot fetch a square itself by
     # construction. A worker that never loaded this task therefore degrades every
@@ -407,6 +409,7 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
         "nemesis.integrations.sweep",
         "nemesis.sla.sweep_escalations",
         "nemesis.severity.sweep_density_rescores",
+        "nemesis.severity.reconcile_incidents",
         "nemesis.enrichment.warm_osm_cache",
         # Phase 15. The only thing that closes a §21.2 confirmation window
         # nobody answered — a worker that never loaded this task leaves every
@@ -416,6 +419,9 @@ def test_scheduled_tasks_are_actually_registered_with_celery() -> None:
         # ADR-0083. A crew's photograph whose task the broker lost would read
         # "being checked" for ever without it.
         "nemesis.workflow.sweep_evidence",
+        # Phase 16. Unloaded, a run whose worker died would show a reviewer
+        # "the agent is still looking" for good.
+        "nemesis.agent.sweep",
     }
 
 

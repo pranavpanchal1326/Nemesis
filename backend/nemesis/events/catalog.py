@@ -917,6 +917,28 @@ class ClusterMergeRevertedV1(EventPayload):
     reason: str
 
 
+@register_event("cluster_severity_recorded", version=1, entity_type=EntityType.COMPLAINT_CLUSTER)
+class ClusterSeverityRecordedV1(EventPayload):
+    """One member report's score, on the *incident's* chain (ADR-0093).
+
+    **Why this exists alongside ``severity_scored``**, which records the same
+    number on the report's chain: an entity's current state derives from its own
+    log (§9.1), and work is opened against the incident. Without this event the
+    incident's severity could only be learned by reading other entities' chains,
+    so nothing set it and every job read as unscored.
+
+    **It carries the report's score, not the incident's.** How several scores
+    combine is the projector's rule, and a reverted merge has to be able to take
+    one report's score away again. A payload holding only the combined figure
+    would leave nothing to recompute it from.
+    """
+
+    complaint_id: uuid.UUID
+    score: float = Field(ge=0.0, le=10.0)
+    #: The rubric version that produced ``score``, copied from the report.
+    policy_version: str
+
+
 # ---------------------------------------------------------------------------
 # Work order chain
 # ---------------------------------------------------------------------------
@@ -1849,6 +1871,77 @@ class ImpersonationEndedV1(EventPayload):
 
 
 # ---------------------------------------------------------------------------
+# Investigation Agent (Phase 16, ADR-0087, ADR-0088)
+# ---------------------------------------------------------------------------
+
+
+@register_event("investigation_agent_invoked", version=1, entity_type=EntityType.COMPLAINT)
+class InvestigationAgentInvokedV1(EventPayload):
+    """The agent started on one review item, and everything it started from.
+
+    ``case`` is the machine's whole input, so a replay needs nothing else.
+    """
+
+    review_item_id: uuid.UUID
+    trigger_reason: str
+    model_id: str
+    prompt_version: str
+    budget_seconds: float = Field(gt=0)
+    case: dict[str, Any]
+
+
+@register_event(
+    "investigation_agent_evidence_gathered", version=1, entity_type=EntityType.COMPLAINT
+)
+class InvestigationAgentEvidenceGatheredV1(EventPayload):
+    """One tool call: what was allowed, who chose, what came back.
+
+    Never a resident's words. ``result`` is null exactly when the call failed,
+    and ``failure_mode`` then names how.
+    """
+
+    review_item_id: uuid.UUID
+    step: int = Field(ge=1)
+    action: str
+    tool: str
+    options: tuple[str, ...]
+    #: ``model``, or ``rule`` when only one action was allowed.
+    chosen_by: str
+    arguments: dict[str, Any]
+    result: dict[str, Any] | None
+    failure_mode: str | None
+    duration_ms: int = Field(ge=0)
+
+
+@register_event("investigation_agent_concluded", version=1, entity_type=EntityType.COMPLAINT)
+class InvestigationAgentConcludedV1(EventPayload):
+    """The agent's recommendation, or why there is none. It changes nothing.
+
+    No free-text justification and no confidence number, which §12.4 lists:
+    the first could quote a resident into a permanent log, and the second would
+    be a model's guess about itself. See ADR-0088.
+    """
+
+    review_item_id: uuid.UUID
+    trigger_reason: str
+    #: ``recommended`` or ``degraded``.
+    outcome: str
+    recommendation: str | None
+    cluster_id: uuid.UUID | None
+    reasons: tuple[str, ...]
+    #: The model's own answer, before the checks that may overrule it.
+    verdict: dict[str, Any] | None
+    adjusted: bool
+    options: tuple[str, ...]
+    chosen_by: str | None
+    failed_at: str | None
+    failure_mode: str | None
+    tool_calls_made: int = Field(ge=0)
+    texts_compared: int = Field(ge=0)
+    duration_ms: int = Field(ge=0)
+
+
+# ---------------------------------------------------------------------------
 # Not yet registered — with the phase that owns each shape.
 # ---------------------------------------------------------------------------
 
@@ -1868,9 +1961,6 @@ RENAMED_EVENT_TYPES: Final[dict[str, str]] = {
 }
 
 DEFERRED_EVENT_TYPES: Final[dict[str, str]] = {
-    "investigation_agent_invoked": "Phase 16 — payload is the agent's state machine entry",
-    "investigation_agent_evidence_gathered": "Phase 16 — shape follows the tool registry",
-    "investigation_agent_concluded": "Phase 16 — §12.4 fixes the conclusion shape",
     "anomaly_flagged": "Phase 17 — detector outputs define the evidence payload",
     "dispute_raised": "Phase 17 — contractor appeal workflow",
     "dispute_resolved": "Phase 17 — as above",

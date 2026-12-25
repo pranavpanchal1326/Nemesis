@@ -92,6 +92,17 @@ def test_the_sla_sweep_is_both_registered_and_scheduled() -> None:
     assert entry["schedule"] == 60.0
 
 
+def test_the_incident_severity_reconcile_is_both_registered_and_scheduled() -> None:
+    """Without it, incidents scored before ADR-0093 read as unscored forever."""
+    import nemesis.severity.tasks  # noqa: F401  (importing is what registers it)
+    from nemesis.worker.celery_app import celery_app
+
+    entry = celery_app.conf.beat_schedule["reconcile-incident-severity"]
+
+    assert entry["task"] in celery_app.tasks
+    assert entry["task"] == "nemesis.severity.reconcile_incidents"
+
+
 def test_the_osm_warmer_is_both_registered_and_scheduled() -> None:
     """B-12.4's half of the same pair, and the reason it needs its own assertion.
 

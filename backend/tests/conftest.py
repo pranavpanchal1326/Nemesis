@@ -168,6 +168,9 @@ _TRUNCATED_TABLES = (
     "budget_allocations",
     "outbox_messages",
     "pipeline_dead_letters",
+    # Not tenant-scoped, so nothing cascades to it. Scoring a report requests the
+    # square it stands in, so any test that runs the severity stage writes here.
+    "osm_tiles",
     # Phase 13 identity tables. Listed before `users` for readability only —
     # CASCADE from `tenants` makes the order irrelevant — but listed at all is
     # not optional: a table left out leaks rows between tests, and the symptom

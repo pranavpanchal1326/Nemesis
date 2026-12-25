@@ -184,6 +184,15 @@ async def _run_stage(
         )
         return _report(stage, "degraded", next_stage=None)
 
+    if execution.unclear_duplicate_item is not None:
+        # By name, because the agent's tasks import this package. A lost
+        # message is picked up by `nemesis.agent.sweep`.
+        celery_app.send_task(
+            "nemesis.agent.investigate",
+            args=[str(tenant_id), str(execution.unclear_duplicate_item), correlation_id],
+            queue=QUEUE_IO,
+        )
+
     if execution.halted:
         log.info(
             "pipeline_halted",

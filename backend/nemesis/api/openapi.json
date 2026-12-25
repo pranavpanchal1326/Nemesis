@@ -3819,6 +3819,241 @@
         "title": "ImpersonationTokenResponse",
         "type": "object"
       },
+      "Investigation": {
+        "description": "What the Investigation Agent did about one item. Advice, never an action.",
+        "properties": {
+          "adjusted": {
+            "default": false,
+            "title": "Adjusted",
+            "type": "boolean"
+          },
+          "cluster_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Id"
+          },
+          "failure_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Mode"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "none",
+              "running",
+              "interrupted",
+              "recommended",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/InvestigationStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "texts_compared": {
+            "default": 0,
+            "title": "Texts Compared",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "Investigation",
+        "type": "object"
+      },
+      "InvestigationStep": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "chosen_by": {
+            "enum": [
+              "model",
+              "rule"
+            ],
+            "title": "Chosen By",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "failure_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Mode"
+          },
+          "incidents": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NearbyIncident"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incidents"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PlaceReading"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Places"
+          },
+          "radius_meters": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Radius Meters"
+          },
+          "step": {
+            "title": "Step",
+            "type": "integer"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "window_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Hours"
+          }
+        },
+        "required": [
+          "step",
+          "action",
+          "tool",
+          "options",
+          "chosen_by",
+          "failure_mode",
+          "duration_ms"
+        ],
+        "title": "InvestigationStep",
+        "type": "object"
+      },
       "KeyResponse": {
         "properties": {
           "created_at": {
@@ -4260,6 +4495,69 @@
         "title": "MintedKeyResponse",
         "type": "object"
       },
+      "NearbyIncident": {
+        "additionalProperties": false,
+        "properties": {
+          "cluster_id": {
+            "title": "Cluster Id",
+            "type": "string"
+          },
+          "distance_meters": {
+            "title": "Distance Meters",
+            "type": "number"
+          },
+          "hours_apart": {
+            "title": "Hours Apart",
+            "type": "number"
+          },
+          "image_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Similarity"
+          },
+          "job": {
+            "enum": [
+              "none",
+              "open",
+              "finished"
+            ],
+            "title": "Job",
+            "type": "string"
+          },
+          "report_count": {
+            "title": "Report Count",
+            "type": "integer"
+          },
+          "text_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Similarity"
+          }
+        },
+        "required": [
+          "cluster_id",
+          "distance_meters",
+          "report_count",
+          "hours_apart",
+          "image_similarity",
+          "text_similarity",
+          "job"
+        ],
+        "title": "NearbyIncident",
+        "type": "object"
+      },
       "ObserveRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4565,6 +4863,82 @@
           "scopable"
         ],
         "title": "PermissionResponse",
+        "type": "object"
+      },
+      "PlaceReading": {
+        "additionalProperties": false,
+        "description": "``cluster_id`` is None for the report itself.",
+        "properties": {
+          "amenity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amenity"
+          },
+          "amenity_distance_meters": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amenity Distance Meters"
+          },
+          "cluster_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Id"
+          },
+          "coverage": {
+            "enum": [
+              "measured",
+              "not_fetched",
+              "failed"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "road_distance_meters": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Road Distance Meters"
+          },
+          "road_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Road Type"
+          }
+        },
+        "required": [
+          "cluster_id",
+          "coverage"
+        ],
+        "title": "PlaceReading",
         "type": "object"
       },
       "PlaceResolution": {
@@ -16069,6 +16443,51 @@
           }
         },
         "summary": "Record the human judgement (§11.4), and the Phase 11 label",
+        "tags": [
+          "review",
+          "trust"
+        ]
+      }
+    },
+    "/api/v1/review/queue/{item_id}/investigation": {
+      "get": {
+        "description": "Read from the event log, under the same authorization as the item itself.",
+        "operationId": "get_investigation_api_v1_review_queue__item_id__investigation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Investigation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "What the Investigation Agent found, step by step",
         "tags": [
           "review",
           "trust"

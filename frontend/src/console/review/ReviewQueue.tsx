@@ -9,6 +9,8 @@ import { formatLedgerTime } from "@/lib/i18n/datetime";
 import { notTranslatable, plural, t, type Strings } from "@/lib/i18n/strings";
 import { isTypingTarget, moveSelection, resolveShortcut } from "@/console/keyboard";
 
+import { isInvestigated } from "./investigation";
+import { InvestigationPanel } from "./InvestigationPanel";
 import {
   isOpen,
   reasonKey,
@@ -345,6 +347,10 @@ function ReviewItemPanel({
           </ul>
         )}
       </section>
+
+      {isInvestigated(item.reason) ? (
+        <InvestigationPanel itemId={item.id} strings={strings} />
+      ) : null}
 
       <section className="review__evidence" aria-label={t(strings, "item.evidence")}>
         <button type="button" className="review__toggle type-micro" onClick={onToggleEvidence}>

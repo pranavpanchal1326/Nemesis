@@ -139,7 +139,7 @@ def decide(
     are genuinely different incidents and at least one match is wrong. §14.3
     values a missed merge far below a false one, so when the top two are within
     ``ambiguous_margin`` the outcome is downgraded to ``INVESTIGATE`` and a
-    human — Phase 16's Investigation Agent, once it exists — separates them.
+    human separates them, with the Investigation Agent's notes beside the case.
 
     Without this rule the zero-false-positive gate would be measurable only on
     fixtures that happen to contain one plausible match each, which is not the

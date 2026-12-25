@@ -311,14 +311,14 @@ what it decided."
 
 | Item | Effort | Notes |
 |---|---|---|
-| **B-16.1** LangGraph state machine over local `llama3.1:8b` | L | Ollama is already a declared `Dependency` with a runbook. |
-| **B-16.2** Tool registry | M | Tools declared with typed schemas, permissions, timeouts and cost budgets — **not wired inline**. |
-| **B-16.3** Tools: additional photo, OSM utility proximity, location history | M | Sequencing decided from prior results — that is the actual difference between an agent and a function with an LLM call in it. |
-| **B-16.4** Structured conclusion + logged natural-language justification | M | Exactly the §12.4 payload shape. |
-| **B-16.5** Full trace persisted as events, checkpointed and replayable | L | Gate clause: any invocation replayable step-by-step from the log alone. |
-| **B-16.6** Agent evaluation harness | L | Fixed scenario suite scoring decision quality, so a prompt or model change is measured rather than vibed. Model it on `perception/harness.py`. |
-| **B-16.7** Prompt-injection hardening on citizen text | L | Closes the gap §25.1 honestly lists as unmitigated. Needs an explicit adversarial suite. |
-| **B-16.8** Wire the ambiguous dedup band to the agent | S | Phase 10 currently routes it to a human under `ReviewReason.AMBIGUOUS_DEDUP`. This is the substitution being repaid. |
+| **B-16.1** ~~LangGraph~~ state machine over local `llama3.1:8b` | L | ✅ 2026-12-24 without LangGraph (ADR-0087). |
+| **B-16.2** Tool registry | M | Tools declared with typed schemas, permissions, timeouts and cost budgets — **not wired inline**. ✅ 2026-12-24, `nemesis.agent.registry`. |
+| **B-16.3** Tools: additional photo, OSM utility proximity, location history | M | Sequencing decided from prior results — that is the actual difference between an agent and a function with an LLM call in it. 🟡 History and map distance shipped 2026-12-24. Left: additional photo (needs G16), utility lines (needs data the cache lacks). |
+| **B-16.4** Structured conclusion + logged natural-language justification | M | ✅ 2026-12-24 with reasons from a fixed list instead of free text (ADR-0088). |
+| **B-16.5** Full trace persisted as events, checkpointed and replayable | L | Gate clause: any invocation replayable step-by-step from the log alone. ✅ 2026-12-24. |
+| **B-16.6** Agent evaluation harness | L | Fixed scenario suite scoring decision quality, so a prompt or model change is measured rather than vibed. Model it on `perception/harness.py`. 🟡 Built 2026-12-24 (`nem agent-score`), 16 scenarios. **First real score: 7 of 16, every mistake "same problem".** Left: a better prompt or model, hostile carriers that do not already answer "same problem", and the 174 s cold start. |
+| **B-16.7** Prompt-injection hardening on citizen text | L | Closes the gap §25.1 honestly lists as unmitigated. Needs an explicit adversarial suite. ✅ 2026-12-24 for tool calls. The sway on the recommendation is measured, not removed. |
+| **B-16.8** Wire the ambiguous dedup band to the agent | S | Phase 10 currently routes it to a human under `ReviewReason.AMBIGUOUS_DEDUP`. This is the substitution being repaid. ✅ 2026-12-24: the person still gets the case at once, and the agent adds to it. |
 
 **Gate:** replayable from the log; Ollama-down and tool-timeout both degrade to
 human review with a `system_degradation` event, never a hang; adversarial text

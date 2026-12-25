@@ -156,6 +156,43 @@ STORED: dict[str, dict[str, Any]] = {
         "auto_confirmed": True,
         "ssim_score": 0.41,
     },
+    "investigation_agent_invoked": {
+        "review_item_id": str(uuid.uuid4()),
+        "trigger_reason": "ambiguous_dedup",
+        "model_id": "llama3.1:8b",
+        "prompt_version": "abcdef012345",
+        "budget_seconds": 75.0,
+        "case": {"category": "pothole", "combined_confidence": 0.75},
+    },
+    "investigation_agent_evidence_gathered": {
+        "review_item_id": str(uuid.uuid4()),
+        "step": 1,
+        "action": "location_history",
+        "tool": "location_history",
+        "options": ["location_history"],
+        "chosen_by": "rule",
+        "arguments": {"radius_meters": 20.0},
+        "result": {"incidents": [{"cluster_id": str(uuid.uuid4()), "distance_meters": 4.0}]},
+        "failure_mode": None,
+        "duration_ms": 12,
+    },
+    "investigation_agent_concluded": {
+        "review_item_id": str(uuid.uuid4()),
+        "trigger_reason": "ambiguous_dedup",
+        "outcome": "recommended",
+        "recommendation": "same_problem",
+        "cluster_id": str(uuid.uuid4()),
+        "reasons": ["very_close"],
+        "verdict": {"recommendation": "same_problem"},
+        "adjusted": False,
+        "options": ["map_distance", "conclude"],
+        "chosen_by": "model",
+        "failed_at": None,
+        "failure_mode": None,
+        "tool_calls_made": 1,
+        "texts_compared": 2,
+        "duration_ms": 4000,
+    },
 }
 
 
@@ -336,6 +373,15 @@ def test_the_severity_row_carries_the_policy_version_the_broadcast_omits() -> No
 # ---------------------------------------------------------------------------
 # The table cannot fall behind the catalog
 # ---------------------------------------------------------------------------
+
+
+def test_the_agent_tells_the_reporter_nothing_it_found() -> None:
+    """Advice to a reviewer is not an answer to a resident, and its evidence
+    is other residents' reports."""
+    agent = [name for name in STORED if name.startswith("investigation_agent_")]
+    assert len(agent) == 3
+    for event_type in agent:
+        assert history_payload(event_type, STORED[event_type]) == {}
 
 
 def test_every_disclosed_type_is_a_registered_event_type() -> None:

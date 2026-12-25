@@ -19,6 +19,7 @@ import {
   BOARD_LIMIT,
   boardAddress,
   breachSummary,
+  cardLevel,
   columns,
   commonActions,
   deadline,
@@ -109,6 +110,19 @@ function record(overrides: Partial<ClosureRecord>): ClosureRecord {
     ...overrides,
   };
 }
+
+describe("a card's severity", () => {
+  it("bands the 0–10 score the queue sends, and leaves an unscored job unscored", () => {
+    expect([9.1, 6.4, 4, 1.2, 0, null].map((severity) => cardLevel(card({ severity })))).toEqual([
+      "critical",
+      "high",
+      "medium",
+      "low",
+      "low",
+      null,
+    ]);
+  });
+});
 
 describe("the work board", () => {
   it("always draws six columns, in lifecycle order, empty ones included", () => {

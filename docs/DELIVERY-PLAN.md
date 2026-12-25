@@ -127,7 +127,8 @@ published per language.
 Closes **Phase 11** and **Phase 16**.
 
 - Labelling pipeline from review decisions, merge overrides, disputes and closures; versioned datasets; drift detection; champion/challenger
-- Investigation Agent: LangGraph over local `llama3.1:8b`, tool registry, replayable trace, evaluation harness, prompt-injection suite
+- Investigation Agent: ~~LangGraph over~~ local `llama3.1:8b`, tool registry, replayable trace, evaluation harness, prompt-injection suite
+  - *2026-12-24:* first slice, unclear duplicates only. LangGraph dropped (ADR-0087). The additional-photo tool waits for G16. The real model scored 7 of 16. Still owed: a prompt or model that does better, and a fix for the 174 s cold start
 - Wire the ambiguous dedup band to the agent (B-16.8)
 - **UI:** agent trace viewer in the review screen; model performance per tenant on the Area screen
 

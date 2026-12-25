@@ -78,6 +78,12 @@
       "has_upcaster": false,
       "model": "ClusterMergeRevertedV1"
     },
+    "cluster_severity_recorded@1": {
+      "entity_type": "complaint_cluster",
+      "fingerprint": "7b61a0a8d4b674a5265b780f9666fd64ce878e9e03aaaf3f8ea1330b7b9ad14c",
+      "has_upcaster": false,
+      "model": "ClusterSeverityRecordedV1"
+    },
     "complaint_closure_recorded@1": {
       "entity_type": "complaint",
       "fingerprint": "ea6437499e64f9244db25bdde2304db34adcc5ed161354ea4b7e0b5d27134060",
@@ -131,6 +137,24 @@
       "fingerprint": "668eda12d08ed17d27ff84d447a0e8f62761c6d0199aa4bea38c6172d6c6a5c2",
       "has_upcaster": false,
       "model": "ImpersonationStartedV1"
+    },
+    "investigation_agent_concluded@1": {
+      "entity_type": "complaint",
+      "fingerprint": "741ae42f9d87ce25720b11943a359e1f12937b134f2035f7bdcd4d85d953a702",
+      "has_upcaster": false,
+      "model": "InvestigationAgentConcludedV1"
+    },
+    "investigation_agent_evidence_gathered@1": {
+      "entity_type": "complaint",
+      "fingerprint": "32e5c1fd39709f6aee8dcc2a1d53ca0c9e870a20d345cfcc61f9140a04d0a539",
+      "has_upcaster": false,
+      "model": "InvestigationAgentEvidenceGatheredV1"
+    },
+    "investigation_agent_invoked@1": {
+      "entity_type": "complaint",
+      "fingerprint": "db671a5eacd4e4200614ffd72cf6c826a0b7fb067e14a24255a126a54fa4c958",
+      "has_upcaster": false,
+      "model": "InvestigationAgentInvokedV1"
     },
     "media_redacted@1": {
       "entity_type": "complaint",

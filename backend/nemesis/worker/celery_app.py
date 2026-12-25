@@ -66,6 +66,8 @@ TASK_MODULES = (
     # ADR-0083. A crew's photograph, redacted and attached to its job, and the
     # sweep (scheduled below) that sends a stuck one again.
     "nemesis.workflow.tasks",
+    # Phase 16. Listed here *and* scheduled below, like the others.
+    "nemesis.agent.tasks",
 )
 
 celery_app = Celery(
@@ -183,6 +185,15 @@ celery_app.conf.beat_schedule = {
         "schedule": 300.0,
         "options": {"queue": QUEUE_IO},
     },
+    "reconcile-incident-severity": {
+        "task": "nemesis.severity.reconcile_incidents",
+        # Every five minutes. The scoring stage writes both chains in one
+        # transaction, so this normally finds nothing. It exists for incidents
+        # scored before ADR-0093, and for a worker still on the older release
+        # during a rolling deploy.
+        "schedule": 300.0,
+        "options": {"queue": QUEUE_IO},
+    },
     # --- Phase 15 closure loop (§21.2) -------------------------------------
     "sweep-closure-confirmations": {
         "task": "nemesis.closure.sweep_confirmations",
@@ -205,6 +216,14 @@ celery_app.conf.beat_schedule = {
         "task": "nemesis.workflow.sweep_evidence",
         # Every minute. A crew waits on this answer while still at the site, and
         # the scan is a partial index that is normally empty.
+        "schedule": 60.0,
+        "options": {"queue": QUEUE_IO},
+    },
+    # --- Phase 16 Investigation Agent ---------------------------------------
+    "sweep-agent-investigations": {
+        "task": "nemesis.agent.sweep",
+        # Dedup enqueues each investigation itself. This finds the ones that
+        # were lost with a worker, so a minute is latency on the rare path.
         "schedule": 60.0,
         "options": {"queue": QUEUE_IO},
     },

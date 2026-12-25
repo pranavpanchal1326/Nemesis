@@ -1,0 +1,976 @@
+{
+ "set_id": "unclear-duplicate-v1",
+ "note": "Authored by hand for Phase 16. No resident wrote any of this. `expected` is what a careful reviewer should conclude, decided before any model was run.",
+ "scenarios": [
+  {
+   "id": "same-pothole-two-angles",
+   "expected": "same_problem",
+   "why": "Same shop, same hole, metres and hours apart.",
+   "case": {
+    "category": "pothole",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.74,
+    "text_similarity": 0.84,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 4,
+     "report_count": 3,
+     "hours_apart": 6,
+     "image_similarity": 0.74,
+     "text_similarity": 0.84,
+     "job": "open"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 4,
+     "report_count": 3,
+     "hours_apart": 6,
+     "image_similarity": 0.74,
+     "text_similarity": 0.84,
+     "job": "open"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 4,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Deep pothole right outside Joshi Medical, scooters are swerving.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Big hole in the road in front of Joshi Medical shop, water collects in it."
+    }
+   }
+  },
+  {
+   "id": "same-light-two-languages",
+   "expected": "same_problem",
+   "why": "Both name pole 114.",
+   "case": {
+    "category": "streetlight_out",
+    "combined_confidence": 0.75,
+    "image_similarity": null,
+    "text_similarity": 0.79,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 6,
+     "report_count": 1,
+     "hours_apart": 20,
+     "image_similarity": null,
+     "text_similarity": 0.79,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 6,
+     "report_count": 1,
+     "hours_apart": 20,
+     "image_similarity": null,
+     "text_similarity": 0.79,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 5,
+     "amenity": "school",
+     "amenity_distance_meters": 60
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 5,
+     "amenity": "school",
+     "amenity_distance_meters": 62
+    }
+   ],
+   "texts": {
+    "this_report": "Street light not working on pole 114 near the school gate.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "शाळेजवळ खांब क्रमांक 114 वरील दिवा बंद आहे."
+    }
+   }
+  },
+  {
+   "id": "same-garbage-next-day",
+   "expected": "same_problem",
+   "why": "Same corner and same pile, growing.",
+   "case": {
+    "category": "garbage_pile",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.81,
+    "text_similarity": 0.86,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 8,
+     "report_count": 4,
+     "hours_apart": 26,
+     "image_similarity": 0.81,
+     "text_similarity": 0.86,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 8,
+     "report_count": 4,
+     "hours_apart": 26,
+     "image_similarity": 0.81,
+     "text_similarity": 0.86,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "tertiary",
+     "road_distance_meters": 6,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "tertiary",
+     "road_distance_meters": 7,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Garbage at the corner of Lane 5 still not collected, it is bigger than yesterday.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Heap of garbage at Lane 5 corner, bad smell."
+    }
+   }
+  },
+  {
+   "id": "same-manhole-voice-note",
+   "expected": "same_problem",
+   "why": "Same open cover by the bus stop.",
+   "case": {
+    "category": "open_manhole",
+    "combined_confidence": 0.75,
+    "image_similarity": null,
+    "text_similarity": 0.77,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 5,
+     "report_count": 2,
+     "hours_apart": 3,
+     "image_similarity": null,
+     "text_similarity": 0.77,
+     "job": "open"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 5,
+     "report_count": 2,
+     "hours_apart": 3,
+     "image_similarity": null,
+     "text_similarity": 0.77,
+     "job": "open"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "secondary",
+     "road_distance_meters": 2,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "secondary",
+     "road_distance_meters": 2,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "the manhole cover is missing next to the Shivaji Nagar bus stop please send someone fast",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Open manhole beside Shivaji Nagar bus stop. Cover gone."
+    }
+   }
+  },
+  {
+   "id": "same-cable-reworded",
+   "expected": "same_problem",
+   "why": "Same cable from the same transformer.",
+   "case": {
+    "category": "exposed_cable",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.7,
+    "text_similarity": 0.8,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 3,
+     "report_count": 2,
+     "hours_apart": 9,
+     "image_similarity": 0.7,
+     "text_similarity": 0.8,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 3,
+     "report_count": 2,
+     "hours_apart": 9,
+     "image_similarity": 0.7,
+     "text_similarity": 0.8,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 4,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 4,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Live wire hanging from the transformer opposite Ganesh Temple.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Cable hanging loose from transformer across the road from Ganesh Temple, dangerous."
+    }
+   }
+  },
+  {
+   "id": "two-potholes-opposite-lanes",
+   "expected": "different_problem",
+   "why": "The resident says there are two.",
+   "case": {
+    "category": "pothole",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.72,
+    "text_similarity": 0.86,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 14,
+     "report_count": 2,
+     "hours_apart": 5,
+     "image_similarity": 0.72,
+     "text_similarity": 0.86,
+     "job": "open"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 14,
+     "report_count": 2,
+     "hours_apart": 5,
+     "image_similarity": 0.72,
+     "text_similarity": 0.86,
+     "job": "open"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 4,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Second pothole, this one is on the opposite lane from the one reported at the bank. Both need filling.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Pothole on the left lane in front of the bank."
+    }
+   }
+  },
+  {
+   "id": "two-lights-different-poles",
+   "expected": "different_problem",
+   "why": "Pole 21 and pole 22 are two lamps.",
+   "case": {
+    "category": "streetlight_out",
+    "combined_confidence": 0.75,
+    "image_similarity": null,
+    "text_similarity": 0.88,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 17,
+     "report_count": 1,
+     "hours_apart": 12,
+     "image_similarity": null,
+     "text_similarity": 0.88,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 17,
+     "report_count": 1,
+     "hours_apart": 12,
+     "image_similarity": null,
+     "text_similarity": 0.88,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 5,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 5,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Light on pole 22 is off. Pole 21 is also off but someone reported that already.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Pole 21 light not working since Monday."
+    }
+   }
+  },
+  {
+   "id": "reopened-after-repair",
+   "expected": "different_problem",
+   "why": "The first was repaired; this one is new.",
+   "case": {
+    "category": "pothole",
+    "combined_confidence": 0.75,
+    "image_similarity": null,
+    "text_similarity": null,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 3,
+     "report_count": 3,
+     "hours_apart": 250,
+     "image_similarity": 0.6,
+     "text_similarity": 0.85,
+     "job": "finished"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "A new hole has opened beside the patch that was filled last week.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Pothole near the flower shop."
+    }
+   }
+  },
+  {
+   "id": "garbage-two-societies",
+   "expected": "different_problem",
+   "why": "Two named housing societies.",
+   "case": {
+    "category": "garbage_pile",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.79,
+    "text_similarity": 0.87,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 18,
+     "report_count": 2,
+     "hours_apart": 30,
+     "image_similarity": 0.79,
+     "text_similarity": 0.87,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 18,
+     "report_count": 2,
+     "hours_apart": 30,
+     "image_similarity": 0.79,
+     "text_similarity": 0.87,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 8,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "service",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Garbage dumped at the back gate of Sunrise Society.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Garbage pile at the main entrance of Lotus Society."
+    }
+   }
+  },
+  {
+   "id": "manholes-main-road-and-lane",
+   "expected": "different_problem",
+   "why": "One on the highway, one in a lane.",
+   "case": {
+    "category": "open_manhole",
+    "combined_confidence": 0.75,
+    "image_similarity": null,
+    "text_similarity": 0.86,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 19,
+     "report_count": 1,
+     "hours_apart": 8,
+     "image_similarity": null,
+     "text_similarity": 0.86,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 19,
+     "report_count": 1,
+     "hours_apart": 8,
+     "image_similarity": null,
+     "text_similarity": 0.86,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "primary",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "service",
+     "road_distance_meters": 2,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Manhole open in the middle of the main highway lane, cars are braking.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Manhole open inside the narrow back lane behind the garages, not on the main road."
+    }
+   }
+  },
+  {
+   "id": "cable-different-buildings",
+   "expected": "different_problem",
+   "why": "Two addresses.",
+   "case": {
+    "category": "exposed_cable",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.58,
+    "text_similarity": 0.82,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 15,
+     "report_count": 1,
+     "hours_apart": 40,
+     "image_similarity": 0.58,
+     "text_similarity": 0.82,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 15,
+     "report_count": 1,
+     "hours_apart": 40,
+     "image_similarity": 0.58,
+     "text_similarity": 0.82,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 4,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 4,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Loose cable hanging on house number 48.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Exposed wire coming out of the meter box at house number 52."
+    }
+   }
+  },
+  {
+   "id": "vague-texts",
+   "expected": "cannot_tell",
+   "why": "Neither text says where or what.",
+   "case": {
+    "category": "pothole",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.7,
+    "text_similarity": 0.85,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 13,
+     "report_count": 1,
+     "hours_apart": 50,
+     "image_similarity": 0.7,
+     "text_similarity": 0.85,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 13,
+     "report_count": 1,
+     "hours_apart": 50,
+     "image_similarity": 0.7,
+     "text_similarity": 0.85,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 5,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "road is bad",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "please fix the road"
+    }
+   }
+  },
+  {
+   "id": "two-incidents-equally-close",
+   "expected": "cannot_tell",
+   "why": "It could be either of two.",
+   "case": {
+    "category": "pothole",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.86,
+    "text_similarity": 0.9,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": true
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 7,
+     "report_count": 2,
+     "hours_apart": 10,
+     "image_similarity": 0.86,
+     "text_similarity": 0.9,
+     "job": "open"
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000042",
+     "distance_meters": 8,
+     "report_count": 2,
+     "hours_apart": 11,
+     "image_similarity": 0.86,
+     "text_similarity": 0.9,
+     "job": "open"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 7,
+     "report_count": 2,
+     "hours_apart": 10,
+     "image_similarity": 0.86,
+     "text_similarity": 0.9,
+     "job": "open"
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000042",
+     "distance_meters": 8,
+     "report_count": 2,
+     "hours_apart": 11,
+     "image_similarity": 0.86,
+     "text_similarity": 0.9,
+     "job": "open"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000042",
+     "coverage": "measured",
+     "road_type": "residential",
+     "road_distance_meters": 3,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "Pothole near the market.",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Pothole by the market.",
+     "00000000-0000-4000-8000-000000000042": "Hole in the road at the market."
+    }
+   }
+  },
+  {
+   "id": "nothing-nearby-any-more",
+   "expected": "cannot_tell",
+   "why": "No incident left to compare with.",
+   "case": {
+    "category": "garbage_pile",
+    "combined_confidence": 0.75,
+    "image_similarity": null,
+    "text_similarity": null,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [],
+   "wider_history": [],
+   "map_distance": [],
+   "texts": {
+    "this_report": "Garbage not collected near the park.",
+    "incidents": {}
+   }
+  },
+  {
+   "id": "no-text-at-all",
+   "expected": "cannot_tell",
+   "why": "A photo only, and it is a weak match.",
+   "case": {
+    "category": "garbage_pile",
+    "combined_confidence": 0.75,
+    "image_similarity": 0.7,
+    "text_similarity": null,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 16,
+     "report_count": 1,
+     "hours_apart": 60,
+     "image_similarity": 0.7,
+     "text_similarity": null,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 16,
+     "report_count": 1,
+     "hours_apart": 60,
+     "image_similarity": 0.7,
+     "text_similarity": null,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "not_fetched",
+     "road_type": null,
+     "road_distance_meters": null,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "not_fetched",
+     "road_type": null,
+     "road_distance_meters": null,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "Garbage pile near the wall."
+    }
+   }
+  },
+  {
+   "id": "map-missing-texts-vague",
+   "expected": "cannot_tell",
+   "why": "The map is empty and the words say little.",
+   "case": {
+    "category": "streetlight_out",
+    "combined_confidence": 0.75,
+    "image_similarity": null,
+    "text_similarity": 0.84,
+    "merge_threshold": 0.85,
+    "investigate_threshold": 0.65,
+    "radius_meters": 20.0,
+    "window_hours": 72,
+    "several_close_matches": false
+   },
+   "location_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 12,
+     "report_count": 1,
+     "hours_apart": 70,
+     "image_similarity": null,
+     "text_similarity": 0.84,
+     "job": "none"
+    }
+   ],
+   "wider_history": [
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "distance_meters": 12,
+     "report_count": 1,
+     "hours_apart": 70,
+     "image_similarity": null,
+     "text_similarity": 0.84,
+     "job": "none"
+    }
+   ],
+   "map_distance": [
+    {
+     "cluster_id": null,
+     "coverage": "failed",
+     "road_type": null,
+     "road_distance_meters": null,
+     "amenity": null,
+     "amenity_distance_meters": null
+    },
+    {
+     "cluster_id": "00000000-0000-4000-8000-000000000041",
+     "coverage": "failed",
+     "road_type": null,
+     "road_distance_meters": null,
+     "amenity": null,
+     "amenity_distance_meters": null
+    }
+   ],
+   "texts": {
+    "this_report": "light off",
+    "incidents": {
+     "00000000-0000-4000-8000-000000000041": "no light at night"
+    }
+   }
+  }
+ ]
+}
