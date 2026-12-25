@@ -848,6 +848,11 @@ def _flag(args: list[str]) -> int:
     return run([*IN_API, "python", "-m", "nemesis.flags", *(args or ["list"])])
 
 
+@task("labels", "Labels from human decisions — `nem labels status --tenant T` / `build`")
+def _labels(args: list[str]) -> int:
+    return run([*IN_API, "python", "-m", "nemesis.labelling", *(args or ["--help"])])
+
+
 # --------------------------------------------------------------------------
 # Governance checks (Phase 1a)
 # --------------------------------------------------------------------------

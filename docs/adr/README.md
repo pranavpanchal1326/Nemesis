@@ -146,6 +146,7 @@ The concrete signal that should reopen this decision.
 | [0088](0088-the-agent-gives-reasons-from-a-list-and-never-chooses-a-tool-from-a-residents-words.md) | The agent gives reasons from a list, and never chooses a tool from a resident's words | Accepted | DATA · SEC |
 | [0089](0089-a-report-is-broadcast-under-a-handle-that-opens-nothing.md) | A report is broadcast under a handle that opens nothing | Accepted | SEC · PROD |
 | [0093](0093-an-incident-is-as-severe-as-its-worst-report.md) | An incident is as severe as its worst report, recorded on its own chain | Accepted | PLT · PROD |
+| [0094](0094-labels-are-read-from-the-log-and-frozen-into-versions.md) | Labels are read from the log, and frozen into versions | Accepted | AI · PROD |
 
 ## Reserved numbers
 

@@ -1948,6 +1948,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/review/complaints/{complaint_id}/category": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record which category a person says a report belongs to
+     * @description An answer to measure the classifier against. It does not move the report.
+     *
+     *     Send it when the classifier was right as well as when it was wrong. Judging
+     *     a report again replaces the earlier answer; both stay on the record.
+     */
+    post: operations["judge_report_category_api_v1_review_complaints__complaint_id__category_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/review/media/{redacted_sha256}": {
     parameters: {
       query?: never;
@@ -3132,6 +3155,38 @@ export interface components {
       category_name: string;
       /** Count */
       count: number;
+    };
+    /** CategoryJudgementRequest */
+    CategoryJudgementRequest: {
+      /** Category */
+      category: string;
+      /**
+       * Decided By Label
+       * @default unspecified
+       */
+      decided_by_label?: string;
+      /** Rationale */
+      rationale: string;
+    };
+    /** CategoryJudgementResponse */
+    CategoryJudgementResponse: {
+      /** Category */
+      category: string;
+      /**
+       * Complaint Id
+       * Format: uuid
+       */
+      complaint_id: string;
+      /** Decided By Label */
+      decided_by_label: string;
+      /** Recorded At */
+      recorded_at: string;
+      /**
+       * Report Changed
+       * @default false
+       * @constant
+       */
+      report_changed?: false;
     };
     /** Centroid */
     Centroid: {
@@ -9923,6 +9978,41 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ZoneIndexResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  judge_report_category_api_v1_review_complaints__complaint_id__category_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        complaint_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CategoryJudgementRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CategoryJudgementResponse"];
         };
       };
       /** @description Validation Error */

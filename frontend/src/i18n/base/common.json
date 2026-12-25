@@ -94,6 +94,7 @@
   "event.investigation_agent_evidence_gathered": "Investigation agent checked something",
   "event.investigation_agent_concluded": "Investigation agent finished",
   "event.review_decided": "Reviewed",
+  "event.category_judged": "Category checked by a person",
   "event.abuse_pattern_flagged": "Flagged by abuse detection",
   "event.work_order_created": "Work order raised",
   "event.work_order_assigned": "Assigned",

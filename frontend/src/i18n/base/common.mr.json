@@ -67,6 +67,7 @@
   "event.severity_scored": "तीव्रता ठरवली",
   "event.review_queued": "माणसाच्या तपासणीसाठी पाठवली",
   "event.review_decided": "माणसाने तपासणी केली",
+  "event.category_judged": "माणसाने प्रकार तपासला",
   "event.abuse_pattern_flagged": "गैरवापर तपासणीत चिन्हांकित",
   "event.investigation_agent_invoked": "तपास एजंटने काम सुरू केले",
   "event.investigation_agent_evidence_gathered": "तपास एजंटने एक गोष्ट तपासली",

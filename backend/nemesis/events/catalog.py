@@ -743,6 +743,23 @@ class ReviewDecidedV1(EventPayload):
     evidence_hash: str = Field(min_length=64, max_length=64)
 
 
+@register_event("category_judged", version=1, entity_type=EntityType.COMPLAINT)
+class CategoryJudgedV1(EventPayload):
+    """A person said which category this report belongs to. Phase 11's category label.
+
+    It is an answer, not an instruction: the report keeps the category it was
+    processed under, because its severity, deadline and department all follow
+    from that one (ADR-0094). Recorded whether or not the person agrees with the
+    classifier, and may be recorded again; the latest answer is the label.
+    """
+
+    #: A tenant taxonomy node key, as in ``classification_scored``.
+    category: str = Field(min_length=1)
+    rationale: str = Field(min_length=1)
+    decided_by: uuid.UUID | None = None
+    decided_by_label: str
+
+
 @register_event("complaint_clustered", version=1, entity_type=EntityType.COMPLAINT)
 class ComplaintClusteredV1(EventPayload):
     """Which incident this report belongs to, on the report's own chain.

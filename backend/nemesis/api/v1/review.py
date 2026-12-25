@@ -58,6 +58,7 @@ from nemesis.identity.resources import (
     review_item_resource,
 )
 from nemesis.identity.scopes import Principal
+from nemesis.labelling.judgements import judge_category
 from nemesis.observability.logging import get_correlation_id
 from nemesis.trust import review as review_service
 from nemesis.trust.errors import (
@@ -437,6 +438,74 @@ async def decide_item(
         decided_by_label=record.decided_by_label,
         evidence_hash=record.evidence_hash,
         created_at=record.created_at.isoformat(),
+    )
+
+
+class CategoryJudgementRequest(ApiModel):
+    #: A category key from this tenant's own taxonomy.
+    category: str = Field(min_length=1, max_length=64)
+    rationale: str = Field(min_length=1, max_length=2000)
+    decided_by_label: str = Field(default=DEFAULT_DECIDER_LABEL, max_length=128)
+
+
+class CategoryJudgementResponse(ApiModel):
+    complaint_id: uuid.UUID
+    category: str
+    decided_by_label: str
+    recorded_at: str
+    #: Always false. The report keeps the category it was processed under.
+    report_changed: Literal[False] = False
+
+
+@router.post(
+    "/complaints/{complaint_id}/category",
+    response_model=CategoryJudgementResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Record which category a person says a report belongs to",
+    dependencies=[Depends(requires("review:decide"))],
+)
+async def judge_report_category(
+    complaint_id: uuid.UUID,
+    body: CategoryJudgementRequest,
+    principal: PrincipalDep,
+    session: SessionDep,
+) -> CategoryJudgementResponse:
+    """An answer to measure the classifier against. It does not move the report.
+
+    Send it when the classifier was right as well as when it was wrong. Judging
+    a report again replaces the earlier answer; both stay on the record.
+    """
+    try:
+        await decisions.authorize(
+            principal=principal,
+            permission="review:decide",
+            resource=await review_item_resource(
+                session, tenant_id=principal.tenant_id, complaint_id=complaint_id
+            ),
+        )
+    except IdentityError as error:
+        raise translate(error) from error
+
+    label = _decider_label(principal, supplied=body.decided_by_label)
+    try:
+        event = await judge_category(
+            session,
+            tenant_id=principal.tenant_id,
+            complaint_id=complaint_id,
+            category=body.category,
+            rationale=body.rationale,
+            decided_by=principal.user_id,
+            decided_by_label=label,
+            correlation_id=get_correlation_id(),
+        )
+    except ReviewError as exc:
+        raise _problem(exc) from exc
+
+    return CategoryJudgementResponse(
+        complaint_id=complaint_id,
+        category=body.category,
+        decided_by_label=label,
+        recorded_at=event.occurred_at.isoformat(),
     )
 
 
